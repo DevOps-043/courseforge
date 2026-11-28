@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { HYBRID_PUBLICATION_LIMITS } from './hybrid-publication-route';
 import {
+  HYBRID_ASSET_MAX_BYTES,
   hybridPublicationPreparationFields,
   validateHybridPublicationPreparation,
 } from './hybrid-publication-preparation';
@@ -84,6 +85,9 @@ export const hybridPublicationPackageSchema = hybridPublicationPreparationFields
       }
     }
     assetIds.push(...lesson.attachments.map(attachment => attachment.asset_id));
+    if (lesson.attachments.some(attachment => (assets.get(attachment.asset_id)?.bytes ?? 0) > HYBRID_ASSET_MAX_BYTES)) {
+      context.addIssue({ code: 'custom', path: [...path, 'attachments'], message: 'Los adjuntos de lección admiten hasta 25 MiB.' });
+    }
     if (lesson.video.provider === 'file') {
       const assetId = lesson.video.asset_id;
       assetIds.push(assetId);

@@ -4,7 +4,7 @@ import { readDeliveryContext, readDeliveryWorkspace } from "../course-delivery/s
 import { assertAcademyMaterialsCurrent } from "../course-delivery/services/academy-scope.server";
 import { deliveryReadiness } from "../course-delivery/services/delivery-readiness";
 import { assertCourseSourcePublication, assertNoPrivateSourceReferences } from "../course-sources/course-source-publication";
-import { readHybridPublicationAsset } from "./lib/hybrid-publication-asset.server";
+import { openHybridPublicationAsset, readHybridPublicationAsset } from "./lib/hybrid-publication-asset.server";
 import { HybridPublicationHttpError, queryHybridPublicationStatus, transferHybridPublication, type HybridReceipt } from "./lib/hybrid-publication-transport.server";
 import { hashPublicationPayload, hybridOutboxEnabled, hybridOutboxKey, hybridOutboxPayloadSchema, PUBLICATION_OUTBOX_LEASE_SECONDS } from "./publication-outbox";
 
@@ -77,6 +77,7 @@ export async function deliverHybridOutbox(db: SupabaseClient, claim: HybridClaim
   return transferHybridPublication({
     publication, renewLease, actorId: envelope.actor_id,
     readAsset: asset => readHybridPublicationAsset(db, source, asset),
+    openAsset: (asset, signal) => openHybridPublicationAsset(db, source, asset, signal),
   });
 }
 

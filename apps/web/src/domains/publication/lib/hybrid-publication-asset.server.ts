@@ -6,6 +6,19 @@ import type { HybridPublicationAsset } from "../contracts/hybrid-publication-pre
 export async function readHybridPublicationAsset(
   db: SupabaseClient, source: HybridPublicationPackage["source"], asset: HybridPublicationAsset,
 ) {
+  const stream = await openHybridPublicationAsset(db, source, asset, AbortSignal.timeout(30_000));
+  const bytes = new Uint8Array(asset.bytes);
+  let length = 0;
+  for await (const part of stream) {
+    bytes.set(part, length);
+    length += part.byteLength;
+  }
+  return bytes;
+}
+
+export async function openHybridPublicationAsset(
+  db: SupabaseClient, source: HybridPublicationPackage["source"], asset: HybridPublicationAsset, signal: AbortSignal,
+) {
   const { data, error } = await db.from("production_assets")
     .select("storage_bucket,storage_path")
     .eq("id", asset.id).eq("organization_id", source.organization_id).eq("artifact_id", source.artifact_id)
@@ -19,23 +32,30 @@ export async function readHybridPublicationAsset(
     throw new Error("La ruta aprobada de Storage no es válida.");
   }
   const { data: stream, error: downloadError } = await db.storage.from(bucket)
-    .download(path, {}, { signal: AbortSignal.timeout(30000) }).asStream();
+    .download(path, {}, { signal }).asStream();
   if (downloadError || !stream) throw new Error("No se pudo recuperar el archivo de publicación.");
-  const bytes = new Uint8Array(asset.bytes);
-  const reader = stream.getReader();
-  let length = 0;
-  try {
-    for (let part = await reader.read(); !part.done; part = await reader.read()) {
-      if (part.value.byteLength > bytes.length - length) throw new Error("El archivo excedió el tamaño aprobado.");
-      bytes.set(part.value, length);
-      length += part.value.byteLength;
+  return (async function* () {
+    const reader = stream.getReader();
+    const hash = createHash("sha256");
+    let length = 0;
+    try {
+      for (let part = await reader.read(); !part.done; part = await reader.read()) {
+        length += part.value.byteLength;
+        if (length > asset.bytes) throw new Error("El archivo excedió el tamaño aprobado.");
+        hash.update(part.value);
+        if (length === asset.bytes) {
+          if (!(await reader.read()).done || hash.digest("hex") !== asset.sha256) {
+            throw new Error("El archivo cambió después de ser aprobado.");
+          }
+          yield part.value;
+          return;
+        }
+        yield part.value;
+      }
+      throw new Error("El archivo está incompleto.");
+    } finally {
+      await reader.cancel().catch(() => undefined);
+      reader.releaseLock();
     }
-  } finally {
-    await reader.cancel().catch(() => undefined);
-    reader.releaseLock();
-  }
-  if (length !== bytes.length || createHash("sha256").update(bytes).digest("hex") !== asset.sha256) {
-    throw new Error("El archivo cambió después de ser aprobado.");
-  }
-  return bytes;
+  })();
 }
