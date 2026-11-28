@@ -52,10 +52,13 @@ export async function POST(request: Request) {
 
         const { data: existingRequest, error: existingRequestError } = await admin
             .from('publication_requests')
-            .select('publish_step, status')
+            .select('publish_step, status, soflia_response')
             .eq('artifact_id', artifactId)
             .maybeSingle();
         if (existingRequestError) throw existingRequestError;
+        if (existingRequest?.status === 'SENT' && existingRequest.soflia_response?.status === 'RECEIVED') {
+            return apiErrorResponse({ code: API_ERROR_CODE.conflict, message: 'Academy ya recibió la publicación y aún debe decidir sobre ella.', requestId, status: 409 });
+        }
         if (
             existingRequest?.status === 'READY'
             && (existingRequest.publish_step === 'QUEUED' || existingRequest.publish_step === 'RUNNING')

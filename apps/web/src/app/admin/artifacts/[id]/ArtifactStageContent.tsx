@@ -246,7 +246,10 @@ export function ArtifactStageContent({
           existingRequest={publicationRequest}
           profile={profile}
           basePath={basePath}
-          publicationBlock={deliveryPublicationBlock(delivery.snapshot?.workspace.document.config.mode)}
+          hybrid={mode === "HYBRID"}
+          publicationBlock={mode === "HYBRID" && publicationRequest?.hybrid_outbox_enabled
+            ? null
+            : deliveryPublicationBlock(delivery.snapshot?.workspace.document.config.mode)}
         />
       </div>
     );

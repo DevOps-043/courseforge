@@ -33,6 +33,8 @@ interface PublicationHeaderProps {
 }
 
 function getStatusLabel(status?: string) {
+  if (status === 'RECEIVED') return 'Recibido en Academy';
+  if (status === 'REJECTED') return 'Rechazado';
   if (status === 'SENT') return 'Enviado';
   if (status === 'APPROVED') return 'Aprobado';
   if (status === 'READY') return 'Listo';

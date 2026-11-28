@@ -3,19 +3,18 @@ import { getSofliaInboxEnv } from "@/lib/server/env";
 import { createOperationalLogger, resolveCorrelationId } from "@/lib/server/operational-logger";
 import { assertDeliveryPublicationReady } from "@/domains/course-delivery/services/delivery-publication";
 import { assertCourseSourcePublication, assertNoPrivateSourceReferences } from "../course-sources/course-source-publication";
+import { deliverHybridOutbox, hybridReceiptUpdate, reconcileHybridReceipt, SupersededHybridPublication, type HybridClaim } from "./hybrid-publication-outbox.server";
+import type { HybridReceipt } from "./lib/hybrid-publication-transport.server";
 import {
   hashPublicationPayload,
+  isHybridOutboxPayload,
   PUBLICATION_OUTBOX_LEASE_SECONDS,
   PUBLICATION_OUTBOX_STEP,
   publicationOutboxPayloadSchema,
 } from "./publication-outbox";
 
-interface PublicationOutboxRecord {
-  id: string;
+interface PublicationOutboxRecord extends HybridClaim {
   correlation_id: string | null;
-  idempotency_key: string;
-  outbox_payload: unknown;
-  outbox_payload_hash: string;
 }
 
 const SOFLIA_INBOX_TIMEOUT_MS = 15_000;
@@ -38,13 +37,32 @@ export class PublicationOutboxService {
     });
     if (error) throw new Error(`PUBLICATION_CLAIM_FAILED: ${error.message}`);
     const rawClaim = Array.isArray(data) ? data[0] : data;
-    if (!rawClaim) return { delivered: false, alreadyProcessing: true };
+    if (!rawClaim) {
+      if (await reconcileHybridReceipt(this.supabase, requestId)) return { delivered: true };
+      return { delivered: false, alreadyProcessing: true };
+    }
 
     const claim = rawClaim as PublicationOutboxRecord;
     const correlationId = resolveCorrelationId(claim.correlation_id);
     const logger = createOperationalLogger("publication.outbox", { correlationId, requestId });
     const startedAt = Date.now();
     logger.info("publication.delivery.started");
+    if (isHybridOutboxPayload(claim.outbox_payload)) {
+      let receipt: HybridReceipt;
+      try { receipt = await deliverHybridOutbox(this.supabase, claim); }
+      catch (error) {
+        if (!(error instanceof SupersededHybridPublication)) {
+          return this.recordRetryableFailure(claim, "HYBRID_DELIVERY_NOT_CONFIRMED");
+        }
+        await this.releaseSuperseded(claim, error.message);
+        return { delivered: false };
+      }
+      const now = new Date().toISOString();
+      await this.complete(claim, {
+        ...hybridReceiptUpdate(receipt, now), sent_at: now,
+      });
+      return { delivered: true };
+    }
     const parsedPayload = publicationOutboxPayloadSchema.safeParse(claim.outbox_payload);
     if (!parsedPayload.success) return this.recordRetryableFailure(claim, "INVALID_OUTBOX_PAYLOAD");
     if (hashPublicationPayload(parsedPayload.data) !== claim.outbox_payload_hash) {
@@ -81,36 +99,45 @@ export class PublicationOutboxService {
     if (inboxError) return this.recordRetryableFailure(claim, `SOFLIA_INBOX_ERROR: ${inboxError.message}`);
 
     const now = new Date().toISOString();
-    const { data: completed, error: completionError } = await this.supabase
-      .from("publication_requests")
-      .update({
-        publish_heartbeat_at: null,
-        publish_last_error: null,
-        publish_lease_expires_at: null,
-        publish_step: PUBLICATION_OUTBOX_STEP.sent,
+    await this.complete(claim, {
         sent_at: now,
         soflia_response: { inbox_status: "pending", payload_hash: claim.outbox_payload_hash },
         status: "SENT",
         updated_at: now,
+    });
+    logger.info("publication.delivery.completed", {
+      attempt: claim.publish_attempt, durationMs: Date.now() - startedAt, payloadHash: claim.outbox_payload_hash,
+    });
+    return { delivered: true };
+  }
+
+  private async complete(claim: PublicationOutboxRecord, fields: object) {
+    const { data: completed, error: completionError } = await this.supabase
+      .from("publication_requests")
+      .update({
+        ...fields,
+        publish_heartbeat_at: null, publish_last_error: null, publish_lease_expires_at: null,
+        publish_step: PUBLICATION_OUTBOX_STEP.sent,
       })
       .eq("id", claim.id)
       .eq("status", "READY")
       .eq("publish_step", PUBLICATION_OUTBOX_STEP.running)
       .eq("outbox_payload_hash", claim.outbox_payload_hash)
+      .eq("publish_attempt", claim.publish_attempt)
       .select("id")
       .maybeSingle();
     if (completionError || !completed) {
-      logger.error("publication.local_commit.failed", completionError || new Error("ownership lost"), {
-        durationMs: Date.now() - startedAt,
-      });
       throw new Error(`PUBLICATION_LOCAL_COMMIT_FAILED: ${completionError?.message || "ownership lost"}`);
     }
-    logger.info("publication.delivery.completed", {
-      attempt: (rawClaim as { publish_attempt?: unknown }).publish_attempt,
-      durationMs: Date.now() - startedAt,
-      payloadHash: claim.outbox_payload_hash,
-    });
-    return { delivered: true };
+  }
+
+  private async releaseSuperseded(claim: PublicationOutboxRecord, message: string) {
+    const { error } = await this.supabase.from("publication_requests").update({
+      status: "DRAFT", publish_step: null, publish_heartbeat_at: null, publish_lease_expires_at: null,
+      publish_last_error: message, updated_at: new Date().toISOString(),
+    }).eq("id", claim.id).eq("status", "READY").eq("publish_step", "RUNNING")
+      .eq("publish_attempt", claim.publish_attempt).eq("outbox_payload_hash", claim.outbox_payload_hash);
+    if (error) throw new Error("No se pudo liberar el borrador con aprobación vencida.");
   }
 
   private async recordRetryableFailure(claim: PublicationOutboxRecord, internalError: string): Promise<never> {
@@ -127,6 +154,8 @@ export class PublicationOutboxService {
       })
       .eq("id", claim.id)
       .eq("status", "READY")
+      .eq("publish_attempt", claim.publish_attempt)
+      .eq("outbox_payload_hash", claim.outbox_payload_hash)
       .eq("publish_step", PUBLICATION_OUTBOX_STEP.running);
     if (error) logger.error("publication.failure_state.persist_failed", error);
     throw new Error("PUBLICATION_DELIVERY_FAILED");

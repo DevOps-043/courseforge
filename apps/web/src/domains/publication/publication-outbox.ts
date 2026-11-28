@@ -1,6 +1,27 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { assertLegacyCourseImportCompatible } from "./contracts/hybrid-publication-route";
+import { hybridPublicationPackageSchema } from "./contracts/hybrid-publication-package";
+
+export const hybridOutboxPayloadSchema = z.object({
+  kind: z.literal("HYBRID_V2"),
+  actor_id: z.uuid(),
+  workspace_revision: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  documentary: z.object({ revision: z.number(), fingerprint: z.string() }).strict().nullable(),
+  publication: hybridPublicationPackageSchema,
+}).strict();
+
+export function hybridOutboxEnabled() {
+  return process.env.HYBRID_PUBLICATION_ENABLED === "true";
+}
+
+export function isHybridOutboxPayload(value: unknown): boolean {
+  return value !== null && typeof value === "object" && "kind" in value && value.kind === "HYBRID_V2";
+}
+
+export function hybridOutboxKey(publicationId: string) {
+  return `hybrid:${publicationId}`;
+}
 
 export const publicationOutboxRequestSchema = z.object({
   correlationId: z.string().uuid().optional(),

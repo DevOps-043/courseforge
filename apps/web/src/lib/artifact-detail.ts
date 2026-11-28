@@ -12,6 +12,8 @@ import {
   sortLessonsNaturally,
 } from "@/domains/publication/lib/publication-payload-builders";
 import { selectLatestComponentsByType } from "@/domains/materials/lib/material-component-versions";
+import { hybridOutboxEnabled } from "@/domains/publication/publication-outbox";
+import { hybridReceiptSchema } from "@/domains/publication/lib/hybrid-publication-transport.server";
 import type {
   PublicationComponent,
   PublicationRequestRecord,
@@ -114,6 +116,7 @@ const PUBLICATION_REQUEST_SELECT = `
   price,
   lesson_videos,
   status,
+  publish_step,
   soflia_course_id,
   soflia_response,
   sent_at,
@@ -348,6 +351,15 @@ export async function loadArtifactDetailPageData(
   const publicationLessons = materialsData
     ? await loadPublicationLessons(admin, materialsData.id)
     : [];
+  const publication = publicationResult.data;
+  const receipt = hybridReceiptSchema.safeParse(publication?.soflia_response);
+  const publicationRequest = publication ? {
+    ...publication,
+    hybrid_outbox_enabled: hybridOutboxEnabled(),
+    ...(receipt.success && ["SENT", "APPROVED", "REJECTED"].includes(publication.status)
+      ? { hybrid_receipt_status: receipt.data.status }
+      : {}),
+  } as PublicationRequestRecord : null;
 
   return {
     artifact: {
@@ -362,7 +374,7 @@ export async function loadArtifactDetailPageData(
       curation_state: curationData?.state,
       materials_state: materialsData?.state,
     },
-    publicationRequest: (publicationResult.data as PublicationRequestRecord | null) || null,
+    publicationRequest,
     publicationLessons,
     displayProfile,
   };
