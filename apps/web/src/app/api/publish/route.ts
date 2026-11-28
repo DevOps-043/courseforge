@@ -1,4 +1,5 @@
 import { assertCourseSourcePublication, assertNoPrivateSourceReferences } from "@/domains/course-sources/course-source-publication";
+import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { getPublicationData } from '@/app/admin/artifacts/[id]/publish/actions';
 import { buildPublicationPayload } from '@/domains/publication/lib/publication-payload';
@@ -11,7 +12,9 @@ import {
 import { resolveActiveTenantContext } from '@/lib/server/tenant-context';
 import { authorizationUnavailableResponse } from '@/lib/server/authorization-unavailable-response';
 import { publishRequestSchema } from '@/domains/publication/publication.schemas';
-import { hashPublicationPayload, PUBLICATION_OUTBOX_STEP } from '@/domains/publication/publication-outbox';
+import { hashPublicationPayload, hybridOutboxEnabled, hybridOutboxKey, hybridOutboxPayloadSchema, PUBLICATION_OUTBOX_STEP } from '@/domains/publication/publication-outbox';
+import { prepareHybridPublication } from '@/domains/publication/hybrid-publication.service';
+import { readDeliveryWorkspace } from '@/domains/course-delivery/services/delivery-repository';
 import { dispatchBackgroundFunctionJson } from '@/lib/server/background-function-client';
 import { createOperationalLogger, resolveCorrelationId } from '@/lib/server/operational-logger';
 import { API_ERROR_CODE, parseJsonRequest } from '@/lib/server/api-contract';
@@ -67,8 +70,10 @@ export async function POST(request: Request) {
         if (tenant.platformRole === 'CONSTRUCTOR') {
             return apiErrorResponse({ code: API_ERROR_CODE.roleForbidden, message: 'Falta de permisos. Solo Arquitectos y Admins pueden publicar.', requestId: correlationId, status: 403 });
         }
+        const hybrid = hybridOutboxEnabled() &&
+            (await readDeliveryWorkspace(admin, artifactId, tenant.organizationId)).document.config.mode === 'HYBRID';
         try {
-            await assertDeliveryPublicationReady(admin, artifactId, tenant.organizationId);
+            if (!hybrid) await assertDeliveryPublicationReady(admin, artifactId, tenant.organizationId);
         } catch (error) {
             return apiErrorResponse({ code: API_ERROR_CODE.conflict, message: error instanceof Error ? error.message : 'Revisa la modalidad y aprueba el paquete vigente antes de publicar.', requestId: correlationId, status: 409 });
         }
@@ -96,7 +101,27 @@ export async function POST(request: Request) {
             }, { requestId: correlationId, status: 202 });
         }
 
-        const payloadToSend = buildPublicationPayload({
+        const publicationIdentity = hybrid
+            ? await admin.from('publication_requests').select('hybrid_publication_revision,updated_at')
+                .eq('id', publicationRequest.id).eq('status', 'READY').single()
+            : null;
+        if (publicationIdentity?.error) throw new Error('No se pudo leer la revisión de publicación híbrida.');
+        const previousRevision = publicationIdentity?.data?.hybrid_publication_revision;
+        const publicationRevision = Number(previousRevision) + 1;
+        let hybridEnvelope;
+        try {
+            if (hybrid) {
+                hybridEnvelope = hybridOutboxPayloadSchema.parse(await prepareHybridPublication({
+                    artifactId, publicationId: randomUUID(), publicationRevision, readPublication: getPublicationData,
+                }));
+            }
+        } catch (error) {
+            return apiErrorResponse({
+                code: API_ERROR_CODE.conflict, message: error instanceof Error ? error.message : 'No se pudo preparar el paquete híbrido.',
+                requestId: correlationId, status: 409,
+            });
+        }
+        const legacyPayload = hybridEnvelope ? null : buildPublicationPayload({
             artifactId,
             artifact,
             lessons,
@@ -104,16 +129,26 @@ export async function POST(request: Request) {
             request: publicationRequest,
         });
 
-        const documentary = await assertCourseSourcePublication(admin, artifactId);
-        if (documentary) {
-            assertNoPrivateSourceReferences(payloadToSend);
-            Object.assign(payloadToSend.source, { source_revision: documentary.revision, source_fingerprint: documentary.fingerprint });
+        if (legacyPayload) {
+            const documentary = await assertCourseSourcePublication(admin, artifactId);
+            if (documentary) {
+                assertNoPrivateSourceReferences(legacyPayload);
+                Object.assign(legacyPayload.source, { source_revision: documentary.revision, source_fingerprint: documentary.fingerprint });
+            }
         }
+        const payloadToSend = hybridEnvelope ?? legacyPayload;
         const payloadHash = hashPublicationPayload(payloadToSend);
-        const { data: queued, error: updateError } = await admin
+        let queue = admin
             .from('publication_requests')
             .update({
-                idempotency_key: publicationRequest.slug.trim(),
+                idempotency_key: hybridEnvelope
+                    ? hybridOutboxKey(hybridEnvelope.publication.source.publication_id) : publicationRequest.slug.trim(),
+                ...(hybridEnvelope ? {
+                    hybrid_publication_revision: publicationRevision,
+                    publish_attempt: 0,
+                    soflia_response: null,
+                    response_at: null,
+                } : {}),
                 correlation_id: correlationId,
                 outbox_payload: payloadToSend,
                 outbox_payload_hash: payloadHash,
@@ -125,7 +160,11 @@ export async function POST(request: Request) {
             })
             .eq('id', publicationRequest.id)
             .eq('status', 'READY')
-            .or(`publish_step.is.null,publish_step.eq.${PUBLICATION_OUTBOX_STEP.sent}`)
+            .or(`publish_step.is.null,publish_step.eq.${PUBLICATION_OUTBOX_STEP.sent}`);
+        if (hybridEnvelope && publicationIdentity?.data) {
+            queue = queue.eq('hybrid_publication_revision', previousRevision).eq('updated_at', publicationIdentity.data.updated_at);
+        }
+        const { data: queued, error: updateError } = await queue
             .select('id')
             .maybeSingle();
 
@@ -170,7 +209,7 @@ export async function POST(request: Request) {
         logger.error('publication.request.failed', error);
         return apiErrorResponse({
             code: API_ERROR_CODE.internalError,
-            message: 'No se pudo completar la publicación. Es seguro reintentar con el mismo slug.',
+            message: 'No se pudo completar la publicación. El sistema conserva los envíos que ya quedaron en cola.',
             requestId: correlationId,
             retryable: true,
             status: 500,

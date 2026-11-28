@@ -1,0 +1,159 @@
+import { createHmac } from "node:crypto";
+import { z } from "zod";
+import { getOptionalServerEnvValue } from "../../../lib/server/env";
+import { HYBRID_PUBLICATION_VERSION } from "../contracts/hybrid-publication-route";
+import type { HybridPublicationPackage } from "../contracts/hybrid-publication-package";
+import type { HybridPublicationAsset } from "../contracts/hybrid-publication-preparation";
+
+const capabilitiesSchema = z.object({
+  version: z.literal(HYBRID_PUBLICATION_VERSION),
+  instructor_id: z.uuid(),
+}).strict();
+const capabilityRequestSchema = z.object({
+  actor_id: z.uuid(),
+  organization_id: z.uuid(),
+  organization_slug: z.string().max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  instructor_email: z.string().trim().toLowerCase().max(254).email(),
+}).strict();
+
+type TransportOptions = { base?: string; key?: string; storageBase?: string; fetch?: typeof fetch };
+
+export class HybridPublicationHttpError extends Error {
+  constructor(message: string, readonly status: number, readonly publicationMissing = false) { super(message); }
+}
+
+async function signedRequest<T extends { type: string }>(payload: T, options: TransportOptions): Promise<unknown> {
+  const base = options.base ?? getOptionalServerEnvValue("SOFLIA_API_URL");
+  const key = options.key ?? getOptionalServerEnvValue("SOFLIA_API_KEY");
+  if (typeof base !== "string" || typeof key !== "string" || !key) {
+    throw new Error("Configura la conexión de servidor con Academy para la publicación híbrida.");
+  }
+  const endpoint = new URL("/api/internal/jobs/hybrid-publication", base);
+  if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.port) {
+    throw new Error("La conexión híbrida requiere un origen HTTPS de Academy.");
+  }
+
+  const body = JSON.stringify(payload);
+  const timestamp = String(Date.now());
+  const signature = createHmac("sha256", key).update(`hybrid-publication:v2:${timestamp}:${body}`).digest("hex");
+  const response = await (options.fetch ?? fetch)(endpoint, {
+    method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15_000),
+    headers: { "Content-Type": "application/json", "X-Soflia-Timestamp": timestamp, "X-Soflia-Signature": `v2=${signature}` },
+    body,
+  });
+  if (!response.ok) {
+    const absent = response.status === 404 && response.headers.get("content-type")?.startsWith("application/json");
+    const errorBody = absent ? await readResponse(response).catch(() => null) : null;
+    await response.body?.cancel().catch(() => undefined);
+    if (response.status === 403) throw new Error("Academy no autorizó esta organización o la identidad del revisor.");
+    if (payload.type === "capabilities" && response.status === 409) {
+      throw new Error("El instructor seleccionado no está habilitado en Academy para esta organización.");
+    }
+    const missing = z.object({ error: z.literal("HYBRID_PUBLICATION_NOT_FOUND") }).safeParse(errorBody).success;
+    throw new HybridPublicationHttpError(`Academy no confirmó la operación híbrida (${response.status}).`, response.status, missing);
+  }
+  return readResponse(response);
+}
+
+async function readResponse(response: Response): Promise<unknown> {
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("Academy no devolvió su capacidad de publicación.");
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  try {
+    for (let part = await reader.read(); !part.done; part = await reader.read()) {
+      bytes += part.value.byteLength;
+      if (bytes > 4096) throw new Error("Academy devolvió una respuesta híbrida demasiado grande.");
+      chunks.push(part.value);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+}
+
+export async function negotiateHybridPublication(
+  input: z.input<typeof capabilityRequestSchema>,
+  options: TransportOptions = {},
+) {
+  const request = { type: "capabilities", ...capabilityRequestSchema.parse(input) };
+  return capabilitiesSchema.parse(await signedRequest(request, options));
+}
+
+export const hybridReceiptSchema = z.object({
+  publication_id: z.uuid(), revision: z.number().int().positive(),
+  status: z.enum(["RECEIVED", "APPROVED", "REJECTED"]),
+}).strict();
+export type HybridReceipt = z.infer<typeof hybridReceiptSchema>;
+type Source = HybridPublicationPackage["source"];
+
+function verifyReceipt(value: unknown, source: Source) {
+  const receipt = hybridReceiptSchema.parse(value);
+  if (receipt.publication_id !== source.publication_id || receipt.revision !== source.revision) {
+    throw new Error("Academy confirmó otra publicación o revisión.");
+  }
+  return receipt;
+}
+
+const reserveSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("VERIFIED"), asset_id: z.uuid() }).strict(),
+  z.object({ status: z.literal("RESERVED"), asset_id: z.uuid(), upload_url: z.string() }).strict(),
+]);
+const verifiedSchema = z.object({ status: z.literal("VERIFIED"), asset_id: z.uuid() }).strict();
+
+function validateUploadUrl(address: string, source: Source, asset: HybridPublicationAsset, storageBase?: string) {
+  const origin = storageBase ?? getOptionalServerEnvValue("SOFLIA_INBOX_SUPABASE_URL");
+  if (typeof origin !== "string") throw new Error("Configura el origen de Storage de SofLIA.");
+  const url = new URL(address);
+  const expected = [
+    "/storage/v1/object/upload/sign/hybrid-publication-assets/incoming",
+    source.organization_id, source.artifact_id, source.publication_id, asset.id, asset.sha256,
+  ].join("/");
+  if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash ||
+    url.origin !== new URL(origin).origin || url.pathname !== expected ||
+    !url.searchParams.get("token") || [...url.searchParams.keys()].length !== 1) {
+    throw new Error("Academy emitió una URL de carga incompatible con el archivo reservado.");
+  }
+  return url;
+}
+
+export async function transferHybridPublication(input: {
+  publication: HybridPublicationPackage;
+  actorId: string;
+  readAsset: (asset: HybridPublicationAsset) => Promise<Uint8Array<ArrayBuffer>>;
+  renewLease: () => Promise<void>;
+}, options: TransportOptions = {}) {
+  const { publication, actorId, readAsset, renewLease } = input;
+  const source = publication.source;
+  for (const asset of publication.assets) {
+    await renewLease();
+    const request = { actor_id: actorId, source, asset };
+    const reservation = reserveSchema.parse(await signedRequest({ ...request, type: "reserve_asset" }, options));
+    if (reservation.asset_id !== asset.id) throw new Error("Academy reservó otro archivo.");
+    if (reservation.status === "VERIFIED") continue;
+    const destination = validateUploadUrl(reservation.upload_url, source, asset, options.storageBase);
+    const bytes = await readAsset(asset);
+
+    try {
+      const upload = await (options.fetch ?? fetch)(destination, {
+        method: "PUT", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(30_000),
+        headers: { "Content-Type": asset.mime, "Cache-Control": "max-age=0", "x-upsert": "false" }, body: bytes,
+      });
+      await upload.body?.cancel();
+    } catch {
+      // Una carga ya existente o una respuesta perdida se resuelven verificando
+      // la custodia en Academy antes de avanzar. Nunca se sobrescribe.
+    }
+    const confirmed = verifiedSchema.parse(await signedRequest({ ...request, type: "confirm_asset" }, options));
+    if (confirmed.asset_id !== asset.id) throw new Error("Academy confirmó otro archivo.");
+  }
+  await renewLease();
+  const receipt = await signedRequest({ type: "receive", actor_id: actorId, publication }, options);
+  return verifyReceipt(receipt, source);
+}
+
+export async function queryHybridPublicationStatus(source: Source, actorId: string, options: TransportOptions = {}) {
+  const request = { type: "status", actor_id: actorId, source };
+  return verifyReceipt(await signedRequest(request, options), source);
+}

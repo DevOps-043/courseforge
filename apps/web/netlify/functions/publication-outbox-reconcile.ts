@@ -1,5 +1,5 @@
 import type { Config, Handler } from "@netlify/functions";
-import { isRecoverablePublicationOutbox } from "../../src/domains/publication/publication-outbox";
+import { hybridOutboxEnabled, isRecoverablePublicationOutbox } from "../../src/domains/publication/publication-outbox";
 import { signBackgroundPayload } from "../../src/lib/server/background-payload-signature";
 import { createOperationalLogger, resolveCorrelationId } from "../../src/lib/server/operational-logger";
 import { createServiceRoleClient, getFunctionsBaseUrl } from "./shared/bootstrap";
@@ -44,7 +44,14 @@ export const handler: Handler = async (event) => {
       row.updated_at,
     ),
   );
-  const results = await Promise.all(recoverable.map(async (row) => {
+  const pending = hybridOutboxEnabled()
+    ? await supabase.from("publication_requests").select("id,correlation_id")
+        .eq("status", "SENT").eq("soflia_response->>status", "RECEIVED")
+        .order("updated_at", { ascending: true }).limit(5)
+    : { data: [], error: null };
+  if (pending.error) logger.error("publication.reconcile.hybrid_lookup_failed", pending.error);
+  const candidates = [...recoverable, ...(pending.data ?? [])];
+  const results = await Promise.all(candidates.map(async (row) => {
     try {
       const response = await fetch(
         `${getFunctionsBaseUrl()}/.netlify/functions/publication-outbox-background`,
@@ -69,7 +76,7 @@ export const handler: Handler = async (event) => {
     }
   }));
   const dispatched = results.filter(Boolean).length;
-  logger.info("publication.reconcile.completed", { candidates: recoverable.length, dispatched });
+  logger.info("publication.reconcile.completed", { candidates: candidates.length, dispatched });
 
-  return jsonResponse({ candidates: recoverable.length, dispatched, success: true });
+  return jsonResponse({ candidates: candidates.length, dispatched, success: !pending.error });
 };

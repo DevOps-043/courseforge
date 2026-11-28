@@ -1,11 +1,11 @@
 import type { PackageFile } from "@/domains/materials/types/materials.types";
-import { selectLatestComponentsByType } from "@/domains/materials/lib/material-component-versions";
+import { selectLatestComponentsByType } from "../../materials/lib/material-component-versions";
 import {
   hasSubstantiveQuizOptionText,
   resolveQuizCorrectAnswer,
   stripQuizOptionPrefix,
-} from "@/domains/materials/lib/quiz-option-format";
-import { DEFAULT_QUIZ_PASSING_SCORE } from "@/domains/materials/lib/quiz-policy";
+} from "../../materials/lib/quiz-option-format";
+import { DEFAULT_QUIZ_PASSING_SCORE } from "../../materials/lib/quiz-policy";
 import type {
   LessonVideoData,
   PublicationArtifactRecord,
@@ -188,7 +188,7 @@ export function transformQuizContent(content: unknown) {
   };
 }
 
-function buildTranscription(components: PublicationComponent[]) {
+export function buildTranscription(components: PublicationComponent[]) {
   const latestComponents = selectLatestComponentsByType(components);
   let transcription = "";
 
@@ -225,7 +225,7 @@ function buildTranscription(components: PublicationComponent[]) {
   return transcription;
 }
 
-function buildActivities(components: PublicationComponent[]) {
+export function buildActivities(components: PublicationComponent[]) {
   const latestComponents = selectLatestComponentsByType(components);
   const activities: PublicationPayloadActivity[] = [];
 

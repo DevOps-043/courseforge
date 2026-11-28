@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/lib/errors';
 import {
@@ -38,6 +39,7 @@ interface PublicationClientViewProps {
     profile?: PublicationProfile;
     basePath?: string;
     publicationBlock: string | null;
+    hybrid?: boolean;
 }
 
 async function savePublicationDraftRequest(
@@ -62,7 +64,7 @@ async function savePublicationDraftRequest(
     });
 
     const result = (await response.json()) as { success?: boolean; error?: string };
-    if (!result.success) {
+    if (!response.ok || !result.success) {
         throw new Error(result.error || 'Error al guardar borrador');
     }
 
@@ -77,7 +79,19 @@ export default function PublicationClientView({
     profile,
     basePath: _basePath = '/admin',
     publicationBlock,
+    hybrid,
 }: PublicationClientViewProps) {
+    const router = useRouter();
+    const [waitingForReceipt, setWaitingForReceipt] = useState(false);
+    const queued = existingRequest?.publish_step === 'QUEUED' || existingRequest?.publish_step === 'RUNNING';
+    const awaitingAcademy = existingRequest?.hybrid_receipt_status === 'RECEIVED';
+    const preserveReceipt = Boolean(existingRequest?.hybrid_receipt_status);
+    const monitorHybrid = Boolean(hybrid && existingRequest?.hybrid_outbox_enabled);
+    useEffect(() => {
+        if (!awaitingAcademy && !(monitorHybrid && (queued || (waitingForReceipt && !preserveReceipt)))) return;
+        const refresh = window.setInterval(() => router.refresh(), 15000);
+        return () => window.clearInterval(refresh);
+    }, [awaitingAcademy, monitorHybrid, preserveReceipt, queued, router, waitingForReceipt]);
     const initialMappings = buildInitialVideoMappings(lessons, existingRequest);
     const lockedEmail = profile?.email || null;
     const [courseData, setCourseData] = useState<PublicationCourseData>(() => {
@@ -120,7 +134,7 @@ export default function PublicationClientView({
     const missingSlug = !courseData.slug;
     const missingThumbnail = !courseData.thumbnail_url;
     const isMetadataComplete = !missingEmail && !missingSlug && !missingThumbnail;
-    const isReady = isMetadataComplete && publicationBlock === null;
+    const isReady = isMetadataComplete && publicationBlock === null && !awaitingAcademy && !(hybrid && queued);
     const metadataCompleteCount =
         3 - [missingEmail, missingSlug, missingThumbnail].filter(Boolean).length;
 
@@ -232,6 +246,7 @@ export default function PublicationClientView({
                 selectedLessons,
                 'DRAFT',
             );
+            router.refresh();
             toast.success('Borrador guardado correctamente');
         } catch (error: unknown) {
             toast.error(
@@ -267,6 +282,10 @@ export default function PublicationClientView({
             };
 
             if (response.ok && result.success) {
+                if (monitorHybrid) {
+                    setWaitingForReceipt(true);
+                    router.refresh();
+                }
                 setIsPublishSuccessModalOpen(true);
             } else {
                 toast.error(
@@ -312,7 +331,7 @@ export default function PublicationClientView({
             <PublicationHeader
                 artifactTitle={artifactTitle}
                 lessonsCount={lessons.length}
-                status={existingRequest?.status}
+                status={existingRequest?.hybrid_receipt_status ?? existingRequest?.status}
                 profile={profile}
                 isReady={isReady}
                 publicationBlock={publicationBlock}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
 import { Film, Info } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -8,6 +8,7 @@ import {
   detectVideoProvider,
   fetchVideoMetadataClient,
 } from '@/lib/video-platform';
+import { isDirectVideoUrl } from '@/domains/publication/lib/publication-video-reconciliation';
 import type {
   LessonVideoData,
   PublicationVideoLesson,
@@ -60,7 +61,7 @@ export async function syncVideoDuration(
 interface VideoMappingListProps {
   lessons: PublicationVideoLesson[];
   mappings: Record<string, LessonVideoData>;
-  onMappingChange: (mappings: Record<string, LessonVideoData>) => void;
+  onMappingChange: Dispatch<SetStateAction<Record<string, LessonVideoData>>>;
   selectedLessons: Set<string>;
   onSelectionChange: (selected: Set<string>) => void;
 }
@@ -143,23 +144,27 @@ export function VideoMappingList({
 
     if (field === 'video_id' && typeof value === 'string') {
       const { provider, id } = detectVideoProvider(value);
-      if (provider) {
+      const detectedProvider = provider ?? (isDirectVideoUrl(value) ? 'direct' : null);
+      if (detectedProvider) {
         nextMapping = {
           ...currentMapping,
-          video_provider: provider,
+          video_provider: detectedProvider,
           video_id: id,
+          origin: 'manual',
         };
         shouldAutoSync = true;
       } else {
         nextMapping = {
           ...currentMapping,
           video_id: value,
+          origin: 'manual',
         };
       }
     } else if (field === 'video_provider' && typeof value === 'string') {
       nextMapping = {
         ...currentMapping,
         video_provider: value as LessonVideoData['video_provider'],
+        origin: 'manual',
       };
     } else if (field === 'duration' && typeof value === 'number') {
       nextMapping = {
@@ -168,8 +173,7 @@ export function VideoMappingList({
       };
     }
 
-    const newMappings = { ...mappings, [lessonId]: nextMapping };
-    onMappingChange(newMappings);
+    onMappingChange(previous => ({ ...previous, [lessonId]: nextMapping }));
 
     if (field === 'video_id' && typeof value === 'string' && value && !selectedLessons.has(lessonId)) {
       const next = new Set(selectedLessons);
@@ -205,7 +209,14 @@ export function VideoMappingList({
         mapping.video_id,
       );
       if (durationSec > 0) {
-        handleUpdate(lessonId, 'duration', durationSec);
+        onMappingChange(previous => {
+          const current = previous[lessonId];
+          if (!current || current.video_id !== mapping.video_id ||
+              current.video_provider !== mapping.video_provider || current.duration !== mapping.duration) {
+            return previous;
+          }
+          return { ...previous, [lessonId]: { ...current, duration: durationSec } };
+        });
         toast.success(`Duración actualizada: ${Math.floor(durationSec / 60).toString().padStart(2, '0')}:${(durationSec % 60).toString().padStart(2, '0')}`);
       } else {
         toast.error(

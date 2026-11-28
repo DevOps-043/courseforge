@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { enginePreparationSchema, enginePreparationRevision } from "../types/engine-preparation.contract";
+import { enginePreparationSchema, enginePreparationRevision, engineSessionTemplateSchema } from "../types/engine-preparation.contract";
 import type { DeliveryWorkspace } from "../types/delivery.schemas";
 import { buildSessionDocuments } from "./delivery-documents";
 import type { DeliveryContext } from "./delivery-repository";
@@ -9,11 +9,9 @@ function stableId(key: string) {
   return `${value.slice(0, 8)}-${value.slice(8, 12)}-5${value.slice(13, 16)}-a${value.slice(17, 20)}-${value.slice(20, 32)}`;
 }
 
-export function buildEnginePreparation(
+function sessionContent(
   workspace: DeliveryWorkspace,
   sourceSessionId: string,
-  target: { organization_slug: string; session_id: string; course_id: string },
-  actorId: string,
   context?: Pick<DeliveryContext, "sources">,
 ) {
   if (workspace.document.config.mode === "NEXUS") throw new Error("El curso utiliza publicación Nexus.");
@@ -36,6 +34,33 @@ export function buildEnginePreparation(
     instructions: activity.instructions + "\n\n" + activity.template,
   }));
   const practiceIds = new Map(material.activities.map((activity, index) => [activity.id, practices[index].id]));
+  return {
+    scenes, practices, materials: [], quizzes: [],
+    preparation: {
+      ...(material.documents && context ? { documents: buildSessionDocuments(workspace, session, plan, material, context) } : {}),
+      minutes: session.minutes,
+      blocks: plan.blocks.map(block => ({
+        id: block.id, purpose: block.purpose, minutes: block.minutes,
+        explanation: block.explanation, activity: block.activity, criteria: block.criteria,
+        practice_ids: practiceIds.has(block.id) ? [practiceIds.get(block.id)!] : [],
+      })),
+      speaker_notes: material.slides.flatMap((slide, index) => slide.notes.trim()
+        ? [{ scene_id: scenes[index].id, content: slide.notes.trim() }] : []),
+    },
+  };
+}
+
+export function buildHybridSessionTemplate(workspace: DeliveryWorkspace, sessionId: string, context: Pick<DeliveryContext, "sources">) {
+  return engineSessionTemplateSchema.parse(sessionContent(workspace, sessionId, context));
+}
+
+export function buildEnginePreparation(
+  workspace: DeliveryWorkspace,
+  sourceSessionId: string,
+  target: { organization_slug: string; session_id: string; course_id: string },
+  actorId: string,
+  context?: Pick<DeliveryContext, "sources">,
+) {
   const result = enginePreparationSchema.safeParse({
     version: 1, actor_id: actorId, artifact_id: workspace.artifact_id,
     source_session_id: sourceSessionId, source_revision: workspace.revision,
@@ -44,18 +69,7 @@ export function buildEnginePreparation(
       version: 1,
       course_id: target.course_id,
       revision: enginePreparationRevision(workspace.artifact_id, sourceSessionId, workspace.revision),
-      scenes, practices, materials: [], quizzes: [],
-      preparation: {
-        ...(material.documents && context ? { documents: buildSessionDocuments(workspace, session, plan, material, context) } : {}),
-        minutes: session.minutes,
-        blocks: plan.blocks.map(block => ({
-          id: block.id, purpose: block.purpose, minutes: block.minutes,
-          explanation: block.explanation, activity: block.activity, criteria: block.criteria,
-          practice_ids: practiceIds.has(block.id) ? [practiceIds.get(block.id)!] : [],
-        })),
-        speaker_notes: material.slides.flatMap((slide, index) => slide.notes.trim()
-          ? [{ scene_id: scenes[index].id, content: slide.notes.trim() }] : []),
-      },
+      ...sessionContent(workspace, sourceSessionId, context),
     },
   });
   if (!result.success) {

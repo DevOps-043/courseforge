@@ -26,6 +26,7 @@ export interface LessonVideoData {
   video_provider: PublicationVideoProvider;
   video_id: string;
   duration: number;
+  origin?: "manual" | "production";
 }
 
 export interface PublicationCourseData {
@@ -74,6 +75,8 @@ export interface PublicationLesson extends PublicationVideoLesson {
 
 export interface PublicationRequestRecord extends PublicationCourseData {
   id: string;
+  hybrid_outbox_enabled?: boolean;
+  hybrid_receipt_status?: "RECEIVED" | "APPROVED" | "REJECTED";
   lesson_videos: Record<string, LessonVideoData>;
   selected_lessons?: string[] | null;
   upstream_dirty?: boolean;

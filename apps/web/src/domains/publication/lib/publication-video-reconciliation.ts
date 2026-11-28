@@ -3,9 +3,20 @@ import type {
   PublicationVideoLesson,
 } from "../types/publication.types";
 
-/** Internal direct URLs are mirrors of Production, not independent draft data. */
+/** Conserva las asignaciones manuales y deja que Producción renueve sus propias referencias. */
 export function shouldRestoreDraftVideoMapping(mapping?: LessonVideoData) {
+  if (mapping?.origin) return mapping.origin === "manual";
   return Boolean(mapping && mapping.video_provider !== "direct");
+}
+
+export function isDirectVideoUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return (url.protocol === "https:" || url.protocol === "http:") &&
+      !url.username && !url.password && /\.(?:mp4|webm)$/i.test(url.pathname);
+  } catch {
+    return false;
+  }
 }
 
 /** Removes deleted lessons and lessons whose current mapping no longer has video. */

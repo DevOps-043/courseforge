@@ -1,16 +1,19 @@
 # Puente de publicación híbrida
 
-Estado: implementación por incrementos; **envío híbrido todavía deshabilitado**.
+La implementación local cubre emisión, revisión en Academy y preparación en
+Hub. El envío híbrido permanece deshabilitado por defecto.
 
 El plan y los criterios completos viven en
 [OpenSpec](../../openspec/changes/implement-hybrid-publication-bridge/design.md).
 Para retomarlo en otro chat, leer la
 [guía de continuidad](../../openspec/changes/implement-hybrid-publication-bridge/reports/continuation.md).
 El contrato v2 cubre el recorrido, el contenido asíncrono y la preparación.
-Academy dispone localmente del receptor HTTP autenticado, la custodia de archivos
-y la operación SQL de recepción. Faltan la aprobación transaccional y su
-integración con el contenido de Academy, la conexión del emisor y la verificación
-del piloto. La fase Publicar muestra el bloqueo junto al botón de envío.
+Academy tiene el receptor HTTP autenticado, la custodia de archivos y la
+recepción SQL. Courseforge prepara el paquete y lo entrega por la cola v2.
+El administrador revisa el recorrido y los documentos en Academy, confirma
+la decisión y activa el curso aprobado. El instructor elige la fecha de una
+plantilla ya aprobada. Hub muestra la preparación al instructor y entrega
+al participante las secciones que el instructor comparte.
 
 ## Contrato y conservación de datos
 
@@ -30,6 +33,42 @@ con ID, MIME, tamaño y SHA-256, sin rutas de almacenamiento ni enlaces firmados
 Se admiten hasta 8 MiB de JSON, 256 KiB por plantilla y hasta 25 MiB por binario,
 256 binarios y 250 MiB de binarios por paquete. Academy acota el cuerpo antes de
 parsearlo y exige custodia verificada en el servidor para emitir `RECEIVED`.
+
+La preparación del emisor revalida el temario, el recorrido, el plan, los
+documentos y los materiales aprobados. Los videos requieren duración declarada
+o medida. Los archivos se resuelven por el registro de Storage del mismo
+artefacto, organización y componente vigente. Sus rutas privadas quedan fuera
+del paquete. La cola debe asignar y conservar la revisión de publicación y
+el UUID de intención, separados de la revisión de preparación.
+
+Antes de construir el paquete, Courseforge firma una consulta `capabilities`
+al endpoint interno de Academy. Academy comprueba la instalación de decisión,
+estado, revisión, activación, materiales y programación. También verifica
+el revisor, el vínculo de la organización y el instructor activo. Devuelve
+la versión soportada y el UUID del instructor, sin reservar ni copiar archivos.
+
+## Cola y confirmaciones
+
+La [migración de la cola](../../supabase/migrations/20261128123000_hybrid_publication_outbox_revision.sql)
+conserva el contador por artefacto y restringe los snapshots privados al
+servidor. El worker verifica la huella y la vigencia de la aprobación, renueva
+su reserva y comprueba tamaño y SHA-256 de cada archivo antes de cargarlo en
+la cuarentena de Academy. La URL de carga debe corresponder al origen de
+Storage configurado y a la reserva exacta. Los reintentos conservan la misma
+revisión y el mismo UUID. Si se pierde la respuesta, el worker comprueba la
+custodia y el recibo antes de repetir una operación.
+
+El reconciliador consulta únicamente las publicaciones recibidas que esperan
+una decisión. Courseforge muestra «Recibido en Academy», «Aprobado» o
+«Rechazado» según la confirmación exacta de Academy. El permiso de publicar
+se mantiene independiente de este estado. Mientras espera la decisión, el
+borrador no puede reemplazar la publicación en curso.
+
+Guardar borrador conserva los enlaces pegados en Publicar aunque otras
+lecciones sigan pendientes o falten el instructor y la ruta del curso.
+Al reabrir se recuperan los enlaces manuales. Las sugerencias de Producción
+se vuelven a calcular con los videos vigentes. El envío conserva la
+validación de metadatos y archivos aprobados del puente.
 
 ## Actualización del contrato
 
@@ -53,7 +92,40 @@ V2 no puede atravesar el outbox/importador v1. Para activar v2 se requiere valid
 el snapshot completo, persistir identidad/recorrido/plantillas, aprobar todo en
 transacción y confirmar estado en el emisor. `SENT` solo confirma transporte.
 
-Desplegar el receptor primero y verificar su capacidad con identidad de servidor;
-después habilitar el emisor. Las reuniones se programan en Academy desde plantillas
-aprobadas, sin simular una fecha ni reutilizar un aula de otro taller. Revertir la
-aplicación conserva la guarda híbrida y v1; no borrar tablas ni reasignar progreso.
+1. Confirmar el entorno del piloto, el vínculo de organizaciones, el revisor
+   activo, el instructor, la cuenta participante y el taller con sus videos
+   aprobados. Verificar la custodia privada, los límites de la plataforma y
+   Video SDK con los controles existentes.
+2. Revisar y aplicar en Academy las migraciones `20261128120000` (aprobación),
+   `20261128121000` (capacidad), `20261128122000` (estado),
+   `20261128124000` (revisión y programación), `20261128125000` (activación
+   y medios privados) y `20261128130000` (verificación del receptor, permisos
+   y custodia antes de anunciar capacidad). Aplicar `20261128123000` en Courseforge para la cola
+   versionada. Los cuatro prerrequisitos del receptor y el ámbito tienen fechas
+   `20261126120000`, `20261126120500`, `20261126121000` y `20261127120000`.
+   Verificar el catálogo real antes de reconciliar el historial. Una tabla o
+   consulta guardada puede existir aunque falte la función que la usa.
+3. Desplegar Academy y preparar el cliente Hub con sus paneles de preparación
+   y materiales. Desplegar Courseforge con el envío deshabilitado. Habilitar
+   `ACADEMY_HYBRID_PUBLICATION_ENABLED` solo en Academy del piloto y comprobar
+   allí la capacidad firmada con la identidad de servidor. Tras verificarla,
+   habilitar `HYBRID_PUBLICATION_ENABLED` y `SYNCHRONOUS_COURSES_ENABLED`
+   en el emisor del piloto.
+4. Correlacionar el mismo UUID de publicación, revisión y organización en el
+   recibo y la aprobación. Activar el curso, asignarlo a la cuenta del piloto
+   mediante las asignaciones de Academy y programar la plantilla en la fecha
+   elegida por el instructor. Verificar en Hub instructor y participante,
+   notas privadas, publicación y retirada de un documento, y en Academy el
+   acceso a un archivo privado. Conservar únicamente identificadores y estados,
+   sin datos personales, credenciales ni enlaces firmados.
+
+Para pausar el rollout, desactivar el envío en Courseforge y conservar la cola,
+el contador, las revisiones y los recibos. Deshabilitar el espacio de Academy
+detiene nuevas decisiones y programaciones. Los lectores y archivos de cursos
+activados se conservan. Resolver solicitudes inciertas consultando primero el
+estado de la misma reserva y Video SDK. Si la reserva falló antes de la llamada
+externa o la compensación se confirmó, reintentar con el mismo identificador.
+Mantener las migraciones y los datos cargados al revertir aplicaciones. Los
+archivos de Studio sin sesión asociada se eliminan mediante su depuración
+existente. Las reservas del bucket del puente se concilian por publicación y
+caducidad antes de autorizar cualquier eliminación.
