@@ -64,6 +64,12 @@ una decisión. Courseforge muestra «Recibido en Academy», «Aprobado» o
 se mantiene independiente de este estado. Mientras espera la decisión, el
 borrador no puede reemplazar la publicación en curso.
 
+Guardar borrador conserva los enlaces pegados en Publicar aunque otras
+lecciones sigan pendientes o falten el instructor y la ruta del curso.
+Al reabrir se recuperan los enlaces manuales. Las sugerencias de Producción
+se vuelven a calcular con los videos vigentes. El envío conserva la
+validación de metadatos y archivos aprobados del puente.
+
 ## Actualización del contrato
 
 Desde la raíz de Architect, usar un destino explícito:

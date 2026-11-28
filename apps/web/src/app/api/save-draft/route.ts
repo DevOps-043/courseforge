@@ -85,6 +85,8 @@ export async function POST(request: Request) {
 
         revalidatePath(`/admin/artifacts/${artifactId}/publish`);
         revalidatePath(`/${tenant.organizationSlug}/admin/artifacts/${artifactId}/publish`);
+        revalidatePath(`/admin/artifacts/${artifactId}`);
+        revalidatePath(`/${tenant.organizationSlug}/admin/artifacts/${artifactId}`);
         return apiSuccessResponse({}, { requestId });
     } catch (error: unknown) {
         const unavailable = authorizationUnavailableResponse(error, requestId);

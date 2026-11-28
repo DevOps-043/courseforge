@@ -53,7 +53,7 @@ export function getInitialCourseData(
   existingRequest?: PublicationRequestRecord | null,
 ): PublicationCourseData {
   if (!existingRequest) {
-    return DEFAULT_COURSE_DATA;
+    return { ...DEFAULT_COURSE_DATA };
   }
 
   return {
@@ -93,6 +93,7 @@ export function buildVideoMappingFromLesson(
     video_provider: provider,
     video_id: videoId,
     duration: lesson.auto_duration || 0,
+    origin: "production",
   };
 }
 
@@ -106,9 +107,7 @@ export function buildInitialVideoMappings(
   for (const lesson of lessons) {
     const draft = draftMappings[lesson.id];
 
-    // Direct mappings are mirrors of the internal Production output. If that
-    // output was deleted, retaining the draft URL creates a ghost video in the
-    // Send step. External mappings remain user-owned and are preserved.
+    // Una asignación manual tiene prioridad sobre una sugerencia de Producción.
     if (draft?.video_id && shouldRestoreDraftVideoMapping(draft)) {
       initialMappings[lesson.id] = draft;
       continue;

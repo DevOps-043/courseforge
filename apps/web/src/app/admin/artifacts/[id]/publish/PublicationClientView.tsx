@@ -64,7 +64,7 @@ async function savePublicationDraftRequest(
     });
 
     const result = (await response.json()) as { success?: boolean; error?: string };
-    if (!result.success) {
+    if (!response.ok || !result.success) {
         throw new Error(result.error || 'Error al guardar borrador');
     }
 
@@ -246,6 +246,7 @@ export default function PublicationClientView({
                 selectedLessons,
                 'DRAFT',
             );
+            router.refresh();
             toast.success('Borrador guardado correctamente');
         } catch (error: unknown) {
             toast.error(

@@ -26,6 +26,7 @@ export interface LessonVideoData {
   video_provider: PublicationVideoProvider;
   video_id: string;
   duration: number;
+  origin?: "manual" | "production";
 }
 
 export interface PublicationCourseData {

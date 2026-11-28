@@ -183,6 +183,7 @@ export function VideoMappingModuleSection({
                       </div>
 
                       {mapping.video_provider === 'direct' &&
+                      mapping.origin !== 'manual' &&
                       mapping.video_id.includes('supabase.co') ? (
                         <div className={styles.internalVideo}>
                           <div>
