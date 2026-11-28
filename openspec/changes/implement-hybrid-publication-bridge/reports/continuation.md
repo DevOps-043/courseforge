@@ -427,3 +427,22 @@ Observado antes de implementar:
   de migraciones informó los mismos 21 casos.
 - La integración Git conserva apagado el envío híbrido. El piloto real y
   su habilitación controlada siguen abiertos.
+
+### Transferencia de videos grandes
+
+- Courseforge y Academy amplían el contrato de video asíncrono a 256 MiB
+  por archivo y 1 GiB por publicación. Los adjuntos y materiales del aula
+  conservan 25 MiB por archivo. El video original pasa por Storage privado
+  con TUS en bloques de 6 MiB y verificación SHA-256 en flujo.
+- La validación local cubre reanudación de un MP4 de 26 MiB tras perder una
+  respuesta, reutilización de una carga completa en cuarentena, rechazo
+  de huellas incorrectas y aplicación de los límites y permisos en SQL.
+  Pasaron 110 pruebas de Courseforge y 48 pruebas de Academy, además de la
+  paridad de contratos, OpenSpec y los tipos de núcleo de Academy.
+  La compuerta `npm run verify:pr` de Courseforge también pasó.
+- Pendientes las tareas 3.4 y 4.4. Antes del piloto se requiere verificar el
+  límite global de Storage de Academy, aplicar `20261128150000`, desplegar
+  ambos extremos y probar una transferencia real en el entorno autorizado.
+  El MP4 de 85.5 MB del piloto cabe por tamaño. Su registro aprobado
+  corresponde a otro artefacto y la custodia exige vínculos aprobados del
+  taller para usarlo en las 20 lecciones.

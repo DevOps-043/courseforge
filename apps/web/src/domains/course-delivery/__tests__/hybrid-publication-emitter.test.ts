@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { test } from "node:test";
 import { buildHybridPublicationPackage } from "../../publication/lib/hybrid-publication-payload";
+import { HYBRID_ASSET_MAX_BYTES, HYBRID_VIDEO_MAX_BYTES } from "../../publication/contracts/hybrid-publication-preparation";
 import { HybridPublicationHttpError, negotiateHybridPublication, queryHybridPublicationStatus, transferHybridPublication } from "../../publication/lib/hybrid-publication-transport.server";
 import { deliveryHash } from "../lib/delivery-hash";
 import { documentFixture } from "./delivery-documents.fixture";
@@ -59,6 +60,31 @@ test("bloquea omisiones del recorrido, IDs posicionales y videos sin referencia 
   await assert.rejects(buildHybridPublicationPackage(missing), /video aprobado/);
   missing.publication.lessons[0].auto_video_url = "https://untrusted.example.test/video.mp4";
   await assert.rejects(buildHybridPublicationPackage(missing), /sin custodia/);
+});
+
+test("admite el video principal grande y conserva el límite de adjuntos", async () => {
+  const source = input();
+  const path = "https://storage.example.test/final.mp4";
+  source.publication.lessons[0].auto_video_url = path;
+  const asset = { id: id(8), mime: "video/mp4" as const, bytes: HYBRID_VIDEO_MAX_BYTES, sha256: "a".repeat(64) };
+  const request = { ...source, resolveFile: async () => asset };
+  const payload = await buildHybridPublicationPackage(request);
+  assert.deepEqual(payload.assets, [asset]);
+  assert.deepEqual(payload.lessons[0].video, { provider: "file", asset_id: asset.id });
+  await assert.rejects(buildHybridPublicationPackage({
+    ...request, resolveFile: async () => ({ ...asset, bytes: HYBRID_VIDEO_MAX_BYTES + 1 }),
+  }));
+  await assert.rejects(buildHybridPublicationPackage({
+    ...request,
+    resolveFile: async ({ purpose }) => purpose === "video" ? asset :
+      { ...asset, id: id(9), mime: "application/pdf", bytes: HYBRID_ASSET_MAX_BYTES + 1 },
+    publication: {
+      ...request.publication,
+      materialsPackage: { naming_convention_version: "1", files: [
+        { path: "lectura.pdf", hash: asset.sha256, component: "READING" as const, lesson_id: "estudio-G4" },
+      ] },
+    },
+  }));
 });
 
 test("encadena adjuntos con la huella aprobada sin incluir rutas privadas", async () => {
@@ -139,7 +165,7 @@ test("recupera la carga perdida verificando custodia y recibe con la misma ident
     renewLease: async () => { leases++; } };
   assert.equal((await transferHybridPublication(job, options)).status, "RECEIVED");
   assert.deepEqual(actions, ["reserve_asset", "PUT", "confirm_asset", "receive"]);
-  assert.equal(leases, 2);
+  assert.equal(leases, 3);
   await assert.rejects(transferHybridPublication(job, {
     ...options, fetch: async () => Response.json({ status: "RESERVED", asset_id: asset.id, upload_url: destination.replace("storage.example.test", "other.example.test") }),
   }), /URL de carga/);
