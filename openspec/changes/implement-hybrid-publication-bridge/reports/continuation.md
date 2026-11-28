@@ -1,6 +1,6 @@
 # Continuidad: puente Architect → Academy → Hub
 
-Actualizado: 2026-11-27, America/Mexico_City.
+Actualizado: 2026-11-28, America/Mexico_City.
 Documento de traspaso del trabajo local; no acredita despliegue ni publicación v2.
 
 ## 1. Objetivo y estado exacto
@@ -10,11 +10,60 @@ híbrido completo desde Architect a Academy, aprobarlo allí y comprobar instruc
 y participante en Hub, sin saltar validaciones ni introducir atajos de integridad.
 Después pidió documentarlo para continuar en otro chat.
 
-**El puente completo sigue pendiente.** Al contrato de recorrido y las guardas
-legacy se sumaron el contrato del paquete v2, la custodia de archivos y el
-receptor HTTP autenticado de Academy con recepción SQL idempotente. Faltan el
-catálogo aislado por tenant, la aprobación transaccional y la conexión del
-emisor. La guarda de publicación híbrida permanece activa.
+El contrato, la recepción idempotente, la custodia y el ámbito por organización
+ya estaban en las ramas principales. Los cambios posteriores siguen en
+los checkouts locales de los tres repositorios. Academy permite revisar,
+aprobar, activar y programar una plantilla aprobada. Courseforge negocia
+capacidad y encola el paquete v2. Hub distingue la preparación del instructor
+de los documentos publicados al participante. El envío v2 permanece
+deshabilitado por defecto. El taller elegido para el piloto es **Gestión del
+tiempo y priorización de tareas**.
+
+### Evidencia de aprobación local
+
+- Migración de Academy `20261128120000_approve_hybrid_publication.sql`. Requiere
+  las cuatro migraciones del receptor y del ámbito por organización. Confirmar
+  el historial de la instancia mediante el preflight antes de aplicar SQL.
+- La API de decisión usa la sesión de Academy y comprueba administración en la
+  organización. La transacción revalida los permisos e instructor y serializa
+  recepción y decisión por artefacto. Aprobación y rechazo son terminales.
+- 26 pruebas dirigidas de recepción, decisión HTTP, ámbito tenant y PostgreSQL embebido
+  (PGlite). Cubren rollback después de escrituras parciales, tenant
+  ajeno, roles, reintento, rechazo, revisión obsoleta, slug ocupado, intercambio
+  de posiciones y preservación de progreso y respuestas. El esquema aislado
+  usa columnas y checks del snapshot e índices de orden únicos inmediatos.
+- Las pruebas de PostgreSQL embebido verifican activación, programación con
+  duración aprobada, rollback de aula y credenciales, reserva única y acceso
+  a un adjunto por pertenencia al curso. La validación con Storage y Video SDK
+  sigue pendiente en el entorno del piloto.
+
+### Evidencia del emisor local
+
+- Courseforge verifica aprobaciones y conserva el currículo completo y el
+  orden explícito del recorrido. Solo las lecciones destinadas a Academy
+  requieren video. Los archivos se acreditan por registro de Storage, SHA-256
+  y propiedad del componente.
+- Academy agrega `20261128121000_hybrid_publication_capabilities.sql` después
+  de la aprobación. El endpoint verifica la firma, el revisor y el instructor.
+  Se usaron respuestas sintéticas y PostgreSQL local, sin llamadas de emisión
+  a una instancia compartida.
+- Pasaron 106 pruebas de Courseforge y 15 de Academy para los cambios de
+  preparación y negociación. La compuerta `npm run verify:pr` de Courseforge
+  pasó fuera del sandbox de Windows, donde el arnés pudo crear su archivo
+  temporal. El paquete portable conserva paridad con Academy.
+- La cola guarda una intención estable, una revisión monotónica por artefacto,
+  el actor, la huella y el paquete privado. El transporte comprueba bytes,
+  confirma custodia y reconcilia el recibo y la decisión sin reenviar el curso.
+  La interfaz distingue `RECEIVED`, `APPROVED` y `REJECTED`.
+- Verificación de esta etapa: `npm run verify:pr` de Courseforge aprobó,
+  incluidas 108 pruebas de entrega. Pasaron 31 pruebas dirigidas de Academy.
+  La migración
+  de Courseforge se ejecutó dos veces en PostgreSQL aislado. Se comprobaron
+  el acceso legacy, el bloqueo de lectura y escritura v2 por el navegador,
+  la invariancia del paquete en cola y la edición después de la decisión.
+- Las confirmaciones en una instancia compartida y una transferencia con
+  Storage real siguen pendientes. No se subieron cambios ni se activó
+  `HYBRID_PUBLICATION_ENABLED`.
 
 Lectura inicial:
 
@@ -29,22 +78,22 @@ Lectura inicial:
    [diagnóstico del bloqueo](publication-blocker.md).
 4. [Contrato y operación actuales](../../../../docs/architecture/hybrid-publication-bridge.md).
 
-El estado «complete» de los artefactos de planificación del CLI OpenSpec no
-significa que las tareas de implementación estén terminadas. Permanecen abiertas
-las secciones 2–4 de tasks.md. No archivar este cambio.
+El [listado de tareas](../tasks.md) distingue lo implementado localmente.
+La validación externa requiere reconciliar las migraciones, comprobar la
+capacidad firmada y completar el taller con ambas cuentas en Hub.
 
 ## 2. Repositorios y conservación de trabajo
 
 | Repositorio | Ubicación | Rama de revisión | Commit base |
 | --- | --- | --- | --- |
-| Architect | `D:/Pulse Hub/courseforge` | `codex/hybrid-publication-bridge` | `1a117dc78808ced7c63f656c34a2de7ff94a7e4d` |
-| Academy | `D:/Pulse Hub/SofLIA-Learning` | `codex/hybrid-publication-bridge` | `7ddb98db357f10eefabe1316831177586fc6b266` |
-| Hub | `D:/Pulse Hub/SofLIA-HUB` | `codex/hybrid-publication-bridge` | `ee47aa145e8435f1e997b794000e6b74bcf964ed` |
+| Architect | `D:/Pulse Hub/courseforge` | `codex/hybrid-publication-bridge` | `c24ced8a` |
+| Academy | `D:/Pulse Hub/SofLIA-Learning` | `codex/hybrid-publication-approval` | `73a4ca5e2` |
+| Hub | `D:/Pulse Hub/SofLIA-HUB` | `codex/hybrid-publication-studio` | `dc45625d` |
 
 Consultar el estado local y el remoto de las ramas de revisión antes de retomar.
 La presencia de una rama en GitHub no acredita un despliegue ni la aplicación
-de la migración de ámbito. La entrega deja pendiente la aprobación
-transaccional y el emisor v2. No usar reset, clean, restauraciones amplias ni
+de las migraciones de aprobación y capacidad. Ambas están en la rama
+local de Academy. La cola y sus estados se verificaron en local. No usar reset, clean, restauraciones amplias ni
 cambiar de checkout sin revisar los cambios locales.
 
 Architect exige trabajar en el checkout principal y no crear worktrees salvo
@@ -149,8 +198,8 @@ transportara documentos/archivos. No reutilizar un `course_id` de otro taller.
 
 ## 5. Próxima unidad concreta
 
-Continuar por las tareas 2.4–2.5. Las tareas 2.1 a 2.3 cubren el esquema aditivo,
-el contrato del paquete y el receptor autenticado con custodia privada.
+Continuar por la tarea 3.3. Las tareas 2.1 a 2.5 cubren el esquema aditivo,
+el receptor autenticado y la aprobación con pruebas en PostgreSQL aislado.
 
 1. Reconciliar el esquema de Academy con el preflight de solo lectura de
    SofLIA-Learning `supabase/scripts/hybrid-publication-preflight.sql` en un
@@ -158,20 +207,12 @@ el contrato del paquete y el receptor autenticado con custodia privada.
 2. Preparar un ensayo contra un Storage autorizado para verificar la carga
    firmada y la caducidad de la cuarentena, y confirmar límites del hosting y
    disponibilidad del antimalware antes de habilitar el emisor.
-3. Asegurar el catálogo y las asignaciones que usan clientes privilegiados.
-   Las rutas empresariales `/api/business/courses` y `/api/[orgSlug]/business/courses`
-   consultan hoy todos los cursos activos mediante service role.
-4. Crear la aprobación transaccional con autorización server-side.
-   Rechazar identidad docente no resuelta, tenant ajeno y revisión obsoleta.
-   Reordenar debe preservar IDs/progreso; retirada de contenidos debe tener una
-   política explícita que no borre trabajo académico por accidente.
-5. Probar en PostgreSQL aislado rollback, duplicados, concurrencia, tenants,
-   reordenación y preservación de progreso/respuestas. Un mock no prueba atomicidad.
-
-Después completar sección 3: negociación de capacidad en servidor, emisor/outbox,
-confirmaciones RECEIVED/APPROVED/REJECTED, preview completo y programación explícita.
-`SENT` solo confirma transporte, no aprobación. No inventar horarios para crear
-reuniones: primero conservar plantillas y después programar en Academy.
+3. Probar la aprobación en una instancia aislada autorizada con el esquema
+   completo y dos conexiones concurrentes.
+4. Confirmar que las lecciones asíncronas del taller conservan videos y que
+   hay una cuenta de instructor y una de participante en la misma organización.
+   En la última observación las 20 lecciones seguían sin video asignado.
+   Usar medios reales aprobados. Mantener el alcance sin HeyGen.
 
 El rollout previsto es receptor → verificación de capacidad → emisor → piloto
 autorizado. Preparar migraciones/despliegue revisables antes de pedir cualquier
@@ -261,13 +302,128 @@ Observado antes de implementar:
   Hub se inició con `npm run dev`; comprobar si sigue ejecutándose antes de iniciar
   otra instancia. No asumir que los handles de navegador o la autenticación persisten.
 
-## 8. Texto sugerido para iniciar el siguiente chat
+## 8. Revisión de riesgos y recuperación
 
-> Continúa la implementación del puente híbrido Architect → Academy → Hub.
-> Lee primero `D:/Pulse Hub/courseforge/openspec/changes/implement-hybrid-publication-bridge/reports/continuation.md`,
-> el diseño y tasks.md. Usa prompt_maestro.md de Hub y los estándares aplicables.
-> Consulta las ramas de revisión y preserva los cambios previos de fechas
-> en Academy. Retoma la aprobación
-> transaccional, tareas 2.4–2.5. No retires la guarda híbrida ni apliques
-> migraciones remotas hasta tener receptor, permisos, snapshot completo y pruebas
-> de atomicidad/progreso. No generes HeyGen ni confundas el aula antigua con el taller.
+- La negociación rechaza instalaciones parciales y valida revisor,
+  organización e instructor. Los RPC del puente son exclusivos de
+  `service_role`. El preflight inventaría contratos y propiedades de
+  los buckets sin consultar datos del taller.
+- La solicitud fallida antes de crear Video SDK puede reintentarse con
+  la misma reserva. Una respuesta incierta se concilia antes de compensar.
+  Una plantilla programada conserva su aula y la revisión de origen.
+- Las notas y respuestas esperadas se proyectan al instructor. Hub rechaza
+  un snapshot de participante que incluya preparación privada.
+- Se conservaron la ruta v1, la programación común, los registros de progreso
+  y las prácticas colaborativas del checkout principal de Hub.
+- Falta validar contrato desplegado, custodia y Video SDK con el entorno
+  autorizado del piloto. El control de Chrome se detuvo al no poder verificar
+  la URL de su ventana durante la comprobación actual.
+
+### Evidencia local de revisión y programación
+
+- Courseforge aprobó `verify:pr` en el incremento del emisor con 108 pruebas
+  de entrega. Se volvió a comprobar la paridad con Academy y OpenSpec estricto.
+- Academy aprobó 61 pruebas dirigidas en 11 archivos, incluidas migraciones
+  en PostgreSQL aislado, revisión, reintento de programación y regresiones de
+  avance y consultas de lecciones. El lint dirigido no tuvo errores. El
+  typecheck general sigue reportando deuda ajena al puente, incluida la lectura
+  de `toolTask` preexistente en el handler de actividades.
+- Hub aprobó 40 pruebas dirigidas, typecheck, lint incremental, validación de
+  documentación, 70 pruebas de calidad y 33 pruebas con Python 3.12.10.
+  La cobertura general terminó con 7 753 pruebas aprobadas y un fallo de
+  inicio diferido de WhatsApp. Las siete pruebas de ese archivo pasaron al
+  repetirlo de forma aislada. La cobertura general no quedó acreditada.
+- Quedan la habilitación comprobada en el entorno autorizado y el piloto real
+  con recepción, aprobación, asignación y ambas cuentas. Los cambios locales
+  siguen en las ramas de trabajo y las banderas del piloto se mantienen apagadas.
+
+### Comprobación remota de solo lectura del 28 de noviembre
+
+- Courseforge muestra 20 lecciones asíncronas, 20 sin video asignado
+  y cero videos disponibles en Publicar. Producción muestra materiales
+  vigentes para las dos sesiones. Netlify publica `b9498085` de `main`
+  y no muestra despliegues para la rama de trabajo.
+- El catálogo de Academy en `main` tiene aprobación, capacidad, estado,
+  revisión, programación y los dos buckets privados. No contiene
+  `receive_hybrid_publication`, activación, medios privados ni la columna
+  `courses.hybrid_activated_at`. El taller registra cero revisiones recibidas
+  y cero aprobadas. El RPC de custodia y el resolvedor de organizaciones
+  existen. Hay cero cursos híbridos activos que reconciliar antes de aplicar
+  la restricción de activación. Las brechas de esquema confirmadas corresponden
+  a `20261126121000_receive_hybrid_publication.sql` y
+  `20261128125000_activate_hybrid_publication.sql`.
+- La rama de Supabase `qa-load-testing` carece de las funciones del puente
+  verificadas. Su disponibilidad como rama no acredita un entorno de prueba
+  completo con emisor, Academy, cuentas y Studio.
+- La actualización local de disponibilidad de Academy contempla el receptor,
+  la custodia, los permisos efectivos y los dos buckets antes de anunciar
+  compatibilidad. Pasaron 45 pruebas dirigidas de Academy, incluidos rechazos
+  ante ausencia del receptor, permisos de navegador o bucket público.
+  Queda por confirmar el entorno autorizado y la procedencia de los videos
+  aprobados. Las consultas remotas solo leyeron datos. El editor de Supabase
+  generó una consulta privada de diagnóstico por entorno.
+
+### Preparación autorizada en producción
+
+- Se aplicaron en una única transacción de Academy las migraciones
+  `20261126121000`, `20261128125000` y `20261128130000`. Se comprobó
+  la presencia del receptor, la activación, la resolución de medios y
+  los permisos efectivos de ocho RPC. Cada uno concede ejecución a
+  `service_role` y la deniega a `anon` y `authenticated`.
+- Se reconcilió el permiso MIME de XLSX pendiente de `20261128124000`
+  en `live-studio-assets`. Se verificó que sigue siendo privado y que los
+  dos buckets conservan 25 MiB por archivo. Supabase SQL Editor confirmó
+  la transacción y el estado posterior. El histórico de migraciones por
+  CLI no se modificó.
+- El commit `527ceb74c` llegó a `codex/hybrid-publication-approval`.
+  El repositorio de origen redirige a `DevOps-043/SofLIA-Academy`.
+  Netlify seguía sirviendo `73a4ca5e2` en producción. La revisión automática
+  rechazó una transferencia adicional al repositorio público por falta
+  de verificación de la autorización. Está pendiente la confirmación
+  expresa para promover a `main`.
+- En Courseforge faltan el contador y la guarda de la cola v2. Academy
+  tiene la organización `pulsehub` activa y sin vínculo con el emisor.
+  Ambas banderas híbridas se comprobaron ausentes en Netlify.
+- En el taller no hay borrador de publicación persistido. Los cinco
+  recursos de origen registrados son PNG y no hay un video en los activos
+  de producción. La revisión automática bloqueó la sincronización porque
+  puede reemplazar asignaciones manuales. El usuario quiere reutilizar un
+  mismo video para las 20 lecciones de la prueba. Falta localizar su fuente.
+
+### Preparación verificada de los dos extremos
+
+- Se aplicó `20261128123000` en Courseforge de producción. La consulta
+  posterior confirmó columna del contador, trigger habilitado y política
+  restrictiva del outbox.
+- Se vinculó exclusivamente la organización de origen del taller con el
+  destino activo `pulsehub` de Academy. La consulta posterior confirmó una
+  vinculación. La prueba SQL de capacidad de Academy devolvió el instructor
+  esperado con un revisor y un instructor activos, sin escribir filas.
+- Los PR [Academy #25](https://github.com/DevOps-043/SofLIA-Academy/pull/25)
+  y [Courseforge #18](https://github.com/DevOps-043/courseforge/pull/18)
+  construyeron sus vistas previas en Netlify. En Academy, el chequeo
+  progresivo de tipos y la detección de secretos pasaron. La revisión
+  global de rutas y la auditoría de dependencias fallaron sobre rutas y
+  dependencias que el PR del puente no modificó. La publicación depende de
+  corregir esos controles. El envío se conserva apagado.
+- Courseforge tiene configurado `https://soflia.ai` como destino. Se comprobó
+  la presencia de la configuración de firma en ambas aplicaciones. Falta
+  verificar la negociación HTTP firmada en las aplicaciones desplegadas.
+- El piloto detectó que Guardar borrador rechazaba los campos de video vacíos
+  y que la carga posterior descartaba MP4 manuales. El commit `99727a50`
+  conserva estos enlaces, valida por separado los metadatos del envío e
+  invalida la página del taller tras guardar. Pasaron cinco pruebas de
+  publicación, con el envío híbrido todavía apagado.
+
+### Integración Git del 28 de noviembre
+
+- Courseforge integró `99727a50` a `staging` y `a88ce6b5` a `main`.
+  Netlify publicó ese merge en producción.
+- Hub integró `24d44ef7` a `main`. Pasaron las 40 pruebas del aula.
+- Academy integró `49a3ba7c2` a `main`. Pasaron 51 pruebas dirigidas,
+  los tipos de núcleo, la auditoría de dependencias de severidad alta
+  y la validación de rutas. La auditoría de paginación informó los mismos
+  213 hallazgos por archivo y motivo que en el `main` anterior. El chequeo
+  de migraciones informó los mismos 21 casos.
+- La integración Git conserva apagado el envío híbrido. El piloto real y
+  su habilitación controlada siguen abiertos.
