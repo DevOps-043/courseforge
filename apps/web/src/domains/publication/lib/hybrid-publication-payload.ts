@@ -10,9 +10,9 @@ import type { PublicationDataResult, PublicationLesson, PublicationRequestRecord
 import { buildActivities, buildTranscription, getArtifactDescription, transformQuizContent } from "./publication-payload-builders";
 
 const curriculumSchema = z.array(z.object({
-  id: z.string().trim().min(1),
+  id: z.string().trim().min(1).optional(),
   title: z.string().trim().min(1),
-  lessons: z.array(z.object({ id: z.string().trim().min(1), title: z.string().trim().min(1) })),
+  lessons: z.array(z.object({ id: z.string().trim().min(1).optional(), title: z.string().trim().min(1) })),
 }));
 
 type AsyncLesson = HybridPublicationPackage["lessons"][number];
@@ -112,8 +112,12 @@ export async function buildHybridPublicationPackage(input: {
     throw new Error("El paquete no corresponde al taller híbrido vigente.");
   }
   const scope = academyScope(document, context.modules);
-  // Academy conserva IDs entre revisiones. Requerir IDs de autoría en vez de usar el orden.
-  const curriculum = curriculumSchema.parse(context.modules).map(module => ({
+  const storedCurriculum = curriculumSchema.parse(context.modules);
+  // Los IDs históricos dependen del orden. Una revisión posterior necesita IDs guardados.
+  if (input.publicationRevision > 1 && storedCurriculum.some(module => !module.id || module.lessons.some(lesson => !lesson.id))) {
+    throw new Error("El temario histórico requiere identificadores guardados antes de publicar otra revisión.");
+  }
+  const curriculum = curriculumSchema.parse(scope.curriculum).map(module => ({
     module_id: module.id, title: module.title,
     lessons: module.lessons.map(lesson => ({ lesson_id: lesson.id, title: lesson.title })),
   }));
