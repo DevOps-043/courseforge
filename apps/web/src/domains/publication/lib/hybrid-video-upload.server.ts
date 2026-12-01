@@ -3,14 +3,14 @@ import { Upload } from "tus-js-client";
 import type { HybridPublicationAsset } from "../contracts/hybrid-publication-preparation";
 
 const chunkSize = 6 * 1024 * 1024;
-const resumablePath = "/storage/v1/upload/resumable";
+const signedResumablePath = "/storage/v1/upload/resumable/sign";
 
 export async function uploadHybridVideo(
   destination: URL,
   asset: HybridPublicationAsset,
   openAsset: (signal: AbortSignal) => Promise<AsyncIterable<Uint8Array>>,
 ) {
-  const endpoint = new URL(resumablePath, destination.origin);
+  const endpoint = new URL(signedResumablePath, destination.origin);
   if (/^[a-z0-9]+\.supabase\.co$/.test(endpoint.hostname)) {
     endpoint.hostname = endpoint.hostname.replace(".supabase.co", ".storage.supabase.co");
   }
@@ -39,7 +39,7 @@ export async function uploadHybridVideo(
         onBeforeRequest(request) {
           const url = new URL(request.getURL());
           if (url.origin !== endpoint.origin || url.username || url.password ||
-              (url.pathname !== resumablePath && !url.pathname.startsWith(resumablePath + "/"))) {
+              (url.pathname !== signedResumablePath && !url.pathname.startsWith(signedResumablePath + "/"))) {
             throw new Error("El destino de la carga reanudable no corresponde a Academy.");
           }
         },

@@ -1,9 +1,8 @@
-import type { Config, Handler } from "@netlify/functions";
+import type { Config } from "@netlify/functions";
 import { hybridOutboxEnabled, isRecoverablePublicationOutbox } from "../../src/domains/publication/publication-outbox";
 import { signBackgroundPayload } from "../../src/lib/server/background-payload-signature";
 import { createOperationalLogger, resolveCorrelationId } from "../../src/lib/server/operational-logger";
 import { createServiceRoleClient, getFunctionsBaseUrl } from "./shared/bootstrap";
-import { jsonResponse, methodNotAllowedResponse } from "./shared/http";
 
 export const config: Config = { schedule: "*/5 * * * *" };
 
@@ -15,12 +14,7 @@ interface RecoverablePublicationRow {
   updated_at: string;
 }
 
-export const handler: Handler = async (event) => {
-  if (event.httpMethod !== "POST") return methodNotAllowedResponse();
-  if (event.headers["x-nf-event"] !== "schedule") {
-    return jsonResponse({ error: "scheduled_invocation_required" }, 401);
-  }
-
+export default async function reconcilePublicationOutbox() {
   const supabase = createServiceRoleClient();
   const logger = createOperationalLogger("publication.reconcile", {
     correlationId: resolveCorrelationId(),
@@ -34,7 +28,7 @@ export const handler: Handler = async (event) => {
     .limit(10);
   if (error) {
     logger.error("publication.reconcile.lookup_failed", error);
-    return jsonResponse({ error: "Publication reconciliation lookup failed" }, 500);
+    return Response.json({ error: "No se pudo consultar la cola de publicación." }, { status: 500 });
   }
 
   const recoverable = ((data || []) as RecoverablePublicationRow[]).filter((row) =>
@@ -78,5 +72,5 @@ export const handler: Handler = async (event) => {
   const dispatched = results.filter(Boolean).length;
   logger.info("publication.reconcile.completed", { candidates: candidates.length, dispatched });
 
-  return jsonResponse({ candidates: candidates.length, dispatched, success: !pending.error });
-};
+  return Response.json({ candidates: candidates.length, dispatched, success: !pending.error });
+}

@@ -50,3 +50,26 @@ La tarea 2.4 sigue abierta. Falta convertir la revisión recibida en contenido
 de Academy por identidades estables y probar que una revisión conserva
 progreso y respuestas. Después corresponden el envío v2, la validación de
 Storage y el piloto autorizado.
+
+## Incidente de carga de video del 1 de diciembre de 2026
+
+La consulta de capacidad y la reserva de un MP4 de 81,5 MiB fueron autorizadas
+en Academy. Storage devolvió HTTP 400 al iniciar TUS en
+`/storage/v1/upload/resumable`. El puente ya usaba un token de reserva
+`x-signature`, que corresponde a la ruta firmada
+`/storage/v1/upload/resumable/sign`. La reserva quedó sin objeto verificado y
+la revisión no obtuvo recibo. El cron de Academy consulta `courseengine_inbox`
+para v1, mientras que este envío v2 entrega el paquete al receptor firmado.
+
+La cola de Coursegen registró un solo intento y su reserva de ejecución
+venció. Se migró su reconciliador al runtime programado de Netlify para que la
+invocación dependa de la configuración oficial de la plataforma. El worker
+sigue recuperando la misma publicación y consultando su recibo antes de
+repetir la transferencia.
+
+La prueba del MP4 falló con la ruta anterior y pasó con la ruta firmada,
+incluida una respuesta perdida durante la carga. Pasaron las 114 pruebas
+de entrega de Coursegen, la suite de seguridad y la comprobación de tipos.
+El empaquetador de Netlify detectó el reconciliador como API v2, con
+programación de cinco minutos y sin rutas HTTP. La validación del reintento y
+del recibo en Academy queda pendiente de desplegar la corrección de Coursegen.
