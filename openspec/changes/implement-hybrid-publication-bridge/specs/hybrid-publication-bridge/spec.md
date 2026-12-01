@@ -30,8 +30,14 @@ así como módulos, lecciones y sesiones por IDs estables independientes del ord
 #### Scenario: Video asíncrono grande
 - **WHEN** un video original de Academy supera 25 MiB y el receptor anuncia soporte de hasta 256 MiB por video y 1 GiB por publicación
 - **THEN** Architect SHALL transferir el original por partes a la reserva privada
+- **AND** usará la ruta TUS firmada de Storage para crear, consultar y continuar la carga
 - **AND** Academy SHALL verificar tamaño, tipo y SHA-256 antes de confirmar la custodia
 - **AND** los adjuntos y materiales del aula conservarán su límite de 25 MiB por archivo
+
+#### Scenario: Reintento tras fallar la carga
+- **WHEN** el envío sigue pendiente y vence la reserva de ejecución del worker
+- **THEN** la función programada SHALL volver a despachar el envío firmado con el mismo UUID y revisión
+- **AND** Architect consultará el estado de esa publicación en Academy antes de repetir la transferencia
 
 #### Scenario: Video aprobado compartido entre artefactos
 - **WHEN** varias lecciones de un taller refieren el mismo MP4 de otro artefacto y existe una autorización de servidor para ese taller, organización, archivo y huella
