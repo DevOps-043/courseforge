@@ -30,9 +30,12 @@ conserva el contenido de las lecciones de Academy y una plantilla por sesión,
 con los 14 documentos de preparación y las notas privadas. La plantilla apunta
 a la revisión y duración declaradas en el recorrido. Los binarios se describen
 con ID, MIME, tamaño y SHA-256, sin rutas de almacenamiento ni enlaces firmados.
-Se admiten hasta 8 MiB de JSON, 256 KiB por plantilla y hasta 25 MiB por binario,
-256 binarios y 250 MiB de binarios por paquete. Academy acota el cuerpo antes de
-parsearlo y exige custodia verificada en el servidor para emitir `RECEIVED`.
+Se admiten hasta 8 MiB de JSON, 256 KiB por plantilla y 256 binarios. Los
+adjuntos y recursos del aula admiten hasta 25 MiB por archivo. El video MP4
+o WebM principal de una lección asíncrona admite hasta 256 MiB y el paquete
+puede sumar hasta 1 GiB en binarios. Si el paquete supera el límite anterior
+de 25 MiB por archivo o 250 MiB en total, Courseforge negocia la capacidad
+ampliada de Academy antes de encolarlo.
 
 La preparación del emisor revalida el temario, el recorrido, el plan, los
 documentos y los materiales aprobados. Los videos requieren duración declarada
@@ -52,11 +55,23 @@ la versión soportada y el UUID del instructor, sin reservar ni copiar archivos.
 La [migración de la cola](../../supabase/migrations/20261128123000_hybrid_publication_outbox_revision.sql)
 conserva el contador por artefacto y restringe los snapshots privados al
 servidor. El worker verifica la huella y la vigencia de la aprobación, renueva
-su reserva y comprueba tamaño y SHA-256 de cada archivo antes de cargarlo en
-la cuarentena de Academy. La URL de carga debe corresponder al origen de
+su reserva y comprueba tamaño y SHA-256 de cada archivo durante su lectura
+del origen. La URL de carga a la cuarentena debe corresponder al origen de
 Storage configurado y a la reserva exacta. Los reintentos conservan la misma
 revisión y el mismo UUID. Si se pierde la respuesta, el worker comprueba la
 custodia y el recibo antes de repetir una operación.
+
+Los videos grandes se leen en flujo y se cargan directamente a Supabase Storage
+mediante TUS en partes de 6 MiB. Ante una interrupción recuperable de la misma
+ejecución, TUS retoma el offset confirmado. Una ejecución posterior evita volver
+a cargar objetos completos que Academy ya tenga en cuarentena. Academy verifica
+tamaño, tipo y SHA-256 por lectura en flujo y copia el objeto dentro de Storage
+antes de confirmar la custodia. Si quedó una carga parcial de una ejecución
+terminada, el reintento inicia una carga nueva con la misma reserva.
+
+Desplegar primero la migración y el receptor de Academy. El límite global del
+proyecto de Storage debe permitir 256 MiB. Conservar las migraciones y lectores
+compatibles si se pausa el envío después de cargar objetos grandes.
 
 El reconciliador consulta únicamente las publicaciones recibidas que esperan
 una decisión. Courseforge muestra «Recibido en Academy», «Aprobado» o

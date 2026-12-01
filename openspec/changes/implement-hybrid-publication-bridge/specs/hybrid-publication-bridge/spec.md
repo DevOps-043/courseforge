@@ -22,6 +22,12 @@ así como módulos, lecciones y sesiones por IDs estables independientes del ord
 - **WHEN** el paquete declara un archivo que Academy no puede verificar para esa organización, artefacto y publicación
 - **THEN** el receptor SHALL rechazar la entrega sin emitir confirmación RECEIVED
 
+#### Scenario: Video asíncrono grande
+- **WHEN** un video original de Academy supera 25 MiB y el receptor anuncia soporte de hasta 256 MiB por video y 1 GiB por publicación
+- **THEN** Architect SHALL transferir el original por partes a la reserva privada
+- **AND** Academy SHALL verificar tamaño, tipo y SHA-256 antes de confirmar la custodia
+- **AND** los adjuntos y materiales del aula conservarán su límite de 25 MiB por archivo
+
 ### Requirement: Compatibilidad sin degradación silenciosa
 El receptor SHALL reconocer la versión y rechazar metadatos híbridos no soportados,
 incluidos los agregados a un paquete v1. Un paquete v2 MUST NOT usar el importador posicional.

@@ -3,20 +3,23 @@ import { z } from "zod";
 import { getOptionalServerEnvValue } from "../../../lib/server/env";
 import { HYBRID_PUBLICATION_VERSION } from "../contracts/hybrid-publication-route";
 import type { HybridPublicationPackage } from "../contracts/hybrid-publication-package";
-import type { HybridPublicationAsset } from "../contracts/hybrid-publication-preparation";
+import { HYBRID_ASSET_MAX_BYTES, type HybridPublicationAsset } from "../contracts/hybrid-publication-preparation";
+import { uploadHybridVideo } from "./hybrid-video-upload.server";
 
 const capabilitiesSchema = z.object({
   version: z.literal(HYBRID_PUBLICATION_VERSION),
   instructor_id: z.uuid(),
+  max_video_bytes: z.number().int().positive().optional(),
 }).strict();
 const capabilityRequestSchema = z.object({
   actor_id: z.uuid(),
   organization_id: z.uuid(),
   organization_slug: z.string().max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   instructor_email: z.string().trim().toLowerCase().max(254).email(),
+  large_video: z.literal(true).optional(),
 }).strict();
 
-type TransportOptions = { base?: string; key?: string; storageBase?: string; fetch?: typeof fetch };
+type TransportOptions = { base?: string; key?: string; storageBase?: string; fetch?: typeof fetch; timeoutMs?: number };
 
 export class HybridPublicationHttpError extends Error {
   constructor(message: string, readonly status: number, readonly publicationMissing = false) { super(message); }
@@ -37,7 +40,7 @@ async function signedRequest<T extends { type: string }>(payload: T, options: Tr
   const timestamp = String(Date.now());
   const signature = createHmac("sha256", key).update(`hybrid-publication:v2:${timestamp}:${body}`).digest("hex");
   const response = await (options.fetch ?? fetch)(endpoint, {
-    method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15_000),
+    method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
     headers: { "Content-Type": "application/json", "X-Soflia-Timestamp": timestamp, "X-Soflia-Signature": `v2=${signature}` },
     body,
   });
@@ -48,6 +51,10 @@ async function signedRequest<T extends { type: string }>(payload: T, options: Tr
     if (response.status === 403) throw new Error("Academy no autorizó esta organización o la identidad del revisor.");
     if (payload.type === "capabilities" && response.status === 409) {
       throw new Error("El instructor seleccionado no está habilitado en Academy para esta organización.");
+    }
+    if (payload.type === "capabilities" && "large_video" in payload &&
+        (response.status === 400 || response.status === 503)) {
+      throw new Error("Academy no confirmó que admite publicaciones con archivos grandes.");
     }
     const missing = z.object({ error: z.literal("HYBRID_PUBLICATION_NOT_FOUND") }).safeParse(errorBody).success;
     throw new HybridPublicationHttpError(`Academy no confirmó la operación híbrida (${response.status}).`, response.status, missing);
@@ -98,6 +105,7 @@ function verifyReceipt(value: unknown, source: Source) {
 
 const reserveSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("VERIFIED"), asset_id: z.uuid() }).strict(),
+  z.object({ status: z.literal("UPLOADED"), asset_id: z.uuid() }).strict(),
   z.object({ status: z.literal("RESERVED"), asset_id: z.uuid(), upload_url: z.string() }).strict(),
 ]);
 const verifiedSchema = z.object({ status: z.literal("VERIFIED"), asset_id: z.uuid() }).strict();
@@ -122,6 +130,7 @@ export async function transferHybridPublication(input: {
   publication: HybridPublicationPackage;
   actorId: string;
   readAsset: (asset: HybridPublicationAsset) => Promise<Uint8Array<ArrayBuffer>>;
+  openAsset?: (asset: HybridPublicationAsset, signal: AbortSignal) => Promise<AsyncIterable<Uint8Array>>;
   renewLease: () => Promise<void>;
 }, options: TransportOptions = {}) {
   const { publication, actorId, readAsset, renewLease } = input;
@@ -132,20 +141,32 @@ export async function transferHybridPublication(input: {
     const reservation = reserveSchema.parse(await signedRequest({ ...request, type: "reserve_asset" }, options));
     if (reservation.asset_id !== asset.id) throw new Error("Academy reservó otro archivo.");
     if (reservation.status === "VERIFIED") continue;
-    const destination = validateUploadUrl(reservation.upload_url, source, asset, options.storageBase);
-    const bytes = await readAsset(asset);
-
-    try {
-      const upload = await (options.fetch ?? fetch)(destination, {
-        method: "PUT", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(30_000),
-        headers: { "Content-Type": asset.mime, "Cache-Control": "max-age=0", "x-upsert": "false" }, body: bytes,
-      });
-      await upload.body?.cancel();
-    } catch {
-      // Una carga ya existente o una respuesta perdida se resuelven verificando
-      // la custodia en Academy antes de avanzar. Nunca se sobrescribe.
+    if (reservation.status === "RESERVED") {
+      const destination = validateUploadUrl(reservation.upload_url, source, asset, options.storageBase);
+      const openAsset = input.openAsset;
+      if (asset.bytes > HYBRID_ASSET_MAX_BYTES) {
+        if (!openAsset) throw new Error("La ejecución requiere lectura en flujo para este video.");
+        try {
+          await uploadHybridVideo(destination, asset, signal => openAsset(asset, signal));
+        } catch {
+          // Academy comprueba si la carga se completó antes de perder la respuesta.
+        }
+      } else {
+        const bytes = await readAsset(asset);
+        try {
+          const upload = await (options.fetch ?? fetch)(destination, {
+            method: "PUT", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(30_000),
+            headers: { "Content-Type": asset.mime, "Cache-Control": "max-age=0", "x-upsert": "false" }, body: bytes,
+          });
+          await upload.body?.cancel();
+        } catch {
+          // Academy verifica la custodia antes de avanzar si la respuesta se pierde.
+        }
+      }
     }
-    const confirmed = verifiedSchema.parse(await signedRequest({ ...request, type: "confirm_asset" }, options));
+    await renewLease();
+    const confirmed = verifiedSchema.parse(await signedRequest({ ...request, type: "confirm_asset" },
+      asset.bytes > HYBRID_ASSET_MAX_BYTES ? { ...options, timeoutMs: 60_000 } : options));
     if (confirmed.asset_id !== asset.id) throw new Error("Academy confirmó otro archivo.");
   }
   await renewLease();
