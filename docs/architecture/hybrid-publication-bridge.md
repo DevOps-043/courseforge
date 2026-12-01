@@ -62,8 +62,10 @@ revisión y el mismo UUID. Si se pierde la respuesta, el worker comprueba la
 custodia y el recibo antes de repetir una operación.
 
 Los videos grandes se leen en flujo y se cargan directamente a Supabase Storage
-mediante TUS en partes de 6 MiB. Ante una interrupción recuperable de la misma
-ejecución, TUS retoma el offset confirmado. Una ejecución posterior evita volver
+mediante TUS firmado en partes de 6 MiB. El emisor usa
+`/storage/v1/upload/resumable/sign` con el token de la reserva. Ante una
+interrupción recuperable de la misma ejecución, TUS retoma el offset confirmado.
+Una ejecución posterior evita volver
 a cargar objetos completos que Academy ya tenga en cuarentena. Academy verifica
 tamaño, tipo y SHA-256 por lectura en flujo y copia el objeto dentro de Storage
 antes de confirmar la custodia. Si quedó una carga parcial de una ejecución
@@ -73,8 +75,9 @@ Desplegar primero la migración y el receptor de Academy. El límite global del
 proyecto de Storage debe permitir 256 MiB. Conservar las migraciones y lectores
 compatibles si se pausa el envío después de cargar objetos grandes.
 
-El reconciliador consulta únicamente las publicaciones recibidas que esperan
-una decisión. Courseforge muestra «Recibido en Academy», «Aprobado» o
+Cada cinco minutos, el reconciliador programado en `netlify.toml` reintenta
+envíos recuperables y consulta las publicaciones recibidas que esperan una
+decisión. Courseforge muestra «Recibido en Academy», «Aprobado» o
 «Rechazado» según la confirmación exacta de Academy. El permiso de publicar
 se mantiene independiente de este estado. Mientras espera la decisión, el
 borrador no puede reemplazar la publicación en curso.
