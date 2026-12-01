@@ -28,6 +28,12 @@ así como módulos, lecciones y sesiones por IDs estables independientes del ord
 - **AND** Academy SHALL verificar tamaño, tipo y SHA-256 antes de confirmar la custodia
 - **AND** los adjuntos y materiales del aula conservarán su límite de 25 MiB por archivo
 
+#### Scenario: Video aprobado compartido entre artefactos
+- **WHEN** varias lecciones de un taller refieren el mismo MP4 de otro artefacto y existe una autorización de servidor para ese taller, organización, archivo y huella
+- **THEN** Architect SHALL incluir un único archivo en el paquete y conservar las referencias de todas las lecciones
+- **AND** el emisor SHALL comprobar organización, artefacto de origen, aprobación y SHA-256 al preparar y transferir el archivo
+- **AND** el permiso no se extiende a otros talleres, otras organizaciones ni adjuntos
+
 ### Requirement: Compatibilidad sin degradación silenciosa
 El receptor SHALL reconocer la versión y rechazar metadatos híbridos no soportados,
 incluidos los agregados a un paquete v1. Un paquete v2 MUST NOT usar el importador posicional.
