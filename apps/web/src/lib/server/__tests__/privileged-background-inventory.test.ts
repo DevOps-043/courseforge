@@ -8,6 +8,12 @@ import "../../../domains/production/providers/liveavatar/__tests__/liveavatar.cl
 
 test("privileged Netlify handlers verify the internal signed envelope", () => {
   const functionsDir = join(process.cwd(), "netlify", "functions");
+  const netlifyConfig = readFileSync(resolve(process.cwd(), "..", "..", "netlify.toml"), "utf8");
+  const scheduledFunctions = new Set(
+    Array.from(netlifyConfig.matchAll(/^\[functions\."([\w-]+)"\][ \t]*\r?\n[ \t]*schedule[ \t]*=[ \t]*"[^"\r\n]+"/gm),
+      ([, name]) => `${name}.ts`),
+  );
+  assert.ok(scheduledFunctions.has("publication-outbox-reconcile.ts"));
   const unguarded = readdirSync(functionsDir)
     .filter((name) => name.endsWith(".ts"))
     .filter((name) => {
@@ -17,7 +23,7 @@ test("privileged Netlify handlers verify the internal signed envelope", () => {
         source.includes("getSupabaseServiceKey");
       const hasSignedGuard = source.includes("parseVerifiedBackgroundBody");
       const hasScheduledGuard = source.includes('event.headers["x-nf-event"] !== "schedule"')
-        && source.includes("schedule:");
+        && (source.includes("schedule:") || scheduledFunctions.has(name));
       return isPrivileged && !hasSignedGuard && !hasScheduledGuard;
     });
 

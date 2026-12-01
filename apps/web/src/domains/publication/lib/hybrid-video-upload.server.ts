@@ -3,7 +3,7 @@ import { Upload } from "tus-js-client";
 import type { HybridPublicationAsset } from "../contracts/hybrid-publication-preparation";
 
 const chunkSize = 6 * 1024 * 1024;
-const resumablePath = "/storage/v1/upload/resumable";
+const resumablePath = "/storage/v1/upload/resumable/sign";
 
 export async function uploadHybridVideo(
   destination: URL,

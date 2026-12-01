@@ -11,7 +11,8 @@ test("transfiere un MP4 grande en partes y recupera la respuesta perdida por off
     id: "10000000-0000-4000-8000-000000000001", mime: "video/mp4",
     bytes: HYBRID_ASSET_MAX_BYTES + mib, sha256: "a".repeat(64),
   });
-  const resumablePath = "/storage/v1/upload/resumable";
+  const signedUploadPath = "/storage/v1/upload/resumable/sign";
+  const uploadSessionPath = `${signedUploadPath}/sesion-de-prueba`;
   const requests: { method?: string; bytes: number; offset: number }[] = [];
   let offset = 0;
   let lostResponse = false;
@@ -21,9 +22,13 @@ test("transfiere un MP4 grande en partes y recupera la respuesta perdida por off
       return;
     }
     res.setHeader("Tus-Resumable", "1.0.0");
-    if (req.method === "POST" && req.url === resumablePath) {
+    if (req.method === "POST" && req.url === signedUploadPath) {
       requests.push({ method: "POST", bytes: Number(req.headers["upload-length"]), offset });
-      res.writeHead(201, { Location: resumablePath + "/sesion-de-prueba" }).end();
+      res.writeHead(201, { Location: uploadSessionPath }).end();
+      return;
+    }
+    if (req.url !== uploadSessionPath) {
+      res.writeHead(404).end();
       return;
     }
     if (req.method === "HEAD") {

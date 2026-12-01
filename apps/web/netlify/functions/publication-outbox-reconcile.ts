@@ -1,11 +1,9 @@
-import type { Config, Handler } from "@netlify/functions";
+import type { Handler } from "@netlify/functions";
 import { hybridOutboxEnabled, isRecoverablePublicationOutbox } from "../../src/domains/publication/publication-outbox";
 import { signBackgroundPayload } from "../../src/lib/server/background-payload-signature";
 import { createOperationalLogger, resolveCorrelationId } from "../../src/lib/server/operational-logger";
 import { createServiceRoleClient, getFunctionsBaseUrl } from "./shared/bootstrap";
 import { jsonResponse, methodNotAllowedResponse } from "./shared/http";
-
-export const config: Config = { schedule: "*/5 * * * *" };
 
 interface RecoverablePublicationRow {
   correlation_id: string | null;

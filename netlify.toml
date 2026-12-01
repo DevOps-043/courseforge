@@ -24,6 +24,9 @@
     # Las variables sensibles se cargan desde .env.local automáticamente
     # pero las funciones background a veces no las leen correctamente
 
+[functions."publication-outbox-reconcile"]
+  schedule = "*/5 * * * *"
+
 [[headers]]
   for = "/*"
   [headers.values]
