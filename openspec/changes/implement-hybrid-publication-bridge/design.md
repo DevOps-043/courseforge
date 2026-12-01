@@ -37,6 +37,15 @@ reales: las unidades restantes figuran en tasks.md, no son una capacidad termina
    Conflictos de slug/tenant o revisión obsoleta deben producir errores, no merges.
 7. Receptor primero, emisor después: negociar soporte en servidor antes del envío;
    mantener el outbox durable y confirmar separadamente RECEIVED/APPROVED/REJECTED.
+8. Para el piloto, el operador puede autorizar un MP4 aprobado de otro artefacto
+   mediante `HYBRID_PUBLICATION_SHARED_VIDEO` en Architect. El valor de servidor
+   es un objeto JSON con los UUID `organization_id`, `target_artifact_id`,
+   `source_artifact_id`, `asset_id` y la huella `sha256` del archivo aprobado en
+   hexadecimal minúsculo. La referencia de cada lección debe coincidir con el
+   enlace o la ruta registrada. Architect comprueba que Storage pertenezca al
+   origen autorizado y usa el mismo ID de archivo para todas las referencias.
+   El outbox vuelve a verificar la autorización, aprobación y huella. Retirar la
+   variable antes de un envío impide nuevas transferencias del video compartido.
 
 ### Persistencia y contrato del segundo incremento
 
