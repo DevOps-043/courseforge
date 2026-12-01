@@ -6,6 +6,7 @@ import { buildHybridPublicationPackage } from "../../publication/lib/hybrid-publ
 import { createHybridPublicationFileResolver, openHybridPublicationAsset } from "../../publication/lib/hybrid-publication-asset.server";
 import { HYBRID_ASSET_MAX_BYTES, HYBRID_VIDEO_MAX_BYTES } from "../../publication/contracts/hybrid-publication-preparation";
 import { HybridPublicationHttpError, negotiateHybridPublication, queryHybridPublicationStatus, transferHybridPublication } from "../../publication/lib/hybrid-publication-transport.server";
+import type { PublicationComponent } from "../../publication/types/publication.types";
 import { deliveryHash } from "../lib/delivery-hash";
 import { documentFixture } from "./delivery-documents.fixture";
 
@@ -48,6 +49,40 @@ test("arma el paquete desde currículo, tramo de Academy y preparación aprobada
   assert.equal(payload.session_preparations[0].template.preparation.documents?.length, 14);
   assert.equal(payload.session_preparations[0].revision, source.workspace.document.materialsApproval?.revision);
   assert.deepEqual(await buildHybridPublicationPackage(source), payload);
+});
+
+function inputWithQuiz(content: PublicationComponent["content"]) {
+  const source = input();
+  return { ...source, publication: { ...source.publication, lessons: source.publication.lessons.map(lesson => ({
+    ...lesson, components: [{ type: "QUIZ" as const, content }],
+  })) } };
+}
+
+test("publica evaluaciones de Architect desde items y conserva las de formato questions", async () => {
+  const questions = [
+    { id: "eleccion-estable", question: "¿Qué tarea debes priorizar?", type: "MULTIPLE_CHOICE",
+      options: ["A) La urgente e importante", "B) La de menor impacto"], correct_answer: 0, explanation: "Revisa el impacto." },
+    { id: "falso-estable", question: "¿Toda tarea urgente es importante?", type: "TRUE_FALSE",
+      correct_answer: false, explanation: "Son criterios distintos." },
+  ];
+  const stored = { title: "Evaluación", passing_score: 0 };
+  const fromItems = await buildHybridPublicationPackage(inputWithQuiz({ ...stored, items: questions }));
+  const fromQuestions = await buildHybridPublicationPackage(inputWithQuiz({ ...stored, questions }));
+  assert.deepEqual(fromItems, fromQuestions);
+  const [quiz] = fromItems.lessons[0].activities;
+  assert.ok(quiz.type === "quiz");
+  assert.equal(quiz.passing_score, 0);
+  assert.deepEqual(quiz.questions.map(question => [question.id, question.correct_answer]), [
+    ["eleccion-estable", "La urgente e importante"], ["falso-estable", "Falso"],
+  ]);
+  assert.deepEqual(quiz.questions[1].options, ["Verdadero", "Falso"]);
+});
+
+test("el envío identifica la lección si la evaluación carece de IDs o usa un tipo no admitido", async () => {
+  await assert.rejects(buildHybridPublicationPackage(inputWithQuiz({ title: "Evaluación", items: [{ question: "¿Qué priorizas?" }] })), /«Estudio».*identificadores/);
+  await assert.rejects(buildHybridPublicationPackage(inputWithQuiz({ title: "Evaluación", items: [
+    { id: "texto", question: "Completa la frase", type: "FILL_BLANK", correct_answer: "tiempo" },
+  ] })), /«Estudio».*fill_blank/);
 });
 
 test("el primer envío de un temario histórico conserva los IDs del recorrido y las lecciones exclusivas de Hub", async () => {

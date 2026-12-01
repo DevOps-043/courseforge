@@ -116,16 +116,21 @@ export function getArtifactDescription(artifact: PublicationArtifactRecord) {
   );
 }
 
+export function readQuizQuestions(content: unknown): unknown[] {
+  if (!isRecord(content)) return [];
+  return Array.isArray(content.questions)
+    ? content.questions
+    : Array.isArray(content.items)
+      ? content.items
+      : [];
+}
+
 export function transformQuizContent(content: unknown) {
   if (!isRecord(content)) {
     return {};
   }
 
-  const rawQuestions = Array.isArray(content.questions)
-    ? content.questions
-    : Array.isArray(content.items)
-      ? content.items
-      : [];
+  const rawQuestions = readQuizQuestions(content);
 
   let totalPoints = 0;
   const questions = rawQuestions.map((rawQuestion, index) => {
