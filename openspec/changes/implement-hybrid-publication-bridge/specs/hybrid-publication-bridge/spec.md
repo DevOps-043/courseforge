@@ -18,6 +18,11 @@ así como módulos, lecciones y sesiones por IDs estables independientes del ord
 - **WHEN** una lección queda sin destino, se repite indebidamente o apunta a una sesión ajena
 - **THEN** se rechaza el paquete antes de escribir contenido del curso
 
+#### Scenario: Primer envío de un temario histórico
+- **WHEN** el temario aprobado carece de IDs persistidos y el taller aún no tiene una revisión de publicación
+- **THEN** Architect SHALL reutilizar las identidades que ya resuelve el recorrido aprobado para el currículo completo
+- **AND** las revisiones posteriores SHALL exigir IDs persistidos para evitar reasignar el progreso al reordenar el temario
+
 #### Scenario: Archivo fuera de custodia
 - **WHEN** el paquete declara un archivo que Academy no puede verificar para esa organización, artefacto y publicación
 - **THEN** el receptor SHALL rechazar la entrega sin emitir confirmación RECEIVED

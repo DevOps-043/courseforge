@@ -50,6 +50,43 @@ test("arma el paquete desde currículo, tramo de Academy y preparación aprobada
   assert.deepEqual(await buildHybridPublicationPackage(source), payload);
 });
 
+test("el primer envío de un temario histórico conserva los IDs del recorrido y las lecciones exclusivas de Hub", async () => {
+  const source = input();
+  const modules = Array.from({ length: 5 }, (_, module) => ({
+    title: `Módulo ${module + 1}`,
+    lessons: Array.from({ length: 4 }, (_, lesson) => ({ title: `Lección ${module + 1}.${lesson + 1}` })),
+  }));
+  const curriculumLessons = modules.flatMap((module, mi) => module.lessons.map((lesson, li) => ({
+    id: `lesson-${mi + 1}-${li + 1}`, title: lesson.title, module_title: module.title,
+  })));
+  const [hubLesson, ...academyLessons] = curriculumLessons;
+  const document = source.workspace.document;
+  document.syllabusHash = deliveryHash(modules);
+  document.agenda[0].coverage[0].lessonId = hubLesson.id;
+  const segment = document.hybridRoute?.[0];
+  assert.ok(segment?.kind === "ASYNCHRONOUS");
+  segment.lessonIds = academyLessons.map(lesson => lesson.id);
+  const request = {
+    ...source,
+    publicationRevision: 1,
+    context: { ...source.context, modules },
+    publication: {
+      ...source.publication,
+      lessons: academyLessons.map(lesson => ({
+        ...lesson, id: `${lesson.id}-G4`, components: [], auto_video_url: "https://youtu.be/AbCdEfGhIj0", auto_duration: 243,
+      })),
+      request: { ...source.publication.request, selected_lessons: academyLessons.map(lesson => `${lesson.id}-G4`) },
+    },
+  };
+
+  const payload = await buildHybridPublicationPackage(request);
+  assert.deepEqual(payload.delivery.curriculum.map(module => module.module_id), ["mod-0", "mod-1", "mod-2", "mod-3", "mod-4"]);
+  assert.deepEqual(payload.delivery.curriculum.flatMap(module => module.lessons.map(lesson => lesson.lesson_id)), curriculumLessons.map(lesson => lesson.id));
+  assert.deepEqual(payload.lessons.map(lesson => lesson.lesson_id), academyLessons.map(lesson => lesson.id));
+  assert.equal(payload.delivery.sessions[0].coverage[0].lesson_id, hubLesson.id);
+  await assert.rejects(buildHybridPublicationPackage({ ...request, publicationRevision: 2 }), /identificadores guardados/);
+});
+
 test("bloquea omisiones del recorrido, IDs posicionales y videos sin referencia aprobada", async () => {
   const omitted = input();
   omitted.publication.request.selected_lessons = [];
