@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { test } from "node:test";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildHybridPublicationPackage } from "../../publication/lib/hybrid-publication-payload";
+import { createHybridPublicationFileResolver, openHybridPublicationAsset } from "../../publication/lib/hybrid-publication-asset.server";
 import { HYBRID_ASSET_MAX_BYTES, HYBRID_VIDEO_MAX_BYTES } from "../../publication/contracts/hybrid-publication-preparation";
 import { HybridPublicationHttpError, negotiateHybridPublication, queryHybridPublicationStatus, transferHybridPublication } from "../../publication/lib/hybrid-publication-transport.server";
 import { deliveryHash } from "../lib/delivery-hash";
@@ -85,6 +87,97 @@ test("admite el video principal grande y conserva el límite de adjuntos", async
       ] },
     },
   }));
+});
+
+function sharedVideoDb(row: Record<string, unknown>, content: Uint8Array) {
+  return {
+    from(table: string) {
+      assert.equal(table, "production_assets");
+      let eligible = true;
+      const query = {
+        select: () => query,
+        eq: (field: string, value: unknown) => { eligible &&= row[field] === value; return query; },
+        in: (field: string, values: unknown[]) => { eligible &&= values.includes(row[field]); return query; },
+        not: (field: string) => { eligible &&= row[field] != null; return query; },
+        limit: async () => ({ data: eligible ? [row] : [], error: null }),
+        maybeSingle: async () => ({ data: eligible ? row : null, error: null }),
+      };
+      return query;
+    },
+    storage: {
+      from(bucket: string) {
+        assert.equal(bucket, row.storage_bucket);
+        return {
+          download(path: string) {
+            assert.equal(path, row.storage_path);
+            return { asStream: async () => ({ data: new Blob([Buffer.from(content)]).stream(), error: null }) };
+          },
+        };
+      },
+    },
+  } as unknown as SupabaseClient;
+}
+
+test("veinte lecciones comparten un MP4 aprobado una sola vez, con permiso vigente en el outbox", async t => {
+  const source = input();
+  const scope = { organization_id: source.workspace.organization_id, artifact_id: source.workspace.artifact_id };
+  const content = new Uint8Array([1, 2, 3]);
+  const sha256 = createHash("sha256").update(content).digest("hex");
+  const sourceArtifactId = id(90);
+  const path = `organizations/${scope.organization_id}/artifacts/${sourceArtifactId}/video.mp4`;
+  const url = `https://storage.example.test/${path}`;
+  const row = {
+    id: id(91), artifact_id: sourceArtifactId, organization_id: scope.organization_id,
+    storage_bucket: "production-videos", storage_path: path, public_url: url,
+    mime_type: "video/mp4", qa_status: "APPROVED", file_size_bytes: content.length, checksum: sha256,
+  };
+  const previous = process.env.HYBRID_PUBLICATION_SHARED_VIDEO;
+  t.after(() => {
+    if (previous === undefined) delete process.env.HYBRID_PUBLICATION_SHARED_VIDEO;
+    else process.env.HYBRID_PUBLICATION_SHARED_VIDEO = previous;
+  });
+  process.env.HYBRID_PUBLICATION_SHARED_VIDEO = JSON.stringify({
+    organization_id: scope.organization_id, target_artifact_id: scope.artifact_id,
+    source_artifact_id: sourceArtifactId, asset_id: row.id, sha256,
+  });
+  const lessons = Array.from({ length: 20 }, (_, index) => ({ id: `estudio-${index + 1}`, title: `Lección ${index + 1}` }));
+  source.context.modules[0].lessons = [source.context.modules[0].lessons[0], ...lessons];
+  source.workspace.document.syllabusHash = deliveryHash(source.context.modules);
+  const segment = source.workspace.document.hybridRoute?.[0];
+  assert.ok(segment?.kind === "ASYNCHRONOUS");
+  segment.lessonIds = lessons.map(lesson => lesson.id);
+  source.publication.lessons = lessons.map(lesson => ({
+    ...lesson, module_title: "Taller", components: [], auto_video_url: url, auto_duration: 243,
+  }));
+  source.publication.request.selected_lessons = lessons.map(lesson => lesson.id);
+  const components = new Map(lessons.map(lesson => [lesson.id, [id(92)]]));
+  const db = sharedVideoDb(row, content);
+  const resolveFile = createHybridPublicationFileResolver(db, scope, components);
+  const payload = await buildHybridPublicationPackage({ ...source, resolveFile });
+  assert.equal(payload.lessons.length, 20);
+  assert.equal(payload.assets.length, 1);
+  const [asset] = payload.assets;
+  assert.equal(asset.id, row.id);
+  assert.ok(payload.lessons.every(lesson => lesson.video.provider === "file" && lesson.video.asset_id === asset.id));
+  const opened = await openHybridPublicationAsset(db, payload.source, asset, AbortSignal.timeout(1000));
+  const downloaded: number[] = [];
+  for await (const part of opened) downloaded.push(...part);
+  assert.deepEqual(downloaded, Array.from(content));
+
+  const reference = { path: url, lessonId: lessons[0].id, purpose: "video" } as const;
+  await assert.rejects(resolveFile({ ...reference, purpose: "attachment" }), /referencia de Storage aprobada/);
+  await assert.rejects(resolveFile({ ...reference, path: `${url}?otro=1` }), /referencia de Storage aprobada/);
+  await assert.rejects(createHybridPublicationFileResolver(db, { ...scope, artifact_id: id(93) }, components)(reference));
+  await assert.rejects(createHybridPublicationFileResolver(db, { ...scope, organization_id: id(94) }, components)(reference));
+  for (const changed of [{ qa_status: "READY_FOR_QA" }, { checksum: "b".repeat(64) }, { storage_path: "otro/video.mp4" }]) {
+    const changedDb = sharedVideoDb({ ...row, ...changed }, content);
+    await assert.rejects(createHybridPublicationFileResolver(changedDb, scope, components)(reference));
+    await assert.rejects(openHybridPublicationAsset(changedDb, payload.source, asset, AbortSignal.timeout(1000)));
+  }
+  delete process.env.HYBRID_PUBLICATION_SHARED_VIDEO;
+  await assert.rejects(openHybridPublicationAsset(db, payload.source, asset, AbortSignal.timeout(1000)), /ya no está disponible/);
+  const localDb = sharedVideoDb({ ...row, artifact_id: scope.artifact_id, material_component_id: id(92) }, content);
+  assert.deepEqual(await createHybridPublicationFileResolver(localDb, scope, components)(reference), asset);
 });
 
 test("encadena adjuntos con la huella aprobada sin incluir rutas privadas", async () => {
