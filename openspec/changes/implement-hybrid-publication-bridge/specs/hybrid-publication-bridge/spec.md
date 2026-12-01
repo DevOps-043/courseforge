@@ -39,6 +39,11 @@ así como módulos, lecciones y sesiones por IDs estables independientes del ord
 - **AND** el emisor SHALL comprobar organización, artefacto de origen, aprobación y SHA-256 al preparar y transferir el archivo
 - **AND** el permiso no se extiende a otros talleres, otras organizaciones ni adjuntos
 
+#### Scenario: Evaluación guardada en Architect
+- **WHEN** una evaluación aprobada guarda sus preguntas en `items` o `questions`
+- **THEN** Architect SHALL publicar las preguntas de opción múltiple y verdadero/falso conservando IDs, respuestas y calificación mínima
+- **AND** si faltan preguntas, identificadores o un tipo compatible, Architect SHALL identificar la lección y rechazar la preparación antes de encolar
+
 ### Requirement: Compatibilidad sin degradación silenciosa
 El receptor SHALL reconocer la versión y rechazar metadatos híbridos no soportados,
 incluidos los agregados a un paquete v1. Un paquete v2 MUST NOT usar el importador posicional.

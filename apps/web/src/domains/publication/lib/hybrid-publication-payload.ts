@@ -7,7 +7,7 @@ import type { DeliveryWorkspace } from "../../course-delivery/types/delivery.sch
 import { hybridPublicationPackageSchema, type HybridPublicationPackage } from "../contracts/hybrid-publication-package";
 import type { HybridPublicationAsset } from "../contracts/hybrid-publication-preparation";
 import type { PublicationDataResult, PublicationLesson, PublicationRequestRecord } from "../types/publication.types";
-import { buildActivities, buildTranscription, getArtifactDescription, transformQuizContent } from "./publication-payload-builders";
+import { buildActivities, buildTranscription, getArtifactDescription, readQuizQuestions, transformQuizContent } from "./publication-payload-builders";
 
 const curriculumSchema = z.array(z.object({
   id: z.string().trim().min(1).optional(),
@@ -19,6 +19,45 @@ type AsyncLesson = HybridPublicationPackage["lessons"][number];
 type FileResolver = (input: {
   path: string; lessonId: string; purpose: "video" | "attachment"; expectedSha256?: string;
 }) => Promise<HybridPublicationAsset>;
+
+const quizMetadataSchema = z.object({
+  title: z.string().trim().min(1),
+  passing_score: z.number().min(0).max(100).optional(),
+});
+
+const quizQuestionsSchema = z.array(z.object({
+  id: z.string().trim().min(1),
+}).passthrough()).min(1);
+
+function hybridQuiz(lesson: PublicationLesson, id: string, content: unknown): AsyncLesson["activities"][number] {
+  const metadata = quizMetadataSchema.safeParse(content);
+  const questions = quizQuestionsSchema.safeParse(readQuizQuestions(content));
+  const label = `La evaluación de «${lesson.title}»`;
+  if (!metadata.success) throw new Error(`${label} requiere un título y una calificación mínima válida.`);
+  if (!questions.success) throw new Error(`${label} requiere preguntas con identificadores.`);
+
+  const normalized = transformQuizContent({
+    ...metadata.data,
+    questions: questions.data.map(question => {
+      const type = String(question.questionType || question.question_type || question.type || "multiple_choice").toLowerCase();
+      const trueFalse = ["true_false", "true-false", "truefalse", "verdadero_falso"].includes(type);
+      if (!trueFalse && type !== "multiple_choice") {
+        throw new Error(`${label} incluye una pregunta de tipo ${type} que Academy no admite en el envío híbrido.`);
+      }
+      if (trueFalse && (question.options == null || (Array.isArray(question.options) && question.options.length === 0))) {
+        return { ...question, questionType: "true_false", options: ["Verdadero", "Falso"] };
+      }
+      return question;
+    }),
+  });
+  if (!normalized.questions?.length) throw new Error(`${label} no tiene preguntas vigentes.`);
+  return {
+    id, type: "quiz", title: metadata.data.title, passing_score: metadata.data.passing_score ?? normalized.passing_score,
+    questions: normalized.questions.map(({ id, question, options, correctAnswer, explanation, points }) => ({
+      id, question, options, correct_answer: correctAnswer, explanation, points,
+    })),
+  };
+}
 
 function externalVideo(url: string): AsyncLesson["video"] | undefined {
   try {
@@ -44,22 +83,7 @@ function activitiesFor(lesson: PublicationLesson): AsyncLesson["activities"] {
   return selectLatestComponentsByType(lesson.components).flatMap<AsyncLesson["activities"][number]>(component => {
     const id = component.type.toLowerCase();
     if (component.type === "QUIZ") {
-      const quiz = z.object({
-        title: z.string().min(1),
-        questions: z.array(z.object({ id: z.string().min(1) })).min(1),
-        passing_score: z.number().min(0).max(100).optional(),
-      }).parse(component.content);
-      const normalized = transformQuizContent(component.content);
-      if (!normalized.questions) throw new Error("La evaluación de Academy no tiene preguntas vigentes.");
-      return [{
-        id, type: "quiz", title: quiz.title, passing_score: quiz.passing_score ?? normalized.passing_score,
-        questions: normalized.questions.map(({ questionType, correctAnswer, ...question }, index) => {
-          if (!["multiple_choice", "true_false"].includes(questionType)) {
-            throw new Error("La evaluación incluye un tipo de pregunta sin soporte en la publicación híbrida.");
-          }
-          return { ...question, id: quiz.questions[index].id, correct_answer: correctAnswer };
-        }),
-      }];
+      return [hybridQuiz(lesson, id, component.content)];
     }
     const activities = buildActivities([component]);
     if (["READING", "EXERCISE", "DEMO_GUIDE", "DIALOGUE"].includes(component.type) && !activities.length) {
