@@ -26,7 +26,7 @@ export default async function ArtifactDetailPage({
     notFound();
   }
 
-  const { artifact, publicationRequest, publicationLessons, displayProfile } =
+  const { artifact, publicationRequest, publicationLessons, hybridPublicationEnabled, displayProfile } =
     detail;
 
   return (
@@ -49,6 +49,7 @@ export default async function ArtifactDetailPage({
         artifact={artifact}
         publicationRequest={publicationRequest}
         publicationLessons={publicationLessons}
+        hybridPublicationEnabled={hybridPublicationEnabled}
         profile={displayProfile}
       />
     </div>

@@ -62,6 +62,23 @@ incluidos los agregados a un paquete v1. Un paquete v2 MUST NOT usar el importad
 - **WHEN** una revisión v1 apunta a un curso ya vinculado por identidad v2
 - **THEN** el importador SHALL rechazarla antes de modificar el curso o sus contenidos
 
+#### Scenario: Publicación de un taller híbrido desde Architect
+- **WHEN** el autor abre Publicar en un taller híbrido
+- **THEN** Architect SHALL mostrar el envío del paquete híbrido a Academy y la entrega a un aula de Hub como acciones distintas
+- **AND** el envío a Academy SHALL exigir video para todo su tramo del recorrido aprobado
+- **AND** la interfaz SHALL mostrar la recepción y la aprobación a partir del recibo v2
+
+#### Scenario: Revisión previa del envío híbrido
+- **WHEN** el autor abre el resumen de envío híbrido
+- **THEN** Architect SHALL mostrar el avance de videos de Academy, las lecciones con faltantes, las sesiones previstas y las lecciones exclusivas de Hub
+- **AND** la programación de sesiones no es requisito para confirmar el envío a revisión
+- **AND** cuando falte un requisito de Academy, el autor podrá conservar el borrador en Architect si el envío no está en curso o a la espera de decisión
+
+#### Scenario: Intención de envío incompatible
+- **WHEN** la modalidad solicitada no coincide con la modalidad guardada del curso
+- **THEN** Architect SHALL rechazar la solicitud antes de formar o encolar el paquete
+- **AND** una solicitud anterior sin modalidad explícita SHALL conservar solamente la intención de envío asíncrono
+
 ### Requirement: Aprobación atómica y autorizada
 Academy SHALL aprobar una revisión en una transacción autorizada por organización,
 conservando identidades, progreso y respuestas y detectando conflictos y reintentos.

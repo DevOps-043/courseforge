@@ -17,6 +17,7 @@ const unavailable = load<typeof import("../../../lib/server/authorization-unavai
   }) },
 });
 const schemas = load<typeof import("../../../domains/publication/publication.schemas")>("src/domains/publication/publication.schemas.ts");
+const deliveryMode = load<typeof import("../../../domains/course-delivery/lib/delivery-publication-block")>("src/domains/course-delivery/lib/delivery-publication-block.ts");
 const id = "123e4567-e89b-42d3-a456-426614174000";
 const draft = { category: "categoria", level: "beginner", instructor_email: "actor@example.invalid", slug: "curso", price: 0, lesson_videos: {}, status: "DRAFT" };
 const routes = [
@@ -24,7 +25,7 @@ const routes = [
   { name: "publish", file: "src/app/api/publish/route.ts", body: { artifactId: id } },
   { name: "admin/users", file: "src/app/api/admin/users/route.ts", body: { id, email: "actor@example.invalid", role: "ADMIN" } },
 ];
-function fixture(file: string, failureAt: string, failure: unknown) {
+function fixture(file: string, failureAt: string, failure: unknown, mode: "NEXUS" | "HYBRID" | "SYNCHRONOUS" = "NEXUS", hybridEnabled = true) {
   let effects = 0;
   let errorLogs = 0;
   const fail = (stage: string) => { if (stage === failureAt) throw failure; };
@@ -47,9 +48,17 @@ function fixture(file: string, failureAt: string, failure: unknown) {
     "@/domains/publication/publication.schemas": schemas,
     "@/app/admin/artifacts/[id]/publish/actions": { getPublicationData: forbiddenEffect },
     "@/domains/publication/lib/publication-payload": { buildPublicationPayload: forbiddenEffect },
-    "@/domains/publication/publication-outbox": {},
+    "@/domains/publication/hybrid-publication.service": { prepareHybridPublication: forbiddenEffect },
+    "@/domains/course-sources/course-source-publication": {
+      assertCourseSourcePublication: forbiddenEffect,
+      assertNoPrivateSourceReferences: forbiddenEffect,
+    },
+    "@/domains/publication/publication-outbox": { hybridOutboxEnabled: () => hybridEnabled },
+    "@/domains/course-delivery/services/delivery-repository": {
+      readDeliveryWorkspace: async () => ({ document: { config: { mode } } }),
+    },
+    "@/domains/course-delivery/lib/delivery-publication-block": deliveryMode,
     "@/lib/server/background-function-client": { dispatchBackgroundFunctionJson: forbiddenEffect },
-    "@/domains/course-delivery/services/delivery-publication": { assertDeliveryPublicationReady: forbiddenEffect },
   });
   return { route, effects: () => effects, errorLogs: () => errorLogs };
 }
@@ -86,5 +95,25 @@ describe("errores HTTP de autoridad en publicación y usuarios", () => {
   it("no trata un objeto con code o un error genérico como clase de autoridad", () => {
     assert.equal(unavailable.authorizationUnavailableResponse({ code: "AUTH_LOOKUP_UNAVAILABLE" }, "request-prueba"), null);
     assert.equal(unavailable.authorizationUnavailableResponse(new Error("TENANT_LOOKUP_UNAVAILABLE"), "request-prueba"), null);
+  });
+
+  it("rechaza un envío incompatible antes de leer o encolar un paquete", async () => {
+    const cases = [
+      { stored: "HYBRID", requested: undefined, enabled: true },
+      { stored: "HYBRID", requested: "NEXUS", enabled: true },
+      { stored: "NEXUS", requested: "HYBRID", enabled: true },
+      { stored: "SYNCHRONOUS", requested: "HYBRID", enabled: true },
+      { stored: "HYBRID", requested: "HYBRID", enabled: false },
+    ] as const;
+    for (const item of cases) {
+      const f = fixture("src/app/api/publish/route.ts", "none", null, item.stored, item.enabled);
+      const response = await f.route.POST(new Request("https://example.invalid", {
+        method: "POST",
+        body: JSON.stringify({ artifactId: id, mode: item.requested }),
+      }));
+      assert.equal(response.status, 409);
+      assert.equal((await response.json()).code, "CONFLICT");
+      assert.equal(f.effects(), 0);
+    }
   });
 });

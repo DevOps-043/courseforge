@@ -16,12 +16,14 @@ import styles from '../PublicationWorkspace.module.css';
 
 interface PublicationHeaderProps {
   artifactTitle: string;
+  hybrid: boolean;
   lessonsCount: number;
   status?: string;
   profile?: PublicationProfile;
   isReady: boolean;
   publicationBlock: string | null;
   metadataCompleteCount: number;
+  metadataRequiredCount: number;
   selectedLessonsCount: number;
   selectableLessonsCount: number;
   isSaving: boolean;
@@ -34,6 +36,8 @@ interface PublicationHeaderProps {
 
 function getStatusLabel(status?: string) {
   if (status === 'RECEIVED') return 'Recibido en Academy';
+  if (status === 'QUEUED') return 'Confirmación pendiente';
+  if (status === 'NO_HYBRID_RECEIPT') return 'Sin recibo híbrido';
   if (status === 'REJECTED') return 'Rechazado';
   if (status === 'SENT') return 'Enviado';
   if (status === 'APPROVED') return 'Aprobado';
@@ -44,12 +48,14 @@ function getStatusLabel(status?: string) {
 
 export function PublicationHeader({
   artifactTitle,
+  hybrid,
   lessonsCount,
   status,
   profile,
   isReady,
   publicationBlock,
   metadataCompleteCount,
+  metadataRequiredCount,
   selectedLessonsCount,
   selectableLessonsCount,
   isSaving,
@@ -67,30 +73,30 @@ export function PublicationHeader({
           <Rocket size={20} />
         </span>
         <div className={styles.releaseCopy}>
-          <span className={styles.eyebrow}>Centro de publicación</span>
+          <span className={styles.eyebrow}>{hybrid ? 'Publicación híbrida · Academy' : 'Centro de publicación'}</span>
           <div className={styles.releaseTitleRow}>
             <h2>{artifactTitle}</h2>
             <span className={styles.statusBadge} data-status={status || 'NEW'}>
               {getStatusLabel(status)}
             </span>
           </div>
-          <p>Prepara la entrega, valida el contenido y envíalo a SofLIA.</p>
+          <p>{hybrid ? 'Envía a Academy el recorrido completo, con sus lecciones y la preparación de las sesiones en vivo.' : 'Prepara la entrega, valida el contenido y envíalo a SofLIA.'}</p>
         </div>
       </div>
 
       <div className={styles.releaseMetrics}>
-        <div className={styles.releaseMetric} data-complete={metadataCompleteCount === 3}>
+        <div className={styles.releaseMetric} data-complete={metadataCompleteCount === metadataRequiredCount}>
           <CheckCircle2 size={17} />
           <span>
-            <strong>{metadataCompleteCount}/3</strong>
+            <strong>{metadataCompleteCount}/{metadataRequiredCount}</strong>
             <small>datos listos</small>
           </span>
         </div>
-        <div className={styles.releaseMetric} data-complete={selectedLessonsCount > 0}>
+        <div className={styles.releaseMetric} data-complete={selectedLessonsCount > 0 && (!hybrid || selectedLessonsCount === selectableLessonsCount)}>
           <Film size={17} />
           <span>
             <strong>{selectedLessonsCount}/{selectableLessonsCount}</strong>
-            <small>videos incluidos</small>
+            <small>{hybrid ? 'videos de Academy listos' : 'videos incluidos'}</small>
           </span>
         </div>
         <div className={styles.releaseMetric}>
@@ -135,7 +141,7 @@ export function PublicationHeader({
           <button
             type="button"
             onClick={onPublish}
-            disabled={!isReady || isSaving || isPublishing}
+            disabled={(!hybrid && !isReady) || isSaving || isPublishing}
             aria-describedby={publicationBlock ? blockId : undefined}
             className={styles.primaryButton}
           >
@@ -144,7 +150,7 @@ export function PublicationHeader({
             ) : (
               <Send size={16} />
             )}
-            Enviar a SofLIA
+            {hybrid ? 'Enviar taller híbrido a Academy' : 'Enviar a SofLIA'}
           </button>
         )}
       </div>

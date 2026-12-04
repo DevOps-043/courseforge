@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
+import { academyLessonId } from '@/domains/course-delivery/lib/academy-scope';
 import { getErrorMessage } from '@/lib/errors';
 import {
     buildInitialSelectedLessons,
@@ -25,6 +26,7 @@ import { ConfirmationModal } from '@/shared/components/ConfirmationModal';
 import { UpstreamChangeAlert } from '@/shared/components/UpstreamChangeAlert';
 import { refreshProductionVideos } from './actions';
 import { CourseDataForm } from './components/CourseDataForm';
+import { HybridSubmissionReview, type HybridReviewScope } from './components/HybridSubmissionReview';
 import { PublicationAlerts } from './components/PublicationAlerts';
 import { PublicationHeader } from './components/PublicationHeader';
 import { PublishSuccessModal } from './components/PublishSuccessModal';
@@ -39,7 +41,8 @@ interface PublicationClientViewProps {
     profile?: PublicationProfile;
     basePath?: string;
     publicationBlock: string | null;
-    hybrid?: boolean;
+    hybrid: boolean;
+    hybridReview?: HybridReviewScope;
 }
 
 async function savePublicationDraftRequest(
@@ -78,20 +81,18 @@ export default function PublicationClientView({
     existingRequest,
     profile,
     basePath: _basePath = '/admin',
-    publicationBlock,
+    publicationBlock: modeBlock,
     hybrid,
+    hybridReview,
 }: PublicationClientViewProps) {
     const router = useRouter();
-    const [waitingForReceipt, setWaitingForReceipt] = useState(false);
     const queued = existingRequest?.publish_step === 'QUEUED' || existingRequest?.publish_step === 'RUNNING';
     const awaitingAcademy = existingRequest?.hybrid_receipt_status === 'RECEIVED';
-    const preserveReceipt = Boolean(existingRequest?.hybrid_receipt_status);
-    const monitorHybrid = Boolean(hybrid && existingRequest?.hybrid_outbox_enabled);
     useEffect(() => {
-        if (!awaitingAcademy && !(monitorHybrid && (queued || (waitingForReceipt && !preserveReceipt)))) return;
+        if (!hybrid || (!awaitingAcademy && !queued)) return;
         const refresh = window.setInterval(() => router.refresh(), 15000);
         return () => window.clearInterval(refresh);
-    }, [awaitingAcademy, monitorHybrid, preserveReceipt, queued, router, waitingForReceipt]);
+    }, [awaitingAcademy, hybrid, queued, router]);
     const initialMappings = buildInitialVideoMappings(lessons, existingRequest);
     const lockedEmail = profile?.email || null;
     const [courseData, setCourseData] = useState<PublicationCourseData>(() => {
@@ -130,13 +131,35 @@ export default function PublicationClientView({
     const selectableLessonsCount = lessons.filter(
         (lesson) => !!videoMappings[lesson.id]?.video_id,
     ).length;
+    const lessonsForDelivery = hybrid ? new Set(lessons.map(lesson => lesson.id)) : selectedLessons;
+    const academyMappings = new Map(lessons.map(lesson => [academyLessonId(lesson.id), videoMappings[lesson.id]]));
+    const requiredAcademyLessons = hybridReview?.academyLessons.length ?? 0;
+    const missingAcademyVideos = hybridReview?.academyLessons.filter(lesson => !academyMappings.get(lesson.id)?.video_id) ?? [];
+    const missingDurations = hybridReview?.academyLessons.filter(lesson => {
+        const mapping = academyMappings.get(lesson.id);
+        return mapping?.video_id && Math.round(mapping.duration) < 1;
+    }) ?? [];
+    const publicationBlock = modeBlock || (hybrid ? (
+        awaitingAcademy ? 'Academy recibió el taller. La aprobación sigue pendiente.'
+        : queued || isPublishSuccessModalOpen ? 'El envío está en curso. Espera la confirmación de Academy.'
+        : requiredAcademyLessons === 0 || lessons.length !== requiredAcademyLessons ? 'Completa los materiales de todas las lecciones asignadas a Academy en el recorrido aprobado.'
+        : missingAcademyVideos.length > 0 ? `Falta asignar video a ${missingAcademyVideos.length} de ${requiredAcademyLessons} lecciones de Academy.`
+        : missingDurations.length > 0 ? `Confirma la duración de ${missingDurations.length} videos de Academy.`
+        : null
+    ) : null);
     const missingEmail = !courseData.instructor_email;
     const missingSlug = !courseData.slug;
-    const missingThumbnail = !courseData.thumbnail_url;
+    const missingThumbnail = !hybrid && !courseData.thumbnail_url;
     const isMetadataComplete = !missingEmail && !missingSlug && !missingThumbnail;
-    const isReady = isMetadataComplete && publicationBlock === null && !awaitingAcademy && !(hybrid && queued);
+    const isReady = isMetadataComplete && publicationBlock === null && !awaitingAcademy;
+    const publicationStatus = hybrid
+        ? existingRequest?.hybrid_receipt_status ?? (queued || isPublishSuccessModalOpen ? 'QUEUED'
+            : existingRequest?.status && ['SENT', 'APPROVED', 'REJECTED'].includes(existingRequest.status)
+                ? 'NO_HYBRID_RECEIPT' : isReady ? 'READY' : 'DRAFT')
+        : existingRequest?.status;
+    const metadataRequiredCount = hybrid ? 2 : 3;
     const metadataCompleteCount =
-        3 - [missingEmail, missingSlug, missingThumbnail].filter(Boolean).length;
+        metadataRequiredCount - [missingEmail, missingSlug, missingThumbnail].filter(Boolean).length;
 
     const handleConfirmReset = async () => {
         setIsResetting(true);
@@ -150,8 +173,9 @@ export default function PublicationClientView({
                 return;
             }
 
-            const newMappings = buildMappingsFromProductionLessons(result.lessons);
-            const lessonsWithVideo = result.lessons.filter(
+            const scopedLessons = hybrid ? result.lessons.filter(lesson => lessonsForDelivery.has(lesson.id)) : result.lessons;
+            const newMappings = buildMappingsFromProductionLessons(scopedLessons);
+            const lessonsWithVideo = scopedLessons.filter(
                 (lesson) => !!newMappings[lesson.id]?.video_id,
             );
             let syncedCount = 0;
@@ -207,7 +231,7 @@ export default function PublicationClientView({
                 }
             }
 
-            const syncedSelectedLessons = new Set(
+            const syncedSelectedLessons = hybrid ? lessonsForDelivery : new Set(
                 Object.keys(newMappings).filter(
                     (lessonId) => !!newMappings[lessonId]?.video_id,
                 ),
@@ -243,7 +267,7 @@ export default function PublicationClientView({
                 artifactId,
                 courseData,
                 videoMappings,
-                selectedLessons,
+                lessonsForDelivery,
                 'DRAFT',
             );
             router.refresh();
@@ -267,14 +291,14 @@ export default function PublicationClientView({
                 artifactId,
                 courseData,
                 videoMappings,
-                selectedLessons,
+                lessonsForDelivery,
                 'READY',
             );
 
             const response = await fetch('/api/trigger-publish', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ artifactId }),
+                body: JSON.stringify({ artifactId, mode: hybrid ? 'HYBRID' : 'NEXUS' }),
             });
             const result = (await response.json()) as {
                 success?: boolean;
@@ -282,14 +306,11 @@ export default function PublicationClientView({
             };
 
             if (response.ok && result.success) {
-                if (monitorHybrid) {
-                    setWaitingForReceipt(true);
-                    router.refresh();
-                }
+                if (hybrid) router.refresh();
                 setIsPublishSuccessModalOpen(true);
             } else {
                 toast.error(
-                    `Error al publicar en Soflia: ${result.error || 'Fallo desconocido'}`,
+                    result.error || (hybrid ? 'No se pudo enviar el taller a Academy.' : 'No se pudo publicar en SofLIA.'),
                 );
             }
         } catch (error: unknown) {
@@ -330,14 +351,16 @@ export default function PublicationClientView({
 
             <PublicationHeader
                 artifactTitle={artifactTitle}
+                hybrid={hybrid}
                 lessonsCount={lessons.length}
-                status={existingRequest?.hybrid_receipt_status ?? existingRequest?.status}
+                status={publicationStatus}
                 profile={profile}
                 isReady={isReady}
                 publicationBlock={publicationBlock}
                 metadataCompleteCount={metadataCompleteCount}
-                selectedLessonsCount={selectedLessons.size}
-                selectableLessonsCount={selectableLessonsCount}
+                metadataRequiredCount={metadataRequiredCount}
+                selectedLessonsCount={hybrid ? requiredAcademyLessons - missingAcademyVideos.length - missingDurations.length : selectedLessons.size}
+                selectableLessonsCount={hybrid ? requiredAcademyLessons : selectableLessonsCount}
                 isSaving={isSaving}
                 isPublishing={isPublishing}
                 isResetting={isResetting}
@@ -354,13 +377,15 @@ export default function PublicationClientView({
                         lessons={lessons}
                         mappings={videoMappings}
                         onMappingChange={setVideoMappings}
-                        selectedLessons={selectedLessons}
+                        selectedLessons={lessonsForDelivery}
                         onSelectionChange={setSelectedLessons}
+                        fixedSelection={hybrid}
                     />
                 </main>
 
                 <aside className={styles.sideRail} aria-label="Configuración de publicación">
                     <PublicationAlerts
+                        hybrid={hybrid}
                         deliveryBlocked={publicationBlock !== null}
                         missingEmail={missingEmail}
                         missingSlug={missingSlug}
@@ -372,6 +397,7 @@ export default function PublicationClientView({
 
                     <CourseDataForm
                         artifactId={artifactId}
+                        hybrid={hybrid}
                         initialData={courseData}
                         onDataChange={setCourseData}
                         lockedEmail={lockedEmail ?? undefined}
@@ -379,18 +405,35 @@ export default function PublicationClientView({
                 </aside>
             </div>
 
-            <ConfirmationModal
+            {hybridReview ? <HybridSubmissionReview
+                isOpen={isPublishConfirmModalOpen}
+                onClose={() => setIsPublishConfirmModalOpen(false)}
+                onSend={() => void handlePublish()}
+                onSaveDraft={!awaitingAcademy && !queued && !isPublishSuccessModalOpen ? () => {
+                    setIsPublishConfirmModalOpen(false);
+                    void handleSaveDraft();
+                } : undefined}
+                onReviewHub={() => {
+                    setIsPublishConfirmModalOpen(false);
+                    requestAnimationFrame(() => document.getElementById('hybrid-hub-delivery')?.focus());
+                }}
+                scope={hybridReview}
+                missingVideos={missingAcademyVideos.map(lesson => lesson.title)}
+                missingDurations={missingDurations.map(lesson => lesson.title)}
+                blocker={publicationBlock || (missingEmail || missingSlug ? 'Completa el correo del instructor y el slug en los datos del curso.' : null)}
+                canSend={isReady}
+                busy={isSaving || isPublishing}
+            /> : <ConfirmationModal
                 isOpen={isPublishConfirmModalOpen}
                 onClose={() => setIsPublishConfirmModalOpen(false)}
                 onConfirm={async () => {
                     await handlePublish();
                 }}
-                title="Confirmas el envio a Soflia?"
+                title="¿Confirmas el envío a SofLIA?"
                 message={
                     <div className="space-y-3">
                         <p>
-                            Esta accion creara los registros y empaquetara el
-                            curso para la plataforma de destino.
+                            Esta acción creará los registros y empaquetará el curso para la plataforma de destino.
                         </p>
                         <p className="text-sm text-gray-500">
                             Asegurate de haber guardado cualquier cambio antes
@@ -398,15 +441,17 @@ export default function PublicationClientView({
                         </p>
                     </div>
                 }
-                confirmText="Si, Enviar a Soflia"
+                confirmText="Enviar a SofLIA"
                 cancelText="Cancelar"
                 variant="info"
                 isLoading={isPublishing}
-            />
+            />}
 
             <PublishSuccessModal
                 isOpen={isPublishSuccessModalOpen}
                 onClose={() => setIsPublishSuccessModalOpen(false)}
+                title={hybrid ? 'Envío híbrido programado' : undefined}
+                message={hybrid ? 'El envío quedó en cola. Academy aún debe confirmar la recepción y revisar el taller.' : undefined}
             />
 
             <ConfirmationModal
