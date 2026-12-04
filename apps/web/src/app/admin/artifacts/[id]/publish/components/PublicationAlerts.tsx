@@ -4,6 +4,7 @@ import { AlertTriangle, Check, CircleAlert, ShieldCheck } from 'lucide-react';
 import styles from '../PublicationWorkspace.module.css';
 
 interface PublicationAlertsProps {
+  hybrid: boolean;
   deliveryBlocked: boolean;
   missingEmail: boolean;
   missingSlug: boolean;
@@ -14,6 +15,7 @@ interface PublicationAlertsProps {
 }
 
 export function PublicationAlerts({
+  hybrid,
   deliveryBlocked,
   missingEmail,
   missingSlug,
@@ -23,10 +25,10 @@ export function PublicationAlerts({
   selectableLessonsCount,
 }: PublicationAlertsProps) {
   const hasBlockers = deliveryBlocked || missingEmail || missingSlug || missingThumbnail;
-  const showPartialNotice =
+  const showPartialNotice = !hybrid && (
     missingVideos > 0 ||
     (selectedLessonsCount > 0 &&
-      selectedLessonsCount < selectableLessonsCount);
+      selectedLessonsCount < selectableLessonsCount));
   const blockerCount = [missingEmail, missingSlug, missingThumbnail].filter(Boolean).length;
 
   return (
@@ -47,7 +49,7 @@ export function PublicationAlerts({
       <div className={styles.validationList}>
         <ValidationItem label="Email del instructor" complete={!missingEmail} />
         <ValidationItem label="Slug estable del curso" complete={!missingSlug} />
-        <ValidationItem label="Imagen de portada" complete={!missingThumbnail} />
+        {!hybrid && <ValidationItem label="Imagen de portada" complete={!missingThumbnail} />}
       </div>
 
       {showPartialNotice && (

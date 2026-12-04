@@ -446,3 +446,247 @@ Observado antes de implementar:
   El MP4 de 85.5 MB del piloto cabe por tamaño. Su registro aprobado
   corresponde a otro artefacto y la custodia exige vínculos aprobados del
   taller para usarlo en las 20 lecciones.
+
+### Paginación de Academy antes del despliegue
+
+- La rama local `codex/academy-api-pagination` corrige 144 de los 213
+  hallazgos iniciales. La auditoría comparada por archivo y motivo registra
+  cero nuevos y 69 pendientes en 32 rutas.
+- El último lote completa la lectura del árbol de jerarquía, los listados de
+  regiones, zonas y equipos, los hijos y cursos de un nodo, y los participantes
+  de un chat. Los conteos usan el contexto de la organización. Ante una
+  página fallida se devuelve un error. Se conserva el conteo cero en
+  instalaciones que carecen de la columna de membresía de la jerarquía anterior.
+- Pasaron 174 pruebas dirigidas en 28 archivos, ESLint sobre los TypeScript
+  modificados, `audit:route-validation` y `git diff --check`. El chequeo
+  global de tipos aún informa 277 diagnósticos, incluidos errores preexistentes
+  de escritura en rutas de jerarquía.
+- La auditoría estricta de paginación sigue fallando. Los cambios están
+  locales y el despliegue del soporte de videos grandes sigue pendiente.
+
+### Paginación de cursos y reportes de Academy
+
+- La rama local `codex/academy-api-pagination` corrige 181 de los 213
+  hallazgos iniciales. Quedan 32 en 16 rutas. La comparación por archivo
+  y motivo registra cero hallazgos nuevos.
+- El último lote cubre videos introductorios, respuestas y reacciones del
+  foro, analítica de cursos, progreso empresarial, detalle horario de LIA,
+  suscripciones, conteo de traducciones y calendario del instructor.
+  La analítica empresarial filtra matrículas y progreso por la organización
+  solicitada. El reporte de abandono usa el progreso de video persistido.
+- Se corrigieron también seis avisos de regiones, zonas y equipos al incorporar
+  el rango al mismo constructor de la consulta. La prueba de regiones verifica
+  que los filtros de actividad se conservan entre páginas.
+- ESLint, `audit:route-validation` y `git diff --check` pasaron. La corrida
+  acumulada registró 204 pruebas aprobadas y dos tiempos de espera al iniciar
+  procesos de Vitest. Al repetir en serie las suites afectadas y las más
+  cercanas al cambio pasaron 19 pruebas en cinco archivos.
+- El chequeo global de TypeScript sigue fallando con 247 diagnósticos.
+- La auditoría estricta de paginación sigue fallando. Los cambios están
+  locales y el despliegue de videos grandes sigue pendiente.
+
+### Cierre de la auditoría de paginación de Academy
+
+- Se corrigieron los 32 hallazgos restantes en la rama local
+  `codex/academy-api-pagination`. La auditoría estricta revisó 468 rutas y
+  terminó con cero hallazgos frente a los 213 iniciales. La validación
+  estricta de rutas, ESLint y `git diff --check` también pasaron.
+- Las asignaciones validan todas las páginas de miembros, compras y
+  matrículas antes de escribir. Se verificó que el miembro 101 se incluye,
+  conserva su matrícula existente y que un error de lectura evita las
+  escrituras. El listado aplica el filtro de entidad en la consulta y devuelve
+  el total exacto.
+- El control de RLS ahora reconoce la activación mediante listas literales
+  en los bucles SQL existentes y resuelve el esquema de cada tabla. Las
+  pruebas comprueban que siga detectando tablas públicas sin RLS y que no
+  acepte una activación condicional o con un identificador distinto.
+- Pasaron 98 pruebas dirigidas del lote y del puente. La repetición final de
+  los cambios más recientes pasó ocho pruebas. La compuerta local de
+  cobertura crítica pasó sus 45 pruebas y el chequeo de tipos de núcleo pasó.
+  El chequeo informativo de la aplicación todavía reporta 233 diagnósticos.
+- La integración remota, su CI, el despliegue de videos grandes y el piloto
+  de publicación siguen pendientes.
+
+### Preparación de producción del 1 de diciembre de 2026
+
+- Academy publicó el receptor de videos grandes desde `main` y luego publicó
+  el parche de `cross-spawn` 7.1.2. Pasaron las tres comprobaciones del PR y
+  las tres del commit de integración en `main`. Sigue registrado un aviso
+  moderado de `i18next`.
+  [Despliegue de Academy](https://app.netlify.com/projects/soflia-learning/deploys/6b0e7225e431fdd7679df2da).
+- Architect pasó el CI de `staging` con la misma actualización y con la
+  auditoría de producción sin hallazgos. El PR 20 integró el emisor a `main` y
+  Netlify publicó `df21fc7`. En `main`, la primera corrida pasó las aserciones
+  de la paleta de comandos y falló al retirar el perfil temporal de Chromium
+  (`ENOTEMPTY`). La segunda ejecución del mismo commit pasó completa.
+  [Despliegue de Architect](https://app.netlify.com/projects/soflia-coursegen/deploys/6b0e73c2b68ba7966de424be).
+  [CI de Architect](https://github.com/DevOps-043/courseforge/actions/runs/46596706965).
+- En la base de producción de Academy están presentes las 10 funciones del
+  puente comprobadas. `service_role` puede ejecutar las 10. `anon` y
+  `authenticated` no pueden ejecutar ninguna. El bucket de publicación es
+  privado y permite 256 MiB por archivo de video. El bucket del aula conserva
+  25 MiB y Storage tiene un límite global de 1 GB configurado.
+- `ACADEMY_HYBRID_PUBLICATION_ENABLED` está activo en producción y
+  `HYBRID_PUBLICATION_ENABLED` está apagado en producción de Architect hasta
+  la prueba. El emisor apunta a `https://soflia.ai`. Un `POST` vacío desde
+  `fetch` de Node llegó al receptor y obtuvo 401 con
+  `HYBRID_PUBLICATION_INVALID_SIGNATURE`. Quedan pendientes la negociación
+  firmada con el instructor del taller, la transferencia, la aprobación, la
+  asignación y el acceso en Hub.
+- Hub `main` contiene la preparación híbrida. El runtime local de Zoom
+  compiló y pasaron el chequeo de tipos y las ocho pruebas dirigidas.
+  La versión pública 0.9.9 del
+  11 de octubre es anterior a esa integración. Para el piloto se usará Hub
+  desde `main`.
+- Pegar el MP4 de otro artefacto en el borrador no lo vincula a las lecciones
+  del piloto. El emisor exige un asset aprobado del taller y del componente de
+  cada lección. La cuota de 1 GiB contabiliza los identificadores distintos, de
+  modo que 20 registros independientes de 85.5 MB superarían la cuota.
+
+### Verificación con acceso al piloto
+
+- El botón «Enviar a SofLIA» estaba deshabilitado y Netlify confirmó
+  `HYBRID_PUBLICATION_ENABLED=false` en producción. Architect mostraba 20 de
+  20 enlaces incluidos en el borrador.
+- La base de producción de Architect confirmó un registro para el MP4 de
+  85,461,380 bytes. Pertenece a otro artefacto de la misma organización,
+  tiene ruta y bucket, figura `READY_FOR_QA` y carece de SHA-256. El taller
+  piloto tiene cero videos aprobados registrados. El estado de la base
+  corrige la referencia anterior a ese MP4 como ya aprobado.
+- El piloto exacto con el mismo MP4 en las 20 lecciones requiere verificar y
+  aprobar el archivo, registrar una vinculación autorizada y reutilizar el
+  mismo asset en el paquete. El interruptor de producción sigue apagado.
+
+### Reutilización del video en el piloto
+
+- Architect admite un MP4 compartido mediante una configuración de servidor
+  ligada a la organización, el taller de destino, el artefacto de origen,
+  el ID del archivo y su SHA-256. Las lecciones conservan sus referencias y
+  el paquete incluye el archivo una sola vez. Preparación y transferencia
+  comprueban la aprobación y que la ruta de Storage pertenezca al origen.
+- La verificación local incluyó 20 lecciones con un solo archivo y los casos
+  de adjunto, otro taller, otra organización, QA pendiente, huella distinta,
+  ruta ajena y revocación antes de transferir.
+- El MP4 real mide 85,461,380 bytes y dura 243 segundos. Se verificaron las
+  pistas H.264 de 1920 × 1080 y AAC, el contenedor y el SHA-256 del original.
+  La decodificación completa de ambas pistas terminó sin errores.
+- Pasaron las 111 pruebas de impartición, el chequeo de tipos, ESLint en los
+  archivos modificados, OpenSpec estricto y `npm run verify:pr`. La prueba local
+  de carga necesitó acceso a loopback fuera del sandbox. El PR 22 pasó CI y
+  Deploy Preview antes de integrarse a `staging`.
+  [Integración a staging](https://github.com/DevOps-043/courseforge/pull/22).
+- El PR 23 pasó CI y Deploy Preview. El commit `7f125d66` quedó en `main`.
+  [Promoción a main](https://github.com/DevOps-043/courseforge/pull/23).
+- Las aserciones del editor pasaron en el primer CI de `main`. El proceso
+  falló al limpiar el directorio temporal de Chromium (`ENOTEMPTY`). La
+  segunda ejecución del mismo commit pasó completa.
+  [CI de main](https://github.com/DevOps-043/courseforge/actions/runs/46605327103).
+- La aprobación del MP4 y el registro de su huella en producción se conservan
+  pendientes. La conexión con Chrome expiró antes de revisar el flujo del
+  artefacto de origen y confirmar el nuevo despliegue de Netlify. El emisor
+  sigue apagado y todavía no se ha ejecutado el envío del taller piloto.
+
+### Activación solicitada del emisor en producción
+
+- Netlify CLI confirmó la publicación inicial del commit `7f125d66`. Con la
+  autorización del usuario, se cambió `HYBRID_PUBLICATION_ENABLED` a `true`
+  en producción de Architect. Se verificaron la bandera, los demás contextos
+  y sus ámbitos antes de lanzar el nuevo build desde `main`.
+- Netlify confirmó que el nuevo despliegue quedó publicado y en estado
+  `ready`. Sigue pendiente comprobar el botón en la sesión de Architect,
+  registrar la aprobación y huella del MP4, configurar su vinculación y
+  realizar el envío de prueba.
+  [Despliegue con el emisor activo](https://app.netlify.com/projects/soflia-coursegen/deploys/6b0edc9bd95b08461e41338d).
+
+### Conflicto de IDs del temario histórico
+
+- Se publicó la vinculación del MP4 en Architect y Supabase confirmó
+  `APPROVED` con SHA-256 registrada. El nuevo intento devolvió `CONFLICT`
+  (correlación `abea3f1b-ab57-47a0-9062-851241b3c9a1`) antes de encolar.
+- El emisor exigía IDs en el temario original. El recorrido ya resolvía esas
+  mismas referencias para los cinco módulos y las veinte lecciones. El primer
+  envío usa el currículo completo del recorrido, incluidas las lecciones solo
+  Hub. Las revisiones posteriores todavía exigen IDs persistidos para no
+  reasignar el progreso al reordenar.
+- Pasaron 112 pruebas de impartición, la regresión del temario histórico y
+  ESLint dirigido. También pasaron tipos y OpenSpec estricto. La corrección
+  se integró en `staging` con CI y vista previa de Netlify en verde.
+  [Integración a staging](https://github.com/DevOps-043/courseforge/pull/24).
+- La promoción a `main` pasó CI y Deploy Preview con el mismo arreglo.
+  [Integración a main](https://github.com/DevOps-043/courseforge/pull/25).
+- Netlify confirmó el commit `fc87ee58` publicado en Architect. Chrome
+  siguió inaccesible y queda pendiente confirmar el nuevo envío con la sesión
+  de Architect.
+  [Despliegue de producción](https://app.netlify.com/projects/soflia-coursegen/deploys/6b0ef0116be1756c982fc7b4).
+
+### Conflicto al leer las evaluaciones de Architect
+
+- Producción ya servía `fc87ee58`. El siguiente intento se detuvo con
+  `CONFLICT` en `questions` (correlación `2cdc28f9-1f56-4c4b-a344-0bc42722922d`).
+  Architect guarda las preguntas de los materiales en `items`. El emisor v2
+  las rechazaba en una validación previa al transformador que admite ambos
+  nombres.
+- La corrección conserva IDs, puntuación, calificación mínima y respuestas.
+  Las preguntas de verdadero/falso con opciones omitidas usan las dos
+  opciones del tipo. Un tipo incompatible o una pregunta sin ID identifica la
+  lección y detiene la preparación antes de encolar.
+- Pasaron 114 pruebas de impartición, tipos, ESLint sin avisos en los archivos
+  modificados y OpenSpec estricto.
+  [PR de staging](https://github.com/DevOps-043/courseforge/pull/26).
+- Pasaron el CI y las vistas previas en `staging` y en la promoción a `main`.
+  Netlify publicó `389ef1d7` en Architect. Queda pendiente confirmar la
+  recepción del taller en Academy con la sesión del piloto.
+  [Despliegue de producción](https://app.netlify.com/projects/soflia-coursegen/deploys/6b0ef7c194d6e4ba6406f78d).
+
+### Error al guardar la solicitud en cola
+
+- El log de la función Next.js de producción registró
+  `PUBLICATION_OUTBOX_QUEUE_FAILED`. PostgREST no encontró la columna
+  `publication_requests.correlation_id` en su caché de esquema. La solicitud
+  falló antes de persistir la cola y de contactar a Academy.
+- Courseforge ya contiene la definición de la columna en la migración
+  `20260910140000_add_operational_correlation_ids.sql`. Para recuperar el
+  envío, comprobar el catálogo de SofLIA Engine, aplicar el bloque aditivo de
+  `publication_requests` y recargar el esquema de PostgREST. Queda pendiente
+  comprobar el recibo de Academy. El usuario ejecutó el bloque de recuperación
+  en `main` de SofLIA Engine. La captura confirma `correlation_id` de tipo
+  `uuid`. Falta verificar que PostgREST lea el esquema actualizado en el
+  siguiente envío. El navegador local no está disponible en esta sesión.
+
+### Diagnóstico del envío posterior a la corrección de esquema
+
+- Una consulta de solo lectura en Engine confirmó el envío híbrido en revisión
+  1, `READY` con paso `RUNNING`, un intento y un error de entrega reintentable.
+- En Academy se encontraron cero revisiones recibidas y una reserva MP4 de
+  85,461,380 bytes sin verificar. No hay objeto en la ruta de cuarentena de esa
+  reserva. El remitente y el receptor apuntan al mismo proyecto de Storage.
+- La revisión híbrida se registra directamente por el receptor v2 después de
+  verificar la custodia. `process-inbox` de Academy corresponde al flujo
+  anterior. El reconciliador del envío está en Architect.
+- El log de Storage de Academy registró `400` al iniciar TUS por la ruta
+  estándar. Architect usaba esa ruta con el token de la reserva. La corrección
+  usa la ruta TUS firmada y comprueba en la prueba local que los fragmentos y la
+  consulta del offset usan la sesión de esa misma ruta.
+  [Ejemplo oficial de Supabase](https://github.com/supabase/supabase/blob/master/examples/storage/resumable-upload-signed-uppy/index.html).
+- La API de Netlify devolvió `schedule: null` para el reconciliador de
+  publicación desplegado en producción. La programación de cinco minutos se
+  declara en `netlify.toml` para que Netlify reconozca el cron del handler.
+- El arreglo quedó en `ce92c092` sobre `origin/staging`. Pasaron 114 pruebas
+  de impartición, ESLint de los tres archivos TypeScript afectados, la lectura
+  del cron con un parser TOML y la verificación de enlaces. Pendiente publicar
+  el arreglo y confirmar que la misma revisión obtenga el recibo de Academy.
+- El commit `aea3c98c` amplía el inventario de funciones privilegiadas para
+  reconocer la programación declarada en TOML y sigue exigiendo la guarda de
+  invocación programada. Pasó la suite de límites de seguridad. Ambos commits
+  se integraron con CI y vista previa aprobados en el
+  [PR de staging](https://github.com/DevOps-043/courseforge/pull/29). La
+  compuerta local `npm run verify:pr` pasó en la rama de la corrección.
+- `main` recibió un arreglo paralelo para la misma ruta firmada y el mismo
+  cron mediante el formato moderno de Netlify. Se comprobó `755b58af` publicado
+  y el horario `*/5 * * * *` registrado en producción. La promoción de staging
+  mostró conflictos con esta implementación y no se fusionó.
+  [PR de main](https://github.com/DevOps-043/courseforge/pull/28).
+- El reintento de la solicitud original confirmó `SENT`, intento 3 y recibo
+  `RECEIVED` el 1 de diciembre de 2026 a las 12:15, hora de Ciudad de México.
+  Academy registró una revisión y un MP4 verificado. La revisión 1 aparece como
+  «Recibido» en [Talleres híbridos](https://soflia.ai/pulsehub/instructor/hybrid).

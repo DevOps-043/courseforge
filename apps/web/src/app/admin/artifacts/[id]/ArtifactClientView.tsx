@@ -64,12 +64,14 @@ export default function ArtifactClientView({
   artifact: initialArtifact,
   publicationRequest,
   publicationLessons,
+  hybridPublicationEnabled,
   profile,
   basePath = "/admin",
 }: {
   artifact: ArtifactViewRecord;
   publicationRequest?: PublicationRequestRecord | null;
   publicationLessons?: PublicationVideoLesson[];
+  hybridPublicationEnabled: boolean;
   profile?: PublicationProfile;
   basePath?: string;
 }) {
@@ -105,6 +107,7 @@ export default function ArtifactClientView({
 
   const snapshot = buildWorkflowSnapshot(artifact, publicationRequest);
   const delivery = useCourseDelivery(artifact.id, initialArtifact.temario?.state || "");
+  const deliveryMode = delivery.snapshot?.workspace.document.config.mode;
   const hasSessions = Boolean(delivery.snapshot && delivery.snapshot.workspace.document.config.mode !== "NEXUS");
   const coursePlanApproved = hasSessions ? Boolean(delivery.snapshot?.readiness.planReady) : isInstructionalPlanApproved(snapshot);
   const courseMaterialsApproved = hasSessions ? Boolean(delivery.snapshot?.readiness.materialsReady) : isMaterialsApprovedFromSnapshot(snapshot);
@@ -408,9 +411,9 @@ export default function ArtifactClientView({
             materialsDone,
             productionDone,
             postproductionDone,
-            publicationDone:
-              publicationRequest?.status === "SENT" ||
-              publicationRequest?.status === "APPROVED",
+            publicationDone: deliveryMode === "HYBRID"
+              ? publicationRequest?.hybrid_receipt_status === "APPROVED"
+              : deliveryMode === "NEXUS" && (publicationRequest?.status === "SENT" || publicationRequest?.status === "APPROVED"),
           }}
         />
       </div>
@@ -444,6 +447,7 @@ export default function ArtifactClientView({
           profile={profile}
           assetsComplete={assetsComplete}
           publicationLessons={publicationLessons}
+          hybridPublicationEnabled={hybridPublicationEnabled}
           publicationRequest={publicationRequest}
           reviewState={reviewState}
           setActiveTab={setActiveTab}

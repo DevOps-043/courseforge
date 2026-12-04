@@ -1,5 +1,15 @@
 import type { DeliveryConfig } from "../types/delivery.schemas";
 
+export function publicationModeBlock(
+  current: DeliveryConfig["mode"],
+  requested: "NEXUS" | "HYBRID",
+  hybridEnabled: boolean,
+): string | null {
+  if (current === "SYNCHRONOUS") return deliveryPublicationBlock(current);
+  if (current !== requested) return "La modalidad del curso no coincide con el envío solicitado. Actualiza el paso de publicación.";
+  return current === "HYBRID" && hybridEnabled ? null : deliveryPublicationBlock(current);
+}
+
 export function deliveryPublicationBlock(mode: DeliveryConfig["mode"] | undefined): string | null {
   switch (mode) {
     case "NEXUS":

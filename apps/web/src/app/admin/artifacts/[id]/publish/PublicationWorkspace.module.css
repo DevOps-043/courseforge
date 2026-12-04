@@ -419,6 +419,44 @@
   margin: 0.12rem 0 0;
 }
 
+.hybridReview {
+  display: grid;
+  gap: 0.85rem;
+  color: var(--engine-text-muted);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.hybridReviewSection {
+  display: grid;
+  justify-items: start;
+  gap: 0.55rem;
+  padding: 0.9rem;
+  border: 1px solid var(--engine-border);
+  border-radius: 0.8rem;
+  background: var(--engine-surface-soft);
+}
+
+.hybridReviewSection h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--engine-text);
+  font-weight: 600;
+}
+
+.hybridReviewSection ul {
+  list-style: disc;
+  padding-inline-start: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.hybridReviewSection summary {
+  cursor: pointer;
+  color: var(--engine-text);
+  font-weight: 600;
+}
+
 .readyNotice {
   border-color: color-mix(in srgb, var(--engine-success) 28%, var(--publication-border));
   color: var(--engine-success);
@@ -687,6 +725,10 @@
   min-height: 3.7rem;
   padding: 0.55rem 0.65rem;
   background: var(--publication-panel-soft);
+}
+
+.moduleHeader[data-fixed-selection='true'] {
+  grid-template-columns: minmax(0, 1fr) auto auto;
 }
 
 .moduleCheckbox,
@@ -1199,6 +1241,10 @@
 
   .moduleCount {
     display: none;
+  }
+
+  .moduleHeader[data-fixed-selection='true'] {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .lessonTitleBlock {
