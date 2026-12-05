@@ -19,6 +19,7 @@ interface PublicationHeaderProps {
   hybrid: boolean;
   lessonsCount: number;
   status?: string;
+  publishFailure: { message: string; requestId?: string } | null;
   profile?: PublicationProfile;
   isReady: boolean;
   publicationBlock: string | null;
@@ -51,6 +52,7 @@ export function PublicationHeader({
   hybrid,
   lessonsCount,
   status,
+  publishFailure,
   profile,
   isReady,
   publicationBlock,
@@ -76,8 +78,8 @@ export function PublicationHeader({
           <span className={styles.eyebrow}>{hybrid ? 'Publicación híbrida · Academy' : 'Centro de publicación'}</span>
           <div className={styles.releaseTitleRow}>
             <h2>{artifactTitle}</h2>
-            <span className={styles.statusBadge} data-status={status || 'NEW'}>
-              {getStatusLabel(status)}
+            <span className={styles.statusBadge} data-status={publishFailure ? 'ERROR' : status || 'NEW'}>
+              {publishFailure ? 'Envío sin confirmar' : getStatusLabel(status)}
             </span>
           </div>
           <p>{hybrid ? 'Envía a Academy el recorrido completo, con sus lecciones y la preparación de las sesiones en vivo.' : 'Prepara la entrega, valida el contenido y envíalo a SofLIA.'}</p>
@@ -142,7 +144,7 @@ export function PublicationHeader({
             type="button"
             onClick={onPublish}
             disabled={(!hybrid && !isReady) || isSaving || isPublishing}
-            aria-describedby={publicationBlock ? blockId : undefined}
+            aria-describedby={publicationBlock ? blockId : publishFailure ? `${blockId}-error` : undefined}
             className={styles.primaryButton}
           >
             {isPublishing ? (
@@ -155,6 +157,12 @@ export function PublicationHeader({
         )}
       </div>
       {publicationBlock && <p id={blockId} role="status" className={styles.releaseBlock}>{publicationBlock}</p>}
+      {publishFailure && (
+        <p id={`${blockId}-error`} role="alert" className={styles.releaseBlock}>
+          {publishFailure.message}
+          {publishFailure.requestId && <> Referencia de soporte <code>{publishFailure.requestId}</code>.</>}
+        </p>
+      )}
     </header>
   );
 }

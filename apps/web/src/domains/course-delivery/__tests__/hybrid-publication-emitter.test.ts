@@ -13,6 +13,26 @@ import { documentFixture } from "./delivery-documents.fixture";
 const key = "clave-sintética";
 const id = (value: number) => `10000000-0000-4000-8000-${String(value).padStart(12, "0")}`;
 
+test("la negociación distingue el vínculo o revisor de un instructor no habilitado", async () => {
+  const request = {
+    actor_id: id(1), organization_id: id(2), organization_slug: "empresa-prueba",
+    instructor_email: "instructor@example.test",
+  };
+  const negotiateWith = (status: number, error: string) => negotiateHybridPublication(request, {
+    base: "https://academy.example.test", key,
+    fetch: async () => Response.json({ error }, { status }),
+  });
+
+  await assert.rejects(
+    negotiateWith(403, "HYBRID_PUBLICATION_FORBIDDEN"),
+    /vínculo entre organizaciones.*membresía activa de administrador o propietario/,
+  );
+  await assert.rejects(
+    negotiateWith(409, "HYBRID_PUBLICATION_INSTRUCTOR_FORBIDDEN"),
+    /instructor seleccionado no está habilitado/,
+  );
+});
+
 function input() {
   const { workspace, context, session } = documentFixture();
   workspace.document.config.mode = "HYBRID";

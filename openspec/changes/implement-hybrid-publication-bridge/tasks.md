@@ -27,5 +27,7 @@
 - [x] 4.3 Preparar migraciones y despliegue revisables; solicitar autorización final si no está cubierta.
 - [ ] 4.4 Verificar taller recibido, aprobado y asignado y paneles reales de instructor/participante en Hub.
 
+- [x] Mostrar el rechazo de envío híbrido junto al estado y conservar el ID de solicitud para soporte. Distinguir la autorización de vínculo o revisor de la habilitación del instructor y mantener el reintento.
+
 Las tareas 3.4 y 4.4 requieren el entorno autorizado del piloto y evidencia
 de la entrega real de «Gestión del tiempo y priorización de tareas».

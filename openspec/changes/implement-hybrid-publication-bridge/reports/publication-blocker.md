@@ -1,5 +1,33 @@
 # Diagnóstico del bloqueo del piloto
 
+## Rechazo de autorización en SofLIA el 5 de diciembre de 2026
+
+Architect mostró los cuatro videos requeridos. La solicitud
+`843290d5-5029-4972-a6ae-f4d29c964635` respondió 409 antes de encolar el
+artefacto. El mensaje de Architect corresponde al 403 del receptor, que
+comprueba el vínculo, el slug y la membresía activa del revisor. Academy
+responde con otro código y motivo cuando falla la habilitación del instructor.
+La bandeja de SofLIA no mostró una revisión. El traspaso documenta un vínculo
+previo para `pulsehub`; la fila vigente para el origen de este artefacto y la
+membresía del actor en `soflia` siguen pendientes de comprobación.
+
+El cambio local muestra el motivo junto a la acción de reintentar y conserva la
+referencia de soporte en la vista. La ruta registra el rechazo de preparación
+con el ID de correlación y el estado HTTP de Academy, sin imprimir datos de
+identidad. Los [pasos de diagnóstico](../../../../docs/architecture/hybrid-publication-bridge.md#diagnóstico-antes-del-recibo)
+aplican al alta de cualquier organización. La reversión consiste en retirar el
+cambio de Architect. No requiere revertir datos ni migraciones.
+
+La prueba de negociación distingue ambos rechazos. La primera ejecución de
+`npm run test:course-delivery` obtuvo 115 de 116 dentro del sandbox de Windows.
+Las 12 pruebas dirigidas del emisor pasaron. La prueba de carga TUS y el canario
+de manifiesto que detuvo `verify:pr` pasaron al repetirse de forma aislada fuera
+del sandbox. La repetición de la suite completa de entrega fuera del sandbox
+pasó 116 de 116. Pasaron `typecheck`, `docs:check`, la validación estricta del
+cambio y `git diff --check`. La compuerta completa se detuvo en el canario del
+sandbox y su repetición fue dirigida a ese canario. La entrega real sigue
+pendiente de validar el vínculo y el revisor del piloto.
+
 Fecha: 2026-11-27. [Guía de continuidad](continuation.md).
 
 En Architect staging, el taller de gestión del tiempo estaba aprobado en

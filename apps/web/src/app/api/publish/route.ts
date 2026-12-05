@@ -14,6 +14,7 @@ import { authorizationUnavailableResponse } from '@/lib/server/authorization-una
 import { publishRequestSchema } from '@/domains/publication/publication.schemas';
 import { hashPublicationPayload, hybridOutboxEnabled, hybridOutboxKey, hybridOutboxPayloadSchema, PUBLICATION_OUTBOX_STEP } from '@/domains/publication/publication-outbox';
 import { prepareHybridPublication } from '@/domains/publication/hybrid-publication.service';
+import { HybridPublicationHttpError } from '@/domains/publication/lib/hybrid-publication-transport.server';
 import { readDeliveryWorkspace } from '@/domains/course-delivery/services/delivery-repository';
 import { dispatchBackgroundFunctionJson } from '@/lib/server/background-function-client';
 import { createOperationalLogger, resolveCorrelationId } from '@/lib/server/operational-logger';
@@ -115,6 +116,10 @@ export async function POST(request: Request) {
                 }));
             }
         } catch (error) {
+            logger.warn('publication.hybrid.preparation_failed', {
+                artifactId,
+                academyStatus: error instanceof HybridPublicationHttpError ? error.status : undefined,
+            });
             return apiErrorResponse({
                 code: API_ERROR_CODE.conflict, message: error instanceof Error ? error.message : 'No se pudo preparar el paquete híbrido.',
                 requestId: correlationId, status: 409,

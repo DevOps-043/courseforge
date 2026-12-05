@@ -48,9 +48,11 @@ async function signedRequest<T extends { type: string }>(payload: T, options: Tr
     const absent = response.status === 404 && response.headers.get("content-type")?.startsWith("application/json");
     const errorBody = absent ? await readResponse(response).catch(() => null) : null;
     await response.body?.cancel().catch(() => undefined);
-    if (response.status === 403) throw new Error("Academy no autorizó esta organización o la identidad del revisor.");
+    if (response.status === 403) {
+      throw new HybridPublicationHttpError("Academy rechazó el acceso. Verifica el vínculo entre organizaciones, que sus slugs coincidan y que tu cuenta tenga una membresía activa de administrador o propietario en Academy.", response.status);
+    }
     if (payload.type === "capabilities" && response.status === 409) {
-      throw new Error("El instructor seleccionado no está habilitado en Academy para esta organización.");
+      throw new HybridPublicationHttpError("El instructor seleccionado no está habilitado en Academy para esta organización.", response.status);
     }
     if (payload.type === "capabilities" && "large_video" in payload &&
         (response.status === 400 || response.status === 503)) {

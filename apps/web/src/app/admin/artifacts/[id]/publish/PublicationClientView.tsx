@@ -121,6 +121,10 @@ export default function PublicationClientView({
         useState(false);
     const [isPublishSuccessModalOpen, setIsPublishSuccessModalOpen] =
         useState(false);
+    const [publishFailure, setPublishFailure] = useState<{
+        message: string;
+        requestId?: string;
+    } | null>(null);
     const [isUpstreamDirty, setIsUpstreamDirty] = useState(
         Boolean(existingRequest?.upstream_dirty),
     );
@@ -284,6 +288,7 @@ export default function PublicationClientView({
     const handlePublish = async () => {
         if (!isReady) return;
         setIsPublishing(true);
+        setPublishFailure(null);
         setIsPublishConfirmModalOpen(false);
 
         try {
@@ -300,23 +305,31 @@ export default function PublicationClientView({
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ artifactId, mode: hybrid ? 'HYBRID' : 'NEXUS' }),
             });
-            const result = (await response.json()) as {
+            const result = (await response.json().catch(() => null)) as {
                 success?: boolean;
                 error?: string;
-            };
+                requestId?: string;
+            } | null;
 
-            if (response.ok && result.success) {
+            if (response.ok && result?.success) {
                 if (hybrid) router.refresh();
                 setIsPublishSuccessModalOpen(true);
             } else {
-                toast.error(
-                    result.error || (hybrid ? 'No se pudo enviar el taller a Academy.' : 'No se pudo publicar en SofLIA.'),
-                );
+                const message = result?.error || (hybrid
+                    ? 'No se pudo confirmar el envío del taller a Academy.'
+                    : 'No se pudo publicar en SofLIA.');
+                if (hybrid) {
+                    setPublishFailure({ message, requestId: result?.requestId || response.headers.get('x-request-id') || undefined });
+                } else {
+                    toast.error(message);
+                }
             }
         } catch (error: unknown) {
-            toast.error(
-                `Error critico: ${getErrorMessage(error, 'Error desconocido')}`,
-            );
+            if (hybrid) {
+                setPublishFailure({ message: getErrorMessage(error, 'No se pudo confirmar el envío del taller a Academy.') });
+            } else {
+                toast.error(`Error critico: ${getErrorMessage(error, 'Error desconocido')}`);
+            }
         } finally {
             setIsPublishing(false);
         }
@@ -354,6 +367,7 @@ export default function PublicationClientView({
                 hybrid={hybrid}
                 lessonsCount={lessons.length}
                 status={publicationStatus}
+                publishFailure={queued || awaitingAcademy ? null : publishFailure}
                 profile={profile}
                 isReady={isReady}
                 publicationBlock={publicationBlock}

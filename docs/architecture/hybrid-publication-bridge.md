@@ -1,5 +1,31 @@
 # Puente de publicación híbrida
 
+## Diagnóstico antes del recibo
+
+La pantalla **Publicar** conserva el error del último intento en la vista con
+la referencia de soporte devuelta por Architect, cuando está disponible.
+**Envío sin confirmar** permite reintentar tras corregir el problema.
+**Confirmación pendiente** indica que el envío está en cola y
+**Recibido en Academy** confirma que existe una revisión privada.
+
+Si `/api/trigger-publish` devuelve 409, usa la referencia para encontrar la
+negociación de capacidad antes de investigar la cola, los videos o Hub:
+
+- **Academy 403:** verifica en Academy que el UUID de origen de Architect tiene
+  un vínculo explícito en `hybrid_publication_organizations` con la organización
+  activa esperada, que los slugs coinciden y que el usuario de Academy que firma
+  el envío está activo y tiene membresía de administrador o propietario en ese
+  destino. Un permiso en el panel de plataforma u otro tenant no acredita esa
+  membresía. Si el vínculo apunta a otra organización, revisa sus publicaciones
+  vinculadas antes de reconciliarlo.
+- **Academy 409 en la negociación:** comprueba que el correo configurado
+  identifica exactamente una cuenta habilitada como instructor, administrador
+  o propietario con membresía activa en el destino verificado.
+
+Verifica estas condiciones al incorporar cada organización al puente. Después de
+la corrección, confirma el recibo en Architect y abre Talleres híbridos con un
+administrador o propietario de la organización para decidir la revisión.
+
 La implementación local cubre emisión, revisión en Academy y preparación en
 Hub. El envío híbrido permanece deshabilitado por defecto.
 

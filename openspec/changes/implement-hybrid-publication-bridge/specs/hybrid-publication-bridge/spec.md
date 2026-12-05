@@ -79,6 +79,12 @@ incluidos los agregados a un paquete v1. Un paquete v2 MUST NOT usar el importad
 - **THEN** Architect SHALL rechazar la solicitud antes de formar o encolar el paquete
 - **AND** una solicitud anterior sin modalidad explícita SHALL conservar solamente la intención de envío asíncrono
 
+#### Scenario: Academy deniega la negociación del envío
+- **WHEN** Academy rechaza la autorización antes de recibir el paquete
+- **THEN** Architect SHALL mostrar el motivo y la referencia de soporte disponible en la pantalla de publicación
+- **AND** SHALL distinguir el rechazo del vínculo o revisor de la falta de habilitación del instructor
+- **AND** SHALL conservar el borrador para reintentar después de corregir la configuración
+
 ### Requirement: Aprobación atómica y autorizada
 Academy SHALL aprobar una revisión en una transacción autorizada por organización,
 conservando identidades, progreso y respuestas y detectando conflictos y reintentos.
