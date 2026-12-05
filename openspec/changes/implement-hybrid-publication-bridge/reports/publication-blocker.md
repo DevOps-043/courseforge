@@ -1,5 +1,24 @@
 # Diagnóstico del bloqueo del piloto
 
+## Prevención del vínculo ausente
+
+Con autorización, se registró en producción solo el par SofLIA → SofLIA
+y se verificó que la negociación de Academy aceptaba al revisor. El reenvío
+del taller se pausó al expirar la sesión de Architect.
+
+El cambio preventivo local comprueba el puente en Base, usando la identidad
+del servidor y el contrato firmado existente. La verificación en Publicar
+conserva al instructor efectivo. Academy incorpora una migración de auditoría
+para cambios posteriores en el vínculo o el destino, y documentación para
+comparar los pares esperados por UUID. La auditoría usa el rol de base de datos
+para correlación y evita agregar dependencias al ciclo de baja de usuarios.
+
+Pasó `npm run verify:pr` en Architect, incluidas sus 116 pruebas de entrega.
+Pasaron 26 pruebas dirigidas de Academy, con los casos de cruce, pérdida de
+vínculo, cambio de slug e inactividad en PGlite. La migración de auditoría
+se ejecutó dos veces en la base aislada. La interfaz preventiva y la migración
+siguen pendientes de despliegue y prueba en el entorno publicado.
+
 ## Rechazo de autorización en SofLIA el 5 de diciembre de 2026
 
 Architect mostró los cuatro videos requeridos. La solicitud

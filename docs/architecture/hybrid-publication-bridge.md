@@ -2,6 +2,12 @@
 
 ## Diagnóstico antes del recibo
 
+Al elegir **Híbrido** en **Base**, Architect consulta Academy con la cuenta
+actual. La comprobación muestra el rechazo en la misma pantalla y permite
+reintentar después del alta o de un cambio de cuenta. Usa el mismo contrato
+firmado de publicación. Al enviar, Architect repite la consulta con el correo
+del instructor definitivo.
+
 La pantalla **Publicar** conserva el error del último intento en la vista con
 la referencia de soporte devuelta por Architect, cuando está disponible.
 **Envío sin confirmar** permite reintentar tras corregir el problema.

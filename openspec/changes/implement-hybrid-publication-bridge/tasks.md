@@ -28,6 +28,8 @@
 - [ ] 4.4 Verificar taller recibido, aprobado y asignado y paneles reales de instructor/participante en Hub.
 
 - [x] Mostrar el rechazo de envío híbrido junto al estado y conservar el ID de solicitud para soporte. Distinguir la autorización de vínculo o revisor de la habilitación del instructor y mantener el reintento.
+- [x] Comprobar el puente desde Base al elegir modalidad híbrida y conservar la validación del instructor en Publicar.
+- [x] Auditar el ciclo de vida del vínculo y los cambios del destino en Academy. Verificar cruces de tenant, cambio de slug, inactividad y retiro con PostgreSQL aislado.
 
 Las tareas 3.4 y 4.4 requieren el entorno autorizado del piloto y evidencia
 de la entrega real de «Gestión del tiempo y priorización de tareas».

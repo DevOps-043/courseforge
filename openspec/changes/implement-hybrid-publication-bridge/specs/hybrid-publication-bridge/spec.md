@@ -85,6 +85,16 @@ incluidos los agregados a un paquete v1. Un paquete v2 MUST NOT usar el importad
 - **AND** SHALL distinguir el rechazo del vínculo o revisor de la falta de habilitación del instructor
 - **AND** SHALL conservar el borrador para reintentar después de corregir la configuración
 
+#### Scenario: Comprobación al elegir la modalidad híbrida
+- **WHEN** un usuario autorizado elige la modalidad híbrida en Base
+- **THEN** Architect SHALL comprobar el vínculo, el slug y el acceso del usuario en Academy sin guardar la configuración ni encolar una publicación
+- **AND** SHALL ofrecer un reintento y conservar la negociación obligatoria de publicación con el instructor definitivo
+
+#### Scenario: Cambio de un vínculo ya registrado
+- **WHEN** se modifica un vínculo o el slug o vigencia de su destino en Academy
+- **THEN** Academy SHALL registrar el cambio con los UUID de organización, el momento y el rol de base de datos para correlación operativa
+- **AND** operaciones SHALL poder detectar un destino inactivo, incompatible o ausente mediante una consulta de solo lectura
+
 ### Requirement: Aprobación atómica y autorizada
 Academy SHALL aprobar una revisión en una transacción autorizada por organización,
 conservando identidades, progreso y respuestas y detectando conflictos y reintentos.

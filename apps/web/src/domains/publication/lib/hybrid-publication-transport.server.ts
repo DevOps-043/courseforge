@@ -25,6 +25,19 @@ export class HybridPublicationHttpError extends Error {
   constructor(message: string, readonly status: number, readonly publicationMissing = false) { super(message); }
 }
 
+export function hybridCapabilityInput(tenant: {
+  userId: string;
+  organizationId: string;
+  organizationSlug: string;
+}, instructorEmail: string) {
+  return {
+    actor_id: tenant.userId,
+    organization_id: tenant.organizationId,
+    organization_slug: tenant.organizationSlug,
+    instructor_email: instructorEmail,
+  };
+}
+
 async function signedRequest<T extends { type: string }>(payload: T, options: TransportOptions): Promise<unknown> {
   const base = options.base ?? getOptionalServerEnvValue("SOFLIA_API_URL");
   const key = options.key ?? getOptionalServerEnvValue("SOFLIA_API_KEY");

@@ -14,16 +14,20 @@ import type { DeliveryRunUnit } from "../services/delivery-commands";
 import { DELIVERY_LIMITS } from "../config/delivery.config";
 import { DeliveryMaterialRunStatus } from "./DeliveryMaterialRunStatus";
 import { DeliveryProductionReview } from "./DeliveryProductionReview";
+import { HybridPublicationPreflight } from "./HybridPublicationPreflight";
 const RUN_LABELS: Record<string, string> = { QUEUED: "En cola", RUNNING: "Generando", PAUSED: "En pausa", FAILED: "Requiere atención", COMPLETED: "Completado", CANCELLED: "Cancelado", AGENDA: "Agenda", PLAN: "Plan", MATERIALS: "Materiales" };
 
 function Configuration({ controller }: { controller: CourseDeliveryController }) {
   const [config, setConfig] = useState<DeliveryConfig>(controller.snapshot!.workspace.document.config);
-  return <details className={styles.configurationSummary}>
-    <summary>Modalidad actual: {config.mode === "NEXUS" ? "Asíncrono" : config.mode === "SYNCHRONOUS" ? "Síncrono" : "Híbrido"}<span>Editar ajustes</span></summary>
-    <div><DeliveryConfigurationFields value={config} onChange={setConfig} disabled={controller.busy} sessionsEnabled={controller.snapshot!.enabled} />
-      <button type="button" disabled={controller.busy} onClick={() => { void controller.command({ action: "SAVE", kind: "CONFIG", value: config.mode === "NEXUS" ? { mode: "NEXUS" } : config } as Parameters<typeof controller.command>[0]).catch(() => {}); }}>Guardar modalidad y preferencias</button>
-    </div>
-  </details>;
+  return <>
+    <details className={styles.configurationSummary}>
+      <summary>Modalidad actual: {config.mode === "NEXUS" ? "Asíncrono" : config.mode === "SYNCHRONOUS" ? "Síncrono" : "Híbrido"}<span>Editar ajustes</span></summary>
+      <div><DeliveryConfigurationFields value={config} onChange={setConfig} disabled={controller.busy} sessionsEnabled={controller.snapshot!.enabled} />
+        <button type="button" disabled={controller.busy} onClick={() => { void controller.command({ action: "SAVE", kind: "CONFIG", value: config.mode === "NEXUS" ? { mode: "NEXUS" } : config } as Parameters<typeof controller.command>[0]).catch(() => {}); }}>Guardar modalidad y preferencias</button>
+      </div>
+    </details>
+    {config.mode === "HYBRID" && <HybridPublicationPreflight key={controller.artifactId} artifactId={controller.artifactId} />}
+  </>;
 }
 export function DeliveryStagePanel({ controller, stage, coordinatedReview = false }: { controller: CourseDeliveryController; stage: number; coordinatedReview?: boolean }) {
   const snapshot = controller.snapshot;
