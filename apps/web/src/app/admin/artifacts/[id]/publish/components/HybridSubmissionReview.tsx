@@ -18,6 +18,7 @@ interface HybridSubmissionReviewProps {
   onReviewHub: () => void;
   scope: HybridReviewScope;
   missingVideos: readonly string[];
+  invalidHostedVideos: readonly string[];
   missingDurations: readonly string[];
   blocker: string | null;
   canSend: boolean;
@@ -25,12 +26,13 @@ interface HybridSubmissionReviewProps {
 }
 
 export function HybridSubmissionReview({
-  isOpen, onClose, onSend, onSaveDraft, onReviewHub, scope, missingVideos, missingDurations, blocker, canSend, busy,
+  isOpen, onClose, onSend, onSaveDraft, onReviewHub, scope, missingVideos, invalidHostedVideos, missingDurations, blocker, canSend, busy,
 }: HybridSubmissionReviewProps) {
   const total = scope.academyLessons.length;
-  const ready = total - missingVideos.length - missingDurations.length;
+  const assigned = total - missingVideos.length;
   const videoIssues = [
     { label: 'Sin video asignado', titles: missingVideos },
+    { label: 'Con ID o enlace de YouTube o Vimeo inválido', titles: invalidHostedVideos },
     { label: 'Con duración pendiente', titles: missingDurations },
   ];
 
@@ -65,7 +67,7 @@ export function HybridSubmissionReview({
         </div>}
 
         <section className={styles.hybridReviewSection} aria-label="Videos de Academy">
-          <h3><Film size={18} aria-hidden="true" /> Academy · {ready} de {total} videos listos</h3>
+          <h3><Film size={18} aria-hidden="true" /> Academy · {assigned} de {total} videos asignados</h3>
           {videoIssues.map(({ label, titles }) => titles.length > 0 && (
             <div key={label}>
               <p>{label} ({titles.length})</p>

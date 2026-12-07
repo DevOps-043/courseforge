@@ -71,6 +71,50 @@ test("arma el paquete desde currículo, tramo de Academy y preparación aprobada
   assert.deepEqual(await buildHybridPublicationPackage(source), payload);
 });
 
+test("convierte referencias de YouTube y Vimeo al ID admitido sin consultar Storage", async () => {
+  const cases = [
+    ["youtube", "https://www.youtube.com/watch?v=AbCdEfGhIj0", "youtube", "AbCdEfGhIj0"],
+    ["direct", "https://www.youtube.com/shorts/AbCdEfGhIj0", "youtube", "AbCdEfGhIj0"],
+    ["direct", "https://youtu.be/AbCdEfGhIj0?si=sintetico", "youtube", "AbCdEfGhIj0"],
+    ["vimeo", "https://player.vimeo.com/video/123456789", "vimeo", "123456789"],
+    ["direct", "https://vimeo.com/123456789", "vimeo", "123456789"],
+    ["vimeo", "https://vimeo.com/channels/taller-qa/123456789", "vimeo", "123456789"],
+    ["vimeo", "123456789", "vimeo", "123456789"],
+  ] as const;
+  for (const [provider, reference, expectedProvider, expectedId] of cases) {
+    const source = input();
+    const lesson = source.publication.lessons[0];
+    const payload = await buildHybridPublicationPackage({
+      ...source,
+      publication: { ...source.publication, request: { ...source.publication.request, lesson_videos: {
+        [lesson.id]: { lesson_id: lesson.id, lesson_title: lesson.title, module_title: lesson.module_title,
+          video_provider: provider, video_id: reference, duration: 90 },
+      } } },
+    });
+    assert.deepEqual(payload.lessons[0].video, { provider: expectedProvider, video_id: expectedId });
+    assert.deepEqual(payload.assets, []);
+  }
+});
+
+test("rechaza enlaces con dominio ajeno, proveedor distinto y Vimeo con hash de privacidad", async () => {
+  const invalid = [
+    ["youtube", "https://youtube.com.example.test/watch?v=AbCdEfGhIj0", "YouTube"],
+    ["youtube", "https://vimeo.com/123456789", "YouTube"],
+    ["vimeo", "https://player.vimeo.com/video/123456789?h=privado", "Vimeo"],
+  ] as const;
+  for (const [provider, reference, label] of invalid) {
+    const source = input();
+    const lesson = source.publication.lessons[0];
+    await assert.rejects(buildHybridPublicationPackage({
+      ...source,
+      publication: { ...source.publication, request: { ...source.publication.request, lesson_videos: {
+        [lesson.id]: { lesson_id: lesson.id, lesson_title: lesson.title, module_title: lesson.module_title,
+          video_provider: provider, video_id: reference, duration: 90 },
+      } } },
+    }), new RegExp(`«Estudio».*${label}`));
+  }
+});
+
 function inputWithQuiz(content: PublicationComponent["content"]) {
   const source = input();
   return { ...source, publication: { ...source.publication, lessons: source.publication.lessons.map(lesson => ({
@@ -153,7 +197,7 @@ test("bloquea omisiones del recorrido, IDs posicionales y videos sin referencia 
   missing.publication.lessons[0].auto_video_url = "";
   await assert.rejects(buildHybridPublicationPackage(missing), /video aprobado/);
   missing.publication.lessons[0].auto_video_url = "https://untrusted.example.test/video.mp4";
-  await assert.rejects(buildHybridPublicationPackage(missing), /sin custodia/);
+  await assert.rejects(buildHybridPublicationPackage(missing), /Video de «Estudio».*sin custodia/);
 });
 
 test("admite el video principal grande y conserva el límite de adjuntos", async () => {
@@ -290,6 +334,9 @@ test("encadena adjuntos con la huella aprobada sin incluir rutas privadas", asyn
   assert.deepEqual(packageV2.assets, [asset]);
   assert.equal(packageV2.lessons[0].attachments[0].asset_id, asset.id);
   assert.ok(!JSON.stringify(packageV2).includes(path));
+  await assert.rejects(buildHybridPublicationPackage({
+    ...request, resolveFile: async () => { throw new Error("Archivo sin custodia"); },
+  }), /Adjunto de «Estudio».*sin custodia/);
   await assert.rejects(buildHybridPublicationPackage({
     ...request, resolveFile: async () => ({ ...asset, sha256: "b".repeat(64) }),
   }), /huella/);

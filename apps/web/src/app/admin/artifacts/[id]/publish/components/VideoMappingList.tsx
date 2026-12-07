@@ -9,6 +9,7 @@ import {
   fetchVideoMetadataClient,
 } from '@/lib/video-platform';
 import { isDirectVideoUrl } from '@/domains/publication/lib/publication-video-reconciliation';
+import { resolveHybridHostedVideo } from '@/domains/publication/lib/hybrid-publication-video';
 import type {
   LessonVideoData,
   PublicationVideoLesson,
@@ -145,7 +146,10 @@ export function VideoMappingList({
     let shouldAutoSync = false;
 
     if (field === 'video_id' && typeof value === 'string') {
-      const { provider, id } = detectVideoProvider(value);
+      const hosted = fixedSelection ? resolveHybridHostedVideo(value) : undefined;
+      const { provider, id } = fixedSelection
+        ? { provider: hosted?.provider, id: hosted?.video_id ?? value }
+        : detectVideoProvider(value);
       const detectedProvider = provider ?? (isDirectVideoUrl(value) ? 'direct' : null);
       if (detectedProvider) {
         nextMapping = {

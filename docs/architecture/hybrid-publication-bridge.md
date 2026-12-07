@@ -93,6 +93,13 @@ Storage configurado y a la reserva exacta. Los reintentos conservan la misma
 revisión y el mismo UUID. Si se pierde la respuesta, el worker comprueba la
 custodia y el recibo antes de repetir una operación.
 
+Los videos alojados en YouTube y Vimeo llegan a Academy como proveedor e ID.
+Architect también reconoce sus enlaces HTTPS admitidos en asignaciones guardadas
+como video directo. El puente no descarga esos videos. Los enlaces de Vimeo
+que requieren un hash de privacidad quedan fuera del contrato por ID.
+El contador en Publicar indica asignaciones. Los videos directos y adjuntos
+se comprueban en Storage antes de encolar y los errores identifican la lección.
+
 Los videos grandes se leen en flujo y se cargan directamente a Supabase Storage
 mediante TUS en partes de 6 MiB. El token de reserva viaja en `x-signature`
 por la ruta firmada `/storage/v1/upload/resumable/sign` y su URL de sesión.

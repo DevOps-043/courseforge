@@ -98,7 +98,7 @@ export function PublicationHeader({
           <Film size={17} />
           <span>
             <strong>{selectedLessonsCount}/{selectableLessonsCount}</strong>
-            <small>{hybrid ? 'videos de Academy listos' : 'videos incluidos'}</small>
+            <small>{hybrid ? 'videos de Academy asignados' : 'videos incluidos'}</small>
           </span>
         </div>
         <div className={styles.releaseMetric}>

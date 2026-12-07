@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { academyLessonId } from '@/domains/course-delivery/lib/academy-scope';
 import { getErrorMessage } from '@/lib/errors';
+import { resolveHybridHostedVideo } from '@/domains/publication/lib/hybrid-publication-video';
 import {
     buildInitialSelectedLessons,
     buildInitialVideoMappings,
@@ -93,7 +94,7 @@ export default function PublicationClientView({
         const refresh = window.setInterval(() => router.refresh(), 15000);
         return () => window.clearInterval(refresh);
     }, [awaitingAcademy, hybrid, queued, router]);
-    const initialMappings = buildInitialVideoMappings(lessons, existingRequest);
+    const initialMappings = buildInitialVideoMappings(lessons, existingRequest, hybrid);
     const lockedEmail = profile?.email || null;
     const [courseData, setCourseData] = useState<PublicationCourseData>(() => {
         const initial = getInitialCourseData(existingRequest);
@@ -139,6 +140,11 @@ export default function PublicationClientView({
     const academyMappings = new Map(lessons.map(lesson => [academyLessonId(lesson.id), videoMappings[lesson.id]]));
     const requiredAcademyLessons = hybridReview?.academyLessons.length ?? 0;
     const missingAcademyVideos = hybridReview?.academyLessons.filter(lesson => !academyMappings.get(lesson.id)?.video_id) ?? [];
+    const invalidHostedVideos = hybridReview?.academyLessons.filter(lesson => {
+        const mapping = academyMappings.get(lesson.id);
+        return mapping?.video_id && mapping.video_provider !== 'direct'
+            && !resolveHybridHostedVideo(mapping.video_id, mapping.video_provider);
+    }) ?? [];
     const missingDurations = hybridReview?.academyLessons.filter(lesson => {
         const mapping = academyMappings.get(lesson.id);
         return mapping?.video_id && Math.round(mapping.duration) < 1;
@@ -148,6 +154,7 @@ export default function PublicationClientView({
         : queued || isPublishSuccessModalOpen ? 'El envío está en curso. Espera la confirmación de Academy.'
         : requiredAcademyLessons === 0 || lessons.length !== requiredAcademyLessons ? 'Completa los materiales de todas las lecciones asignadas a Academy en el recorrido aprobado.'
         : missingAcademyVideos.length > 0 ? `Falta asignar video a ${missingAcademyVideos.length} de ${requiredAcademyLessons} lecciones de Academy.`
+        : invalidHostedVideos.length > 0 ? `Revisa el ID o enlace de YouTube o Vimeo del video de «${invalidHostedVideos[0].title}».`
         : missingDurations.length > 0 ? `Confirma la duración de ${missingDurations.length} videos de Academy.`
         : null
     ) : null);
@@ -178,7 +185,7 @@ export default function PublicationClientView({
             }
 
             const scopedLessons = hybrid ? result.lessons.filter(lesson => lessonsForDelivery.has(lesson.id)) : result.lessons;
-            const newMappings = buildMappingsFromProductionLessons(scopedLessons);
+            const newMappings = buildMappingsFromProductionLessons(scopedLessons, hybrid);
             const lessonsWithVideo = scopedLessons.filter(
                 (lesson) => !!newMappings[lesson.id]?.video_id,
             );
@@ -373,7 +380,7 @@ export default function PublicationClientView({
                 publicationBlock={publicationBlock}
                 metadataCompleteCount={metadataCompleteCount}
                 metadataRequiredCount={metadataRequiredCount}
-                selectedLessonsCount={hybrid ? requiredAcademyLessons - missingAcademyVideos.length - missingDurations.length : selectedLessons.size}
+                selectedLessonsCount={hybrid ? requiredAcademyLessons - missingAcademyVideos.length : selectedLessons.size}
                 selectableLessonsCount={hybrid ? requiredAcademyLessons : selectableLessonsCount}
                 isSaving={isSaving}
                 isPublishing={isPublishing}
@@ -433,6 +440,7 @@ export default function PublicationClientView({
                 }}
                 scope={hybridReview}
                 missingVideos={missingAcademyVideos.map(lesson => lesson.title)}
+                invalidHostedVideos={invalidHostedVideos.map(lesson => lesson.title)}
                 missingDurations={missingDurations.map(lesson => lesson.title)}
                 blocker={publicationBlock || (missingEmail || missingSlug ? 'Completa el correo del instructor y el slug en los datos del curso.' : null)}
                 canSend={isReady}

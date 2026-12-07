@@ -6,6 +6,7 @@ import type {
   PublicationVideoLesson,
 } from "@/domains/publication/types/publication.types";
 import { DIRECT_VIDEO_METADATA_TIMEOUT_MS } from "@/shared/constants/timing";
+import { resolveHybridHostedVideo } from "./hybrid-publication-video";
 import {
   reconcileSelectedLessonIds,
   shouldRestoreDraftVideoMapping,
@@ -82,9 +83,13 @@ function buildEmptyLessonMapping(
 
 export function buildVideoMappingFromLesson(
   lesson: PublicationVideoLesson,
+  hybrid = false,
 ): LessonVideoData {
   const autoUrl = lesson.auto_video_url || "";
-  const { provider, id: videoId } = getVideoProviderAndId(autoUrl);
+  const hosted = hybrid ? resolveHybridHostedVideo(autoUrl) : undefined;
+  const { provider, id: videoId } = hybrid
+    ? { provider: hosted?.provider ?? ("direct" as const), id: hosted?.video_id ?? autoUrl }
+    : getVideoProviderAndId(autoUrl);
 
   return {
     lesson_id: lesson.id,
@@ -100,6 +105,7 @@ export function buildVideoMappingFromLesson(
 export function buildInitialVideoMappings(
   lessons: PublicationVideoLesson[],
   existingRequest?: PublicationRequestRecord | null,
+  hybrid = false,
 ): Record<string, LessonVideoData> {
   const draftMappings = existingRequest?.lesson_videos || {};
   const initialMappings: Record<string, LessonVideoData> = {};
@@ -114,7 +120,7 @@ export function buildInitialVideoMappings(
     }
 
     if (lesson.auto_video_url) {
-      initialMappings[lesson.id] = buildVideoMappingFromLesson(lesson);
+      initialMappings[lesson.id] = buildVideoMappingFromLesson(lesson, hybrid);
       continue;
     }
 
@@ -158,11 +164,12 @@ export function buildInitialSelectedLessons(
 
 export function buildMappingsFromProductionLessons(
   lessons: PublicationVideoLesson[],
+  hybrid = false,
 ) {
   const mappings: Record<string, LessonVideoData> = {};
 
   for (const lesson of lessons) {
-    mappings[lesson.id] = buildVideoMappingFromLesson(lesson);
+    mappings[lesson.id] = buildVideoMappingFromLesson(lesson, hybrid);
   }
 
   return mappings;

@@ -27,6 +27,12 @@ así como módulos, lecciones y sesiones por IDs estables independientes del ord
 - **WHEN** el paquete declara un archivo que Academy no puede verificar para esa organización, artefacto y publicación
 - **THEN** el receptor SHALL rechazar la entrega sin emitir confirmación RECEIVED
 
+#### Scenario: Video alojado en YouTube o Vimeo
+- **WHEN** una lección de Academy usa un ID del proveedor seleccionado o un enlace HTTPS reconocido, incluso un enlace guardado como video directo
+- **THEN** Architect SHALL emitir el proveedor y el ID del video en el paquete sin transferir un archivo
+- **AND** Architect SHALL rechazar referencias externas inválidas para el proveedor seleccionado e identificar la lección
+- **AND** los archivos directos y adjuntos SHALL conservar la validación de custodia
+
 #### Scenario: Video asíncrono grande
 - **WHEN** un video original de Academy supera 25 MiB y el receptor anuncia soporte de hasta 256 MiB por video y 1 GiB por publicación
 - **THEN** Architect SHALL transferir el original por partes a la reserva privada
