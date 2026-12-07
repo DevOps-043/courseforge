@@ -74,10 +74,12 @@ export async function deliverHybridOutbox(db: SupabaseClient, claim: HybridClaim
     if (error || !data) throw new Error("La ejecución perdió la reserva de la publicación.");
   };
 
+  const lessonVideoIds = new Set(publication.lessons.flatMap(({ video }) =>
+    video.provider === "file" ? [video.asset_id] : []));
   return transferHybridPublication({
     publication, renewLease, actorId: envelope.actor_id,
-    readAsset: asset => readHybridPublicationAsset(db, source, asset),
-    openAsset: (asset, signal) => openHybridPublicationAsset(db, source, asset, signal),
+    readAsset: asset => readHybridPublicationAsset(db, source, asset, lessonVideoIds.has(asset.id)),
+    openAsset: (asset, signal) => openHybridPublicationAsset(db, source, asset, signal, lessonVideoIds.has(asset.id)),
   });
 }
 

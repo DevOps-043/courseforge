@@ -100,6 +100,13 @@ que requieren un hash de privacidad quedan fuera del contrato por ID.
 El contador en Publicar indica asignaciones. Los videos directos y adjuntos
 se comprueban en Storage antes de encolar y los errores identifican la lección.
 
+Un render final de HyperFrames se registra como `READY_FOR_QA` al terminar
+Producción. Al confirmar el envío a revisión, Architect admite este MP4 como
+video de la lección si pertenece al componente vigente, conserva su ruta
+identificada de render y ya tiene la huella calculada por el worker de integridad.
+La transferencia vuelve a comprobar la evidencia, el tamaño y SHA-256. La
+decisión de Academy y las guardas de adjuntos y archivos compartidos se mantienen.
+
 Los videos grandes se leen en flujo y se cargan directamente a Supabase Storage
 mediante TUS en partes de 6 MiB. El token de reserva viaja en `x-signature`
 por la ruta firmada `/storage/v1/upload/resumable/sign` y su URL de sesión.

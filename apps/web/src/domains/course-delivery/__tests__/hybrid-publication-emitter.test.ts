@@ -254,6 +254,54 @@ function sharedVideoDb(row: Record<string, unknown>, content: Uint8Array) {
   } as unknown as SupabaseClient;
 }
 
+test("envía a revisión el MP4 final de HyperFrames con integridad verificada y del componente vigente", async () => {
+  const source = input();
+  const { artifact_id, organization_id } = source.workspace;
+  const scope = { artifact_id, organization_id };
+  const component = id(91), renderId = id(92);
+  const content = new Uint8Array([1, 2, 3]);
+  const checksum = createHash("sha256").update(content).digest("hex");
+  const path = `organizations/${organization_id}/artifacts/${artifact_id}/components/${component}/renders/${renderId}/final.mp4`;
+  const publicUrl = `https://storage.example.test/${path}`;
+  const row = {
+    ...scope, id: id(93), provider: "hyperframes", asset_type: "FINAL_VIDEO", material_component_id: component,
+    mime_type: "video/mp4", file_size_bytes: content.length, checksum, qa_status: "READY_FOR_QA",
+    storage_bucket: "production-videos", storage_path: path, public_url: publicUrl,
+    metadata: { integrity_method: "storage-stream-sha256-v1", render_request_id: renderId },
+  };
+  const db = sharedVideoDb(row, content);
+  const lesson = source.publication.lessons[0];
+  lesson.auto_video_url = publicUrl;
+  const components = new Map([[lesson.id, [component]]]);
+  const resolveFile = createHybridPublicationFileResolver(db, scope, components);
+  const publication = await buildHybridPublicationPackage({ ...source, resolveFile });
+  assert.deepEqual(publication.lessons[0].video, { provider: "file", asset_id: row.id });
+  const [asset] = publication.assets;
+  const signal = AbortSignal.timeout(1_000);
+  await assert.rejects(openHybridPublicationAsset(db, publication.source, asset, signal), /no está disponible/);
+  const stream = await openHybridPublicationAsset(db, publication.source, asset, signal, true);
+  const transferred: number[] = [];
+  for await (const part of stream) transferred.push(...part);
+  assert.deepEqual(transferred, Array.from(content));
+
+  const reference = { path: publicUrl, lessonId: lesson.id, purpose: "video" } as const;
+  await assert.rejects(resolveFile({ ...reference, purpose: "attachment" }), /aprobada/);
+  await assert.rejects(createHybridPublicationFileResolver(db, scope, new Map([[lesson.id, [id(94)]]]))(reference), /aprobada/);
+  for (const change of [
+    { metadata: { render_request_id: renderId } }, { qa_status: "REJECTED" },
+    { provider: "manual" }, { asset_type: "SOURCE_VIDEO" }, { organization_id: id(95) },
+    { storage_path: path.replace(component, id(94)) },
+  ]) {
+    const changedDb = sharedVideoDb({ ...row, ...change }, content);
+    await assert.rejects(createHybridPublicationFileResolver(changedDb, scope, components)(reference), /aprobada/);
+    await assert.rejects(openHybridPublicationAsset(changedDb, publication.source, asset, signal, true), /no está disponible/);
+  }
+
+  const changedBytes = sharedVideoDb(row, new Uint8Array([1, 2, 4]));
+  const corrupted = await openHybridPublicationAsset(changedBytes, publication.source, asset, signal, true);
+  await assert.rejects(corrupted.next(), /cambió/);
+});
+
 test("veinte lecciones comparten un MP4 aprobado una sola vez, con permiso vigente en el outbox", async t => {
   const source = input();
   const scope = { organization_id: source.workspace.organization_id, artifact_id: source.workspace.artifact_id };

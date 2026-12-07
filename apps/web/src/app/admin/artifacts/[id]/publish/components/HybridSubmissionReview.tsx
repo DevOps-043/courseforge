@@ -44,7 +44,7 @@ export function HybridSubmissionReview({
       size="standard"
       eyebrow="Publicación híbrida"
       title="Revisa el envío del taller"
-      description="Academy revisa el recorrido y los materiales. La preparación de Hub se vincula al aula cuando haya una sesión programada."
+      description="Al confirmar, envías a Academy el recorrido y sus materiales, incluidos los videos finales de Architect con integridad verificada. Academy revisa el taller antes de aprobarlo. La preparación de Hub se vincula cuando haya un aula programada."
       icon={blocker ? <AlertTriangle /> : <ClipboardCheck />}
       footer={<>
         <button type="button" className={styles.secondaryButton} onClick={onClose} disabled={busy}>Volver</button>

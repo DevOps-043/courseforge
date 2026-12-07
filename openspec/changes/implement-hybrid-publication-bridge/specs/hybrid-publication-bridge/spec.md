@@ -33,6 +33,12 @@ así como módulos, lecciones y sesiones por IDs estables independientes del ord
 - **AND** Architect SHALL rechazar referencias externas inválidas para el proveedor seleccionado e identificar la lección
 - **AND** los archivos directos y adjuntos SHALL conservar la validación de custodia
 
+#### Scenario: Render final interno enviado a revisión
+- **WHEN** el publicador confirma el envío a revisión y el video de una lección de Academy es un MP4 final de HyperFrames pendiente de QA
+- **THEN** Architect SHALL admitirlo solo si es la referencia única del componente vigente y conserva la evidencia de integridad emitida por el servidor
+- **AND** el worker SHALL verificar nuevamente el alcance y comprobar el tamaño y la huella al transferir el archivo destinado al video de la lección
+- **AND** la decisión de Academy seguirá pendiente de revisión humana
+
 #### Scenario: Video asíncrono grande
 - **WHEN** un video original de Academy supera 25 MiB y el receptor anuncia soporte de hasta 256 MiB por video y 1 GiB por publicación
 - **THEN** Architect SHALL transferir el original por partes a la reserva privada
