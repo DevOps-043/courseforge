@@ -17,8 +17,14 @@ Se registró el SQL exacto en `supabase_migrations.schema_migrations`.
 El DDL reemplaza funciones; no ejecuta reservas ni cambia materiales históricos.
 
 Sitio objetivo: `soflia-coursegen`, producción desde `main`. Su despliegue previo
-era `6b19f2acb4b8071f7d98fa52`, commit `e754b586`. La promoción y su estado final se
-registrarán después de la confirmación de Netlify.
+era `6b19f2acb4b8071f7d98fa52`, commit `e754b586`. Netlify confirmó `ready` y
+publicación del deploy `6b1b096334a2f708c128d8af`, commit completo
+`e09fb2b19c4441c016d3e4b190eed8e6517d53df`, el 10 de diciembre a las
+20:21:08 UTC (14:21:08 CDMX). `getSite` confirmó ese mismo deploy como publicado;
+GET de https://soflia-coursegen.netlify.app/login devolvió HTTP 200.
+
+La actualización final de este informe es exclusivamente documental y se sube
+con `[skip netlify]`; no sustituye el commit de código ya publicado.
 
 Recuperación: volver al despliegue anterior si falla la aplicación, conservar los
 datos y el registro de migración. Restaurar funciones antiguas no devuelve QA que
