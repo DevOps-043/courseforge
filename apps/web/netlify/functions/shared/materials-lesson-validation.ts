@@ -3,6 +3,7 @@ import { hasSubstantiveQuizOptionText, hasValidQuizCorrectAnswer, stripQuizOptio
 import { collectMaterialVideoValidationErrors } from '../../../src/domains/materials/validators/material-video.validators';
 import type { MaterialsGenerationInput, MaterialsGenerationOutput } from '../../../src/domains/materials/types/materials.types';
 import { selectLatestComponentsByType } from '../../../src/domains/materials/lib/material-component-versions';
+import { materialComponentDistributionIssue } from '../../../src/domains/materials/lib/material-component-distribution';
 
 export interface LessonDod {
     control3_consistency: 'PASS' | 'FAIL' | 'PENDING';
@@ -65,11 +66,15 @@ export function validateGeneratedMaterialLesson(
     input: MaterialsGenerationInput,
     output: MaterialsGenerationOutput,
     saved: MaterialComponentRecord[] = [],
+    routeHash?: string | null,
 ): LessonDod {
     const generated = Object.entries(output.components).map(([type, content]) => ({
         id: type, type, content: content as unknown as Record<string, unknown>,
         source_refs: output.source_refs_used,
-        assets: { video_duration_contract: input.lesson.components.find((component) => component.type === type)?.duration_contract },
+        assets: {
+            video_duration_contract: input.lesson.components.find((component) => component.type === type)?.duration_contract,
+            delivery_route_hash: routeHash,
+        },
     }));
     const replacedTypes = new Set(generated.map((component) => component.type));
     const components = [
@@ -83,7 +88,7 @@ export function validateGeneratedMaterialLesson(
         requiresSources: Boolean(input.requires_sources),
         requiredSourcesByLesson: new Map([[input.lesson.lesson_id, input.required_source_count || 0]]),
         validSourceIdsByLesson: new Map([[input.lesson.lesson_id, new Set(input.sources.map((source) => source.id))]]),
-    });
+    }, routeHash);
 }
 
 
@@ -92,6 +97,7 @@ export function runInlineValidation(
     lesson: MaterialLessonRecord,
     components: MaterialComponentRecord[],
     sourceContext: MaterialSourceValidationContext,
+    routeHash?: string | null,
 ): LessonDod {
     const errors: string[] = [];
 
@@ -103,6 +109,11 @@ export function runInlineValidation(
     if (missing.length > 0) {
         errors.push(`Faltan componentes: ${missing.join(', ')}`);
     }
+    const distributionIssues = components.flatMap(component => {
+        const issue = materialComponentDistributionIssue(component, routeHash);
+        return issue ? [issue] : [];
+    });
+    errors.push(...distributionIssues);
 
     // Control 4: every source-required lesson must cite enough currently valid
     // curation rows belonging to that same lesson.
@@ -202,7 +213,7 @@ export function runInlineValidation(
     errors.push(...videoErrors);
 
     // Determine control states
-    const hasCtrl3Error = missing.length > 0 || dialogueErrors.length > 0 || videoErrors.length > 0;
+    const hasCtrl3Error = missing.length > 0 || distributionIssues.length > 0 || dialogueErrors.length > 0 || videoErrors.length > 0;
     const hasCtrl4Error = sourceErrors.length > 0;
     const hasCtrl5Error = quizErrors.length > 0;
 

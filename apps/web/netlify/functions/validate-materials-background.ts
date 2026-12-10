@@ -6,6 +6,7 @@ import { backgroundGuardFailureResponse, methodNotAllowedResponse, parseVerified
 import { selectLatestComponentsByType } from '../../src/domains/materials/lib/material-component-versions';
 import { loadMaterialSourceValidationContext } from './shared/materials-source-context';
 import { generationFailureMessage } from '../../src/lib/pipeline-generation-policy';
+import { readAcademyScope } from '../../src/domains/course-delivery/services/academy-scope.server';
 
 export const handler: Handler = async (event) => {
     if (event.httpMethod !== 'POST') {
@@ -91,6 +92,7 @@ export const handler: Handler = async (event) => {
         const sourceValidationContext = await loadMaterialSourceValidationContext(
             supabase, materials.artifact_id, lessons || [],
         );
+        const { routeHash } = await readAcademyScope(supabase, materials.artifact_id);
 
         console.log(`[Validate Materials] Found ${lessons?.length || 0} lessons to validate`);
 
@@ -122,6 +124,7 @@ export const handler: Handler = async (event) => {
                 lesson,
                 activeComponents,
                 sourceValidationContext,
+                routeHash,
             );
 
             // Determine new state
@@ -237,6 +240,7 @@ async function validateSingleLesson(lessonId: string) {
         const sourceValidationContext = await loadMaterialSourceValidationContext(
             supabase, materials.artifact_id, [lesson],
         );
+        const { routeHash } = await readAcademyScope(supabase, materials.artifact_id);
 
         // Fetch components
         const { data: components, error: componentsError } = await supabase
@@ -254,6 +258,7 @@ async function validateSingleLesson(lessonId: string) {
             lesson as MaterialLessonRecord,
             activeComponents,
             sourceValidationContext,
+            routeHash,
         );
         const hasErrors = dod.errors.length > 0;
         const newState = hasErrors ? 'NEEDS_FIX' : 'APPROVABLE';

@@ -152,6 +152,9 @@ test("a successful partial regeneration is complete only when the whole lesson p
   assert.deepEqual(validateGeneratedMaterialLesson(input, output, saved).errors, []);
   assert.deepEqual(output.source_refs_used, []);
   assert.equal(saved[1].validation_status, "FAIL", "the preflight must not mutate stored snapshots");
+  assert.deepEqual(validateGeneratedMaterialLesson(input, output, saved, "vigente").errors, [
+    "READING no tiene distribución registrada",
+  ]);
 });
 
 test("quiz option failures are assigned to Control 5 without relying on message capitalization", () => {
@@ -398,6 +401,48 @@ test("manual full regeneration still requires generation rather than accepting s
   assert.equal(result.success, false, "manual regeneration cannot succeed without a configured model");
   assert.equal(writes[0].p_success, false);
   assert.match(String(writes[0].p_error), /MODEL_SETTING_NOT_CONFIGURED/);
+});
+
+test("el reintento híbrido guarda la distribución vigente y conserva el video publicado internamente", async (testContext) => {
+  const requireSibling = createRequire(__filename);
+  const routeHash = "recorrido-vigente";
+  testContext.mock.method(requireSibling("../../../../src/domains/course-delivery/services/academy-scope.server"), "readAcademyScope", async () => ({
+    routeHash, lessonIds: ["lesson-1"], modules: [{ lessons: [{ id: "lesson-1" }] }],
+  }));
+  testContext.mock.method(requireSibling("../materials-generation-helpers"), "generateWithRetry", async (input: MaterialsGenerationInput) => {
+    assert.deepEqual(input.lesson.components.map(component => component.type), ["EXERCISE"]);
+    return { success: true, content };
+  });
+  const { contract, video } = recoveredVideoFixture();
+  const saved: MaterialComponentRecord[] = [
+    { id: "demo-anterior", type: "VIDEO_DEMO", iteration_number: 1, assets: { delivery_route_hash: "anterior" } },
+    { id: "demo-vigente", type: "VIDEO_DEMO", iteration_number: 2, content: video as unknown as Record<string, unknown>,
+      assets: { delivery_route_hash: routeHash, video_duration_contract: contract, final_video_storage_path: "produccion/prueba.mp4" } },
+    { id: "ejercicio", type: "EXERCISE", iteration_number: 2, content: { title: "Práctica" },
+      assets: { delivery_route_hash: "anterior" } },
+  ];
+  const snapshot = structuredClone(saved);
+  const { database, writes } = databaseStub();
+  database.from = ((table: string) => table !== "material_components" ? scopeRead(table) : ({
+    select: () => ({ eq: async () => ({ data: saved, error: null }) }),
+  })) as unknown as SupabaseClient["from"];
+  const lessonPlan = { lesson_id: "lesson-1", lesson_title: "Lección", module_title: "Módulo",
+    delivery_route_hash: routeHash, components: [{ type: "EXERCISE" as const }, { type: "VIDEO_DEMO" as const }] };
+  const result = await generateLessonMaterials({
+    execution, supabase: database, resumePendingOnly: true,
+    lesson: { id: "lesson-1", lesson_id: "lesson-1", lesson_title: "Lección", module_id: "module-1", module_title: "Módulo",
+      expected_components: ["EXERCISE", "VIDEO_DEMO"], iteration_count: 3 },
+    generationContext: { artifactId: "artifact", lessonPlans: [lessonPlan],
+      lessonSources: [], requiresSources: false, videoDurationPolicy: resolveVideoDurationPolicy(undefined) },
+    logPrefix: "[Prueba híbrida]", models: [], modelRuntimeConfig: runtime,
+  });
+  assert.deepEqual(result, { success: true });
+  assert.equal(writes.length, 1);
+  const rows = writes[0].p_rows as Array<{ type: string; assets: Record<string, unknown>; iteration_number: number }>;
+  assert.deepEqual(rows.map(row => [row.type, row.assets.delivery_route_hash, row.iteration_number]), [
+    ["EXERCISE", routeHash, 3],
+  ]);
+  assert.deepEqual(saved, snapshot);
 });
 
 test("Nexus revisa de nuevo el componente corregido y guarda solo contenido confirmado", async (testContext) => {

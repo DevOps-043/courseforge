@@ -293,9 +293,8 @@ export async function generateLessonMaterials(params: {
       .eq("material_lesson_id", lesson.id);
     if (error) throw error;
     savedComponents = saved || [];
-    if (!selectedTypes?.length) selectedTypes = selectMaterialRetryTypes(input, savedComponents);
+    if (!selectedTypes?.length) selectedTypes = selectMaterialRetryTypes(input, savedComponents, academy.routeHash);
     const planned = new Set<string>(input.lesson.components.map(component => component.type));
-    if (academy.routeHash && !componentTypes?.length) selectedTypes = [...new Set([...(selectedTypes || []), ...savedComponents.filter(component => planned.has(component.type) && component.assets?.delivery_route_hash !== academy.routeHash).map(component => component.type)])];
     if (sourceContext && params.resumePendingOnly && !componentTypes?.length) {
       const current = await supabase.rpc("current_course_source_component_ids", { p_artifact: generationContext.artifactId });
       if (current.error) throw new Error("No se pudo verificar qué componentes conservan respaldo documental.");
@@ -371,7 +370,7 @@ export async function generateLessonMaterials(params: {
     if (groundingErrors.length) result = { success: false, content: result.content, error: [...(result.success ? [] : [result.error]), ...groundingErrors].join(" | ") };
   }
   if (result.success) {
-    const validation = validateGeneratedMaterialLesson(completeInput, result.content, savedComponents);
+    const validation = validateGeneratedMaterialLesson(completeInput, result.content, savedComponents, academy.routeHash);
     if (validation.errors.length) {
       result = { success: false, content: result.content, error: validation.errors.join(" | ") };
     }

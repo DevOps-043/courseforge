@@ -12,6 +12,13 @@ modificar estados ni saltar validadores desde el cliente.
 #### Scenario: Materiales pendientes o usuario sin permiso
 - **WHEN** falta contenido o validación, existe generación activa o no hay permiso
 - **THEN** se informa el bloqueo y no se habilita la aprobación conjunta
+#### Scenario: Una regeneración parcial conserva un componente de otra distribución
+- **WHEN** la última iteración de un tipo de componente de Academy carece de la huella del recorrido vigente
+- **THEN** tanto la validación de materiales como la aprobación conjunta rechazan la lección e identifican el componente
+- **AND** el reintento automático conserva los componentes vigentes y selecciona los tipos pendientes según su última iteración
+#### Scenario: El plan vigente requiere un componente ausente
+- **WHEN** falta un tipo requerido por el plan actual aunque la ficha de materiales anterior no lo enumere
+- **THEN** la aprobación identifica el componente ausente y mantiene la etapa pendiente
 
 ### Requirement: Inicio coordinado con destinos independientes
 La vista de Materiales SHALL permitir iniciar los destinos requeridos y conservar progreso y controles separados de Hub y Academy.

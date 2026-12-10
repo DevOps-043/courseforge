@@ -17,6 +17,12 @@ entre Hub y Academy. La aprobación conjunta exige permiso de revisión y pasa p
 las validaciones existentes de ambos destinos; una generación completada no
 equivale a aprobación. Academy conserva envío a QA, notas, aprobación y rechazo
 en su apartado. Los pendientes de generación/validación bloquean la acción conjunta.
+La validación y la aprobación híbridas comprueban la distribución de la última
+iteración de cada tipo de componente de Academy. Si la aprobación encuentra un
+componente ausente, sin distribución registrada o de otra distribución, indica
+la lección y el tipo. El reintento de pendientes conserva los componentes
+vigentes que superan los controles. Para diagnosticar un rechazo, comprueba la
+condición indicada antes de regenerar materiales.
 
 La guía y el cuaderno son HTML imprimible, no archivos Word/PPTX ni un servicio nuevo de PDF. En Producción, cada sesión aprobada permite producir su deck visual HTML con el renderer y QA compartidos con Academy, verlo dentro del curso y descargarlo. La exportación imprimible del curso se conserva por separado. No se modifica HyperFrames, motion ni render audiovisual.
 

@@ -1,15 +1,16 @@
 import type { MaterialsGenerationInput } from "../../../src/domains/materials/types/materials.types";
 import { selectLatestComponentsByType } from "../../../src/domains/materials/lib/material-component-versions";
+import { materialComponentDistributionIssue } from "../../../src/domains/materials/lib/material-component-distribution";
 import { isVideoComponentType } from "../../../src/domains/video-duration/video-duration-policy";
 import { runInlineValidation, type MaterialComponentRecord } from "./materials-lesson-validation";
 
 /** Resume only missing/invalid components; successful work keeps its IDs and assets. */
-export function selectMaterialRetryTypes(input: MaterialsGenerationInput, saved: MaterialComponentRecord[]): string[] {
+export function selectMaterialRetryTypes(input: MaterialsGenerationInput, saved: MaterialComponentRecord[], routeHash?: string | null): string[] {
   const components = selectLatestComponentsByType(saved);
   const validSourceIds = new Set(input.sources.map((source) => source.id));
   const retry = input.lesson.components.filter((planned) => {
     const component = components.find((candidate) => candidate.type === planned.type);
-    if (!component) return true;
+    if (!component || materialComponentDistributionIssue(component, routeHash)) return true;
     const dod = runInlineValidation({
       id: input.lesson.lesson_id, materials_id: "", lesson_id: input.lesson.lesson_id, updated_at: "",
       expected_components: [planned.type], quiz_spec: input.lesson.quiz_spec,
