@@ -174,6 +174,7 @@ export async function updateMaterialsState(
   admin: SupabaseClient,
   materialsId: string,
   state: Esp05StepState,
+  expected: { version: number; state: Esp05StepState; updated_at: string },
   qaDecision?: QADecision | null,
 ) {
   const payload: {
@@ -189,7 +190,11 @@ export async function updateMaterialsState(
     payload.qa_decision = qaDecision;
   }
 
-  return admin.from("materials").update(payload).eq("id", materialsId);
+  // No restaurar una aprobación si una corrección cambió el paquete entre lectura y escritura.
+  const { data, error } = await admin.from("materials").update(payload).eq("id", materialsId)
+    .eq("version", expected.version).eq("state", expected.state).eq("updated_at", expected.updated_at)
+    .select("id").maybeSingle();
+  return { error: error || (!data ? { message: "El paquete cambió durante la revisión. Actualiza el estado antes de continuar." } : null) };
 }
 
 export async function countNonApprovableLessons(

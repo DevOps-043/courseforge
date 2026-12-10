@@ -220,7 +220,7 @@ export function MaterialDetailsModal({
                       <Sparkles className="text-orange-500 dark:text-[#F59E0B]" />
                       Iteración con IA
                     </h2>
-                    <IterationPanel
+                    {['GENERATED', 'APPROVABLE', 'NEEDS_FIX', 'BLOCKED'].includes(lesson.state) ? <IterationPanel
                       currentIteration={lesson.iteration_count}
                       maxIterations={lesson.max_iterations}
                       availableComponents={lesson.expected_components}
@@ -228,7 +228,9 @@ export function MaterialDetailsModal({
                         onIterationStart(lesson.id, instr, types)
                       }
                       className="p-6 rounded-2xl border shadow-xl bg-white dark:bg-[var(--engine-surface-hover)] border-gray-200 dark:border-white/5"
-                    />
+                    /> : <p role="status" className="text-sm text-gray-600 dark:text-gray-300">
+                      La lección está en proceso. Espera a que termine y actualiza su estado antes de iniciar otra corrección.
+                    </p>}
                   </div>
                 ) : (
                   <div className="flex flex-col items-center justify-center h-full text-gray-400 dark:text-gray-500">

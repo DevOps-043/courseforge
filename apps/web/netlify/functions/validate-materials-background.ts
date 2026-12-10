@@ -7,6 +7,7 @@ import { selectLatestComponentsByType } from '../../src/domains/materials/lib/ma
 import { loadMaterialSourceValidationContext } from './shared/materials-source-context';
 import { generationFailureMessage } from '../../src/lib/pipeline-generation-policy';
 import { readAcademyScope } from '../../src/domains/course-delivery/services/academy-scope.server';
+import { materialRetryFailure } from '../../src/domains/materials/lib/material-retry-error';
 
 export const handler: Handler = async (event) => {
     if (event.httpMethod !== 'POST') {
@@ -19,6 +20,7 @@ export const handler: Handler = async (event) => {
         artifactId?: string;
         lessonId?: string;
         markForFix?: boolean;
+        iterationNumber?: number;
     };
     try {
         body = await parseVerifiedBackgroundBody<{
@@ -27,6 +29,7 @@ export const handler: Handler = async (event) => {
             artifactId?: string;
             lessonId?: string;
             markForFix?: boolean;
+            iterationNumber?: number;
         }>(event);
     } catch (error) {
         return backgroundGuardFailureResponse(error);
@@ -39,7 +42,7 @@ export const handler: Handler = async (event) => {
         // If lessonId is provided, validate only that lesson (or mark for fix)
         if (lessonId) {
             if (markForFix) {
-                return await markLessonForFix(lessonId);
+                return await markLessonForFix({ lessonId, materialsId, version: body.version, iterationNumber: body.iterationNumber });
             }
             return await validateSingleLesson(lessonId);
         }
@@ -293,22 +296,25 @@ async function validateSingleLesson(lessonId: string) {
     }
 }
 
-// Simple function to mark a lesson as NEEDS_FIX
-async function markLessonForFix(lessonId: string) {
+// La reapertura debe retirar QA en la misma transacción que marca la lección.
+async function markLessonForFix({ lessonId, materialsId, version, iterationNumber }: {
+    lessonId: string; materialsId?: string; version?: number; iterationNumber?: number;
+}) {
+    if (!materialsId || !Number.isInteger(version) || !Number.isInteger(iterationNumber)) {
+        const failure = materialRetryFailure({ message: 'MATERIAL_RETRY_CONFLICT' });
+        return { statusCode: failure.status, body: JSON.stringify({ success: false, error: failure.message }) };
+    }
     const supabase = createServiceRoleClient();
 
     try {
-        const { error } = await supabase
-            .from('material_lessons')
-            .update({
-                state: 'NEEDS_FIX',
-                updated_at: new Date().toISOString(),
-            })
-            .eq('id', lessonId);
+        const { error } = await supabase.rpc('mark_material_lesson_for_fix', {
+            p_materials_id: materialsId, p_version: version,
+            p_lesson: lessonId, p_iteration: iterationNumber,
+        });
 
         if (error) throw error;
 
-        console.log(`[Mark For Fix] Lesson ${lessonId} marked as NEEDS_FIX`);
+        console.log(`[Materials] Lección ${lessonId} marcada para corrección; QA retirado.`);
 
         return {
             statusCode: 200,
@@ -316,10 +322,11 @@ async function markLessonForFix(lessonId: string) {
         };
 
     } catch (error: unknown) {
-        console.error('[Mark For Fix] Error:', error);
+        const failure = materialRetryFailure(error as { code?: string; message?: string });
+        console.error('[Materials] No se pudo marcar la corrección:', { code: failure.code, lessonId });
         return {
-            statusCode: 500,
-            body: JSON.stringify({ success: false, error: getErrorMessage(error) })
+            statusCode: failure.status,
+            body: JSON.stringify({ success: false, error: failure.message })
         };
     }
 }

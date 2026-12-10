@@ -15,10 +15,12 @@ interface MaterialsAdminRow {
   id: string;
   state: Esp05StepState;
   version: number;
+  updated_at: string;
 }
 
 interface LessonMaterialsRelation {
   artifact_id: string;
+  version: number;
 }
 
 interface MaterialLessonAdminRow {
@@ -40,7 +42,7 @@ export async function getAuthorizedMaterialsAdmin(materialsId: string) {
   const admin = getServiceRoleClient();
   const { data: materials, error } = await admin
     .from("materials")
-    .select("id, artifact_id, state, version, artifacts!inner(organization_id)")
+    .select("id, artifact_id, state, version, updated_at, artifacts!inner(organization_id)")
     .eq("id", materialsId)
     .eq("artifacts.organization_id", tenant.organizationId)
     .maybeSingle();
@@ -87,6 +89,7 @@ export async function getAuthorizedMaterialLessonAdmin(lessonId: string) {
         state,
         materials!inner (
           artifact_id,
+          version,
           artifacts!inner(organization_id)
         )
       `,
@@ -106,7 +109,7 @@ export async function getAuthorizedMaterialLessonAdmin(lessonId: string) {
     : normalizedLesson?.materials;
   const artifactId = materialsRelation?.artifact_id;
 
-  if (!artifactId || !normalizedLesson) {
+  if (!artifactId || !normalizedLesson || !materialsRelation || !Number.isInteger(materialsRelation.version)) {
     return null;
   }
 
@@ -118,7 +121,7 @@ export async function getAuthorizedMaterialLessonAdmin(lessonId: string) {
   return {
     admin,
     artifactId,
-    lesson: normalizedLesson,
+    lesson: { ...normalizedLesson, materials_version: materialsRelation.version },
   };
 }
 
