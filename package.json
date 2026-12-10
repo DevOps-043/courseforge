@@ -29,6 +29,7 @@
     "test:production-asset-flow": "npm run test:course-delivery -w apps/web && tsc -p apps/web/tsconfig.remotion-test.json && node --test apps/web/.tmp/remotion-tests/lib/client/__tests__/slide-generation.test.js apps/web/.tmp/remotion-tests/domains/production/jobs/__tests__/production-jobs.service.test.js apps/web/.tmp/remotion-tests/domains/production/validation/__tests__/broll-output.test.js && node scripts/test-production-review-ui.cjs",
     "test:coordinated-materials": "npm run test:course-delivery && npm run test:materials-generation -w apps/web && node --test scripts/test-coordinated-material-retries.mjs",
     "qa:hybrid-materials": "node scripts/qa-hybrid-materials.cjs",
+    "qa:material-lesson-retry": "node scripts/qa-material-lesson-retry.cjs",
     "test:course-sources": "npm run test:course-sources --workspace=apps/web && node --test scripts/test-course-source-migration.mjs",
     "qa:course-sources": "node scripts/qa-course-source-library.cjs",
     "qa:course-source-policy": "node scripts/qa-course-source-policy.cjs",

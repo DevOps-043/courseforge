@@ -445,6 +445,57 @@ test("el reintento híbrido guarda la distribución vigente y conserva el video 
   assert.deepEqual(saved, snapshot);
 });
 
+test("la lección 1.1 regenera solo el diálogo de otra distribución y conserva MP4 y asignación del demo", async (testContext) => {
+  const requireSibling = createRequire(__filename);
+  const routeHash = "recorrido-1-1";
+  let changed = false;
+  let reads = 0;
+  testContext.mock.method(requireSibling("../../../../src/domains/course-delivery/services/academy-scope.server"), "readAcademyScope", async () => ({
+    routeHash: changed && reads++ > 0 ? "recorrido-nuevo" : routeHash,
+    lessonIds: ["lesson-1-1"], modules: [{ lessons: [{ id: "lesson-1-1" }] }],
+  }));
+  const output = parseAndValidateMaterialsOutput(dialogueInput, { components: { DIALOGUE: dialogueFixture() }, source_refs_used: [] });
+  testContext.mock.method(requireSibling("../materials-generation-helpers"), "generateWithRetry", async (input: MaterialsGenerationInput) => {
+    assert.deepEqual(input.lesson.components.map(component => component.type), ["DIALOGUE"]);
+    return { success: true, content: output };
+  });
+  const { contract, video } = recoveredVideoFixture();
+  const saved: MaterialComponentRecord[] = [
+    { id: "dialogue-1-1", type: "DIALOGUE", iteration_number: 1,
+      content: output.components.DIALOGUE as unknown as Record<string, unknown>, assets: { delivery_route_hash: "anterior" } },
+    { id: "video-1-1", type: "VIDEO_DEMO", iteration_number: 1, content: video as unknown as Record<string, unknown>,
+      assets: { delivery_route_hash: routeHash, video_duration_contract: contract,
+        final_video_storage_path: "sinteticos/demo-1-1.mp4", video_assignment_id: "asignacion-demo-1-1" } },
+  ];
+  const original = structuredClone(saved);
+  const { database, writes } = databaseStub();
+  database.from = ((table: string) => table !== "material_components" ? scopeRead(table) : ({
+    select: () => ({ eq: async () => ({ data: saved, error: null }) }),
+  })) as unknown as SupabaseClient["from"];
+  const lessonPlan = { lesson_id: "lesson-1-1", lesson_title: "Clasificación inicial de usos y límites", module_title: "Módulo 1",
+    delivery_route_hash: routeHash, components: [{ type: "DIALOGUE" as const }, { type: "VIDEO_DEMO" as const }] };
+  const params = {
+    execution, supabase: database, componentTypes: ["DIALOGUE"], iterationNumber: 2,
+    lesson: { id: "material-lesson-1-1", lesson_id: "lesson-1-1", lesson_title: lessonPlan.lesson_title, module_id: "module-1", module_title: "Módulo 1",
+      expected_components: ["DIALOGUE", "VIDEO_DEMO"], iteration_count: 2 },
+    generationContext: { artifactId: "artifact", lessonPlans: [lessonPlan], lessonSources: [], requiresSources: false,
+      videoDurationPolicy: resolveVideoDurationPolicy(undefined) },
+    logPrefix: "[Prueba diálogo 1.1]", models: [], modelRuntimeConfig: runtime,
+  };
+  assert.deepEqual(await generateLessonMaterials(params), { success: true });
+  assert.equal(writes.length, 1);
+  const rows = writes[0].p_rows as Array<{ type: string; assets: Record<string, unknown>; iteration_number: number }>;
+  assert.deepEqual(rows.map(row => [row.type, row.assets.delivery_route_hash, row.iteration_number]), [["DIALOGUE", routeHash, 2]]);
+  assert.deepEqual(saved, original);
+  const validationLesson = { id: "material-lesson-1-1", materials_id: "materials-1", lesson_id: "lesson-1-1", updated_at: "",
+    expected_components: ["DIALOGUE", "VIDEO_DEMO"] };
+  const sourceContext = { requiresSources: false, requiredSourcesByLesson: new Map<string, number>(), validSourceIdsByLesson: new Map<string, Set<string>>() };
+  assert.ok(runInlineValidation(validationLesson, saved, sourceContext, routeHash).errors.some(error => error.includes("DIALOGUE pertenece a otra distribución")));
+  changed = true;
+  await assert.rejects(generateLessonMaterials(params), /recorrido cambió/);
+  assert.equal(writes.length, 1, "un recorrido cambiado no debe guardar un segundo resultado");
+});
+
 test("Nexus revisa de nuevo el componente corregido y guarda solo contenido confirmado", async (testContext) => {
   const requireSibling = createRequire(__filename);
   const sourceService = requireSibling("../../../../src/domains/course-sources/course-source-generation.service");

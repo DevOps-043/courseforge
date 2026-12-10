@@ -147,6 +147,13 @@ importar explícitamente PDF privados o TXT derivados del temario histórico.
 Las cinco migraciones permanecen sin aplicación remota ni despliegue. El flujo
 histórico sin configuración y WEB_ONLY continúa; la aceptación desplegada queda
 en F6. Evidencia local y límites: [cierre F4](../../openspec/changes/course-owned-document-sources/reports/phase-4.md).
+
+Los reintentos de materiales admiten lecciones listas en paquetes aprobados o
+listos para QA: reserva y marcado retiran QA atómicamente y conservan versión y
+componentes no seleccionados. Las decisiones QA comparan estado, versión y fecha
+para no restaurar una aprobación obsoleta. La migración `20261210010000` está
+preparada y probada localmente; no se aplicó en producción. Operación y diagnósticos:
+[recuperación de reintentos](../operations/material-lesson-retry.md).
 Contratos, cuotas y operación:
 [fuentes propias](course-owned-document-sources.md).
 
