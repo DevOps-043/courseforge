@@ -66,6 +66,7 @@ export type DeliveryOperation = "AGENDA" | "PLAN" | "MATERIALS";
 export interface DeliveryApproval { revision: number; syllabus: string; nexus: string; sources: string; content: string; userId: string }
 export interface DeliveryDocument {
   hybridRoute?: HybridRoute;
+  academyDistribution?: { fingerprint: string; routeHash: string };
   config: DeliveryConfig;
   syllabusHash: string;
   agenda: AgendaSession[];
@@ -80,6 +81,10 @@ export interface DeliveryDocument {
 }
 export const deliveryDocumentSchema = z.object({
   hybridRoute: hybridRouteSchema.optional(),
+  academyDistribution: z.object({
+    fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+    routeHash: z.string().regex(/^[a-f0-9]{64}$/),
+  }).strict().optional(),
   config: deliveryConfigSchema, syllabusHash: z.string(), agenda: z.array(agendaSessionSchema).max(limits.sessions),
   plans: z.record(z.string(), sessionPlanSchema), materials: z.record(z.string(), sessionMaterialsSchema),
   stalePlans: z.array(z.string()).default([]), staleMaterials: z.array(z.string()).default([]),

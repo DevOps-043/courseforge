@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {load} from "../../../app/login/__tests__/source-test-loader";
 import {buildEnginePreparation} from "../services/delivery-live-payload";
 import {engineSessionManifestSchema} from "../types/engine-preparation.contract";
 import {emptyDeliveryDocument,type DeliveryWorkspace} from "../types/delivery.schemas";
@@ -49,4 +50,42 @@ test("rechaza tiempos incompatibles y notas vinculadas a escenas ajenas",()=>{
   const {manifest}=buildEnginePreparation(workspace,id(2),target,id(6));
   manifest.preparation!.speaker_notes[0].scene_id=id(99);
   assert.equal(engineSessionManifestSchema.safeParse(manifest).success,false);
+});
+
+test("reutiliza una preparación aprobada en dos aulas y distingue la revisión obsoleta de la falta de aprobación", async () => {
+  const { workspace, target } = fixture();
+  let ready = true;
+  const posts: ReturnType<typeof buildEnginePreparation>[] = [];
+  const { deliverLivePreparation } = load<typeof import("../services/delivery-live")>(
+    "src/domains/course-delivery/services/delivery-live.ts",
+    {
+      "../../course-sources/course-source-publication": { assertCourseSourcePublication: async () => null },
+      "../../../lib/server/env": { getOptionalServerEnvValue: () => "https://academy.example.test" },
+      "./delivery-access": { requireDeliveryAccess: async () => ({
+        admin: {}, tenant: { userId: id(6), organizationId: id(3), organizationSlug: target.organization_slug },
+      }) },
+      "./delivery-repository": { readDeliveryWorkspace: async () => workspace, readDeliveryContext: async () => undefined },
+      "./delivery-readiness": { deliveryReadiness: () => ({ materialsReady: ready }) },
+      "../config/delivery-enabled": { deliveryEnabled: () => true },
+      "./delivery-live-payload": { buildEnginePreparation },
+      "../types/engine-preparation.contract": {},
+      "../types/engine-session-documents.contract": { ENGINE_PREPARATION_MAX_BYTES: 256 * 1024 },
+    },
+    { Uint8Array, AbortSignal, fetch: async (_url: URL, options: { body: string }) => {
+      const post = JSON.parse(options.body) as ReturnType<typeof buildEnginePreparation>;
+      posts.push(post);
+      return Response.json({ delivered: true, session_id: post.session_id, engine_revision: post.manifest.revision });
+    } },
+  );
+  const second = { ...target, session_id: id(7) };
+  for (const destination of [target, second]) {
+    assert.equal((await deliverLivePreparation(workspace.artifact_id, workspace.revision, id(2), destination)).sessionId, destination.session_id);
+  }
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].session_id, second.session_id);
+  assert.deepEqual(posts[1].manifest, posts[0].manifest);
+  await assert.rejects(deliverLivePreparation(workspace.artifact_id, workspace.revision - 1, id(2), second), /Actualiza el estado/);
+  ready = false;
+  await assert.rejects(deliverLivePreparation(workspace.artifact_id, workspace.revision, id(2), second), /aprueba los materiales/);
+  assert.equal(posts.length, 2);
 });

@@ -39,7 +39,8 @@ export async function deliverLivePreparation(artifactId:string,revision:number,s
   const workspace=await readDeliveryWorkspace(admin,artifactId,tenant.organizationId);
   const context=await readDeliveryContext(admin,artifactId,tenant.organizationId);
   if(workspace.document.config.mode==="NEXUS")throw new Error("El curso utiliza publicación Nexus. Selecciona una modalidad con sesiones antes de entregar.");
-  if(workspace.revision!==revision||!deliveryReadiness(workspace.document,context).materialsReady)throw new Error("Aprueba y actualiza los materiales vigentes antes de entregar.");
+  if (workspace.revision !== revision) throw new Error("El curso cambió desde que abriste la entrega. Actualiza el estado y vuelve a elegir el aula.");
+  if (!deliveryReadiness(workspace.document,context).materialsReady) throw new Error("Revisa y aprueba los materiales vigentes antes de entregar.");
   if(target.organization_slug!==tenant.organizationSlug)throw new Error("Elige una sesión de la organización activa.");
   const payload=buildEnginePreparation(workspace,sourceSessionId,target,tenant.userId,context);
   const documentary=await assertCourseSourcePublication(admin,artifactId);

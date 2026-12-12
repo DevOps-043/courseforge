@@ -25,14 +25,14 @@ export function DeliveryLivePanel({controller}:{controller:CourseDeliveryControl
     event.preventDefault();if(pending.current||!source||!destination)return;
     const target=targets.find(item=>item.session_id===destination);if(!target)return;
     pending.current=true;setNotice("");setFailed(false);setPhase("delivering");
-    try{await controller.command({action:"DELIVER",sourceSessionId:source,target:{organization_slug:snapshot!.organizationSlug,session_id:target.session_id,course_id:target.course_id}});setNotice("Preparación confirmada en Academy. Abre o actualiza el aula en Hub para consultar la revisión recibida.");}
+    try{await controller.command({action:"DELIVER",sourceSessionId:source,target:{organization_slug:snapshot!.organizationSlug,session_id:target.session_id,course_id:target.course_id}});setDestination("");setNotice("Preparación confirmada en Academy. Abre o actualiza el aula en Hub para consultar la revisión recibida.");}
     catch(error){setFailed(true);setNotice(error instanceof Error?error.message:"No se confirmó la entrega.");}
     finally{pending.current=false;setPhase("idle");}
   }
   const busy = controller.busy || phase !== "idle";
   return <form onSubmit={event=>void deliver(event)} className={styles.transfer} aria-busy={phase !== "idle"}>
     <header><p className={styles.eyebrow}>Entrega al aula</p><h3>Prepara tu sesión en Hub</h3>
-    <p>Envía a Academy la preparación aprobada para consultarla en Hub. Las notas y respuestas reservadas estarán disponibles solo para instructores autorizados.</p></header>
+    <p>Elige un aula para enviar la preparación aprobada. Puedes elegir otra aula y usar el mismo contenido en una nueva edición. Las notas y respuestas quedan reservadas para instructores autorizados.</p></header>
     <ol className={styles.transferSteps} aria-label="Recorrido de la preparación"><li>1. Architect · Preparar</li><li>2. Academy · Validar</li><li>3. Hub · Impartir</li></ol>
     <div className={styles.transferFields}>
       <div>

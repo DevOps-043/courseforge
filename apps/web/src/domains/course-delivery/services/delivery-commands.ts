@@ -3,12 +3,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 import { DELIVERY_LIMITS } from "../config/delivery.config";
 import { agendaSchema, deliveryConfigSchema, sessionPlanSchema, sessionMaterialsSchema, type DeliveryWorkspace, type DeliveryOperation } from "../types/delivery.schemas";
-import { agendaIssues, completeSessionPlan, materialIssues, sessionSources } from "../lib/delivery-policy";
+import { agendaIssues, completeSessionPlan, materialIssues, planIssues, sessionSources } from "../lib/delivery-policy";
 import { deliveryHash } from "../lib/delivery-hash";
 import { readDeliveryContext, saveDeliveryWorkspace, type DeliveryContext } from "./delivery-repository";
 import { resolveDeliverySettings } from "./delivery-settings";
 import { hybridRouteSchema } from "../types/delivery.schemas";
-import { hybridRouteIssues, routeIssues } from "../lib/hybrid-route";
+import { hybridPlanIssues, hybridRouteIssues, routeIssues } from "../lib/hybrid-route";
 import { z } from "zod";
 import { academyScope, assertAcademyPlans } from "../lib/academy-scope";
 import { assertAcademyMaterialsCurrent } from "./academy-scope.server";
@@ -23,6 +23,7 @@ export async function editDelivery(admin: SupabaseClient, workspace: DeliveryWor
   if (kind === "CONFIG") {
     document.config = deliveryConfigSchema.parse(value);
     if (deliveryHash(document.config) === deliveryHash(workspace.document.config)) return workspace.revision;
+    delete document.academyDistribution;
     document.stalePlans = document.agenda.map(session => session.id);
     document.staleMaterials = document.agenda.map(session => session.id);
   } else {
@@ -36,8 +37,35 @@ export async function editDelivery(admin: SupabaseClient, workspace: DeliveryWor
       document.agenda = parsed.agenda;
       document.hybridRoute = parsed.route;
       document.syllabusHash = context.syllabusHash;
-      document.stalePlans = document.agenda.map(session => session.id);
-      document.staleMaterials = document.agenda.map(session => session.id);
+      const previous = workspace.document;
+      delete document.academyDistribution;
+      if (previous.hybridRoute && previous.syllabusHash === context.syllabusHash && !routeIssues(previous, context.lessons).length) {
+        const before = academyScope(previous, context.modules);
+        const after = academyScope(document, context.modules);
+        if (before.routeHash && after.distributionFingerprint && before.distributionFingerprint === after.distributionFingerprint) {
+          document.academyDistribution = { fingerprint: after.distributionFingerprint, routeHash: before.routeHash };
+        }
+      }
+
+      const previousSessions = new Map(previous.agenda.map(session => [session.id, session]));
+      const pendingMaterials = new Set(previous.staleMaterials);
+      document.stalePlans = document.agenda.flatMap(session => {
+        const oldSession = previousSessions.get(session.id);
+        const plan = previous.plans[session.id];
+        if (!oldSession || deliveryHash(oldSession) !== deliveryHash(session)) {
+          pendingMaterials.add(session.id);
+          return [session.id];
+        }
+        if (!plan || previous.stalePlans.includes(session.id) ||
+            previous.planInputHashes[session.id] !== sessionPlanInputHash(previous, oldSession, context) ||
+            planIssues(session, plan, document.config).length || hybridPlanIssues(document, session, plan).length) {
+          return [session.id];
+        }
+        // La aprobación del recorrido se renueva. El plan validado conserva el contenido y sus materiales.
+        document.planInputHashes[session.id] = sessionPlanInputHash(document, session, context);
+        return [];
+      });
+      document.staleMaterials = document.agenda.filter(session => pendingMaterials.has(session.id)).map(session => session.id);
     } else if (kind === "AGENDA") {
       document.agenda = agendaSchema.parse(value);
       requireValid(agendaIssues(document.agenda, context.lessons, document.config.sessionCount, document.config.mode !== "HYBRID"));
@@ -54,10 +82,13 @@ export async function editDelivery(admin: SupabaseClient, workspace: DeliveryWor
       const session = document.agenda.find(item => item.id === sessionId);
       if (!session) throw new Error("Sesión ajena al curso.");
       if (kind === "PLAN") {
-        document.plans[session.id] = sessionPlanSchema.parse(value);
+        const plan = sessionPlanSchema.parse(value);
+        if (deliveryHash(plan) !== deliveryHash(document.plans[session.id] ?? null)) {
+          document.staleMaterials = [...new Set([...document.staleMaterials, session.id])];
+        }
+        document.plans[session.id] = plan;
         document.planInputHashes[session.id] = sessionPlanInputHash(document, session, context);
         document.stalePlans = document.stalePlans.filter(id => id !== session.id);
-        document.staleMaterials = [...new Set([...document.staleMaterials, session.id])];
       }
       else {
         const material = sessionMaterialsSchema.parse(value);
