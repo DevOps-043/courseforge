@@ -7,6 +7,23 @@ Alcance: editor nativo, documento versionado, previews, snapshots ZIP, entrega d
 
 ## 1. Regla de mantenimiento
 
+### Consumidor de integridad en Netlify (2026-12-12)
+
+La importación cloud TUS encola integridad al completar el render, pero su estado
+`COMPLETED` no certifica todavía el contenido del objeto. Publicación requiere
+checksum e `integrity_method=storage-stream-sha256-v1`; se mantienen aprobación,
+unicidad y nueva medición de tamaño/SHA-256 durante transferencia.
+
+Con `HYPERFRAMES_VIDEO_INTEGRITY_WORKER_ENABLED=true`, la función programada
+`video-integrity-reconcile` despacha cada dos minutos un background firmado al
+mismo despliegue. `video-integrity-background` valida firma/nonce y procesa un
+único claim mediante el worker de integridad existente. Comparte sus leases,
+límites y reintentos con el worker independiente; corta la lectura a los 13
+minutos para poder finalizar el intento antes del límite background. Desactivar
+la habilitación conserva la cola sin aprobar ni borrar evidencia. No activa la
+publicación automáticamente ni sustituye conformidad audiovisual.
+[Diagnóstico, activación y recuperación](../../openspec/changes/fix-rendered-video-publication/reports/diagnosis.md).
+
 ### Dependencias de producción verificadas (2026-11-26)
 
 Los paquetes de Remotion se actualizan juntos a `4.0.547`. La constante en
