@@ -6,4 +6,4 @@
 - [x] Registrar resultados, recuperación y límites operativos.
 - [x] Reproducir y corregir el rechazo del contrato next_run sin método/cabeceras HTTP.
 - [x] Validar la corrección del dispatcher y preparar su integración en main.
-- [ ] Confirmar habilitación y consumo de la cola en producción con acceso autorizado.
+- [x] Confirmar habilitación y consumo de la cola en producción con acceso autorizado.

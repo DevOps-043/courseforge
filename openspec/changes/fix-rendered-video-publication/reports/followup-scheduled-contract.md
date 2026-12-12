@@ -20,6 +20,13 @@ contexto. Su ausencia confirma que el consumidor permanece deshabilitado.
 No se modificó la configuración. Se preparó, sin guardar, una variable limitada
 a Functions: true en producción y false en los demás contextos.
 
+Después, el usuario autorizó explícitamente activar el consumidor y redesplegar
+main. Se guardó la variable con scope exclusivo Functions y se verificó true
+en producción; los demás contextos se guardaron como false. Se inició el
+[redespliegue autorizado](https://app.netlify.com/projects/soflia-coursegen/deploys/6b1dd53ca7b0459edd4a55a5)
+después de publicar la corrección 9be024cc en main. El consumo real se verifica
+como paso posterior; crear la variable o despachar el deploy no acredita éxito.
+
 Los logs de video-integrity-reconcile muestran invocaciones cada dos minutos
 desde las 16:40 hasta las 17:08 de Ciudad de México, con duraciones de pocos
 milisegundos y sin registros de despacho. La UI confirma el cron */2 * * * * y
@@ -51,7 +58,7 @@ rechazándose antes del despacho; una cabecera falsa no sustituye next_run.
 
 La reproducción confirma un defecto del dispatcher frente al contrato
 documentado. La consulta autenticada confirma además la falta de habilitación.
-No se ejecutó el verificador real ni se reintentó la publicación del curso.
+Antes de la autorización no se ejecutó el verificador real ni se reintentó la publicación del curso.
 Activar el consumidor procesará la cola existente y escribirá integridad
 verificada; requiere autorización explícita de producción según la solicitud
 original. No publica automáticamente cursos ni aprueba QA.
@@ -67,3 +74,31 @@ original. No publica automáticamente cursos ni aprueba QA.
 - Evidencia temporal en .tmp/video-integrity-scheduled-contract-before.log,
   .tmp/video-integrity-scheduled-contract-after.log y
   .tmp/video-integrity-followup-verify-pr.log. No acredita consumo en producción.
+
+## Recuperación verificada en producción
+
+El usuario autorizó explícitamente activar el consumidor y redesplegar main.
+El deploy 6b1dd53ca7b0459edd4a55a5 terminó publicado correctamente con
+9be024cc. La variable quedó true exclusivamente en Functions/producción y false
+en los otros cuatro contextos. Se utilizó Run now una vez después del deploy
+para comprobar el consumidor, sin encolar renders ni publicar cursos.
+
+Los logs del background registran a las **17:17:01 de Ciudad de México** el
+job 933aeed9-7841-46ad-9a57-2a8b3cca3665 y solicitud
+05c50cf7-a2db-4bf6-91ff-ef79bbcb88f1 con attempt=1, status=SUCCEEDED y
+errorCode=null. Table Editor, actualizado después, confirma SUCCEEDED y un
+intento persistidos.
+
+Se leyó el asset 9e50f714-f0f0-431f-96a7-555ff2463fb4 sin editarlo:
+
+- checksum: b9ff7f9dc2ee2fdce7b56a7f65dea6004fb15532a7f30096c592eac5971d1cea.
+- integrity_method: storage-stream-sha256-v1.
+- integrity_verified_at: 2026-12-12T23:17:00.847574+00:00 (17:17 local).
+- Tamaño: 21 730 520 bytes; misma ruta, MIME MP4 y QA READY_FOR_QA.
+
+La evidencia fue generada por el worker y su RPC, sin rellenar checksum ni
+aprobar QA manualmente. El rechazo por falta de integridad quedó recuperado.
+El reenvío del taller a Academy no se ejecutó como prueba: corresponde ahora
+reintentar desde Publicar. No se afirma una entrega completa sin ese envío.
+Para pausar el consumidor, poner false en producción y aplicar el cambio;
+conservar los hashes válidos y la evidencia ya registrados.
