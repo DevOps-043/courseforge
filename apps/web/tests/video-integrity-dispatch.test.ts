@@ -6,7 +6,20 @@ import { createVideoIntegrityReconciler } from "../netlify/functions/video-integ
 
 const event = (httpMethod = "POST", headers: Record<string, string> = {}) => ({ httpMethod, headers }) as HandlerEvent;
 
-test("el despachador exige schedule y habilitación antes de iniciar trabajo", async () => {
+test("el evento programado de Netlify despacha con next_run sin método ni cabecera HTTP", async () => {
+  let dispatched = 0;
+  const run = createVideoIntegrityReconciler({
+    enabled: () => true,
+    dispatch: async () => { dispatched++; return true; },
+    failed: () => assert.fail("El evento de Netlify no debe rechazarse"),
+  });
+  const scheduled = { body: JSON.stringify({ next_run: "2026-12-13T00:00:00.000Z" }) };
+  const response = await run(scheduled);
+  assert.equal(response.statusCode, 200);
+  assert.equal(dispatched, 1);
+});
+
+test("el despachador valida el evento programado y la habilitación antes de iniciar trabajo", async () => {
   let enabled = true, calls = 0, failures = 0;
   let accepted = true;
   const run = createVideoIntegrityReconciler({
@@ -14,16 +27,20 @@ test("el despachador exige schedule y habilitación antes de iniciar trabajo", a
     dispatch: async () => { calls++; return accepted; },
     failed: () => { failures++; },
   });
-  assert.equal((await run(event("GET"))).statusCode, 405);
-  assert.equal((await run(event())).statusCode, 401);
+  const scheduled = { body: JSON.stringify({ next_run: "2026-12-13T00:00:00Z" }) };
+  for (const body of [undefined, null, "{", "{}", '{"next_run":"inválido"}', '{"next_run":1}']) {
+    assert.equal((await run({ body })).statusCode, 400);
+  }
+  // Una cabecera con apariencia de schedule no sustituye el cuerpo del evento.
+  assert.equal((await run(event("POST", { "x-nf-event": "schedule" }))).statusCode, 400);
   enabled = false;
-  assert.equal(JSON.parse((await run(event("POST", { "x-nf-event": "schedule" }))).body!).status, "DISABLED");
+  assert.equal(JSON.parse((await run(scheduled)).body!).status, "DISABLED");
   assert.equal(calls, 0);
   enabled = true;
-  assert.equal(JSON.parse((await run(event("POST", { "x-nf-event": "schedule" }))).body!).status, "DISPATCHED");
+  assert.equal(JSON.parse((await run(scheduled)).body!).status, "DISPATCHED");
   assert.equal(calls, 1);
   accepted = false;
-  assert.equal((await run(event("POST", { "x-nf-event": "schedule" }))).statusCode, 503);
+  assert.equal((await run(scheduled)).statusCode, 503);
   assert.equal(failures, 1);
 });
 

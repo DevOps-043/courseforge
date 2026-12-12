@@ -1,5 +1,7 @@
 # Diagnóstico del MP4 pendiente de integridad
 
+Seguimiento posterior al push: [contrato del evento programado y bloqueo de acceso](followup-scheduled-contract.md).
+
 Caso: artefacto `8d35b434-2115-4b08-8b12-ad684789942c`, lección 1.2,
 referencia `04ca87bc-79af-4f66-b573-cac72921152a`.
 

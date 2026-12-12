@@ -22,6 +22,9 @@ límites y reintentos con el worker independiente; corta la lectura a los 13
 minutos para poder finalizar el intento antes del límite background. Desactivar
 la habilitación conserva la cola sin aprobar ni borrar evidencia. No activa la
 publicación automáticamente ni sustituye conformidad audiovisual.
+El dispatcher valida el cuerpo `next_run` del evento programado; no exige método
+ni cabeceras HTTP. El registro de cron en Netlify impide invocarlo por URL
+pública; la función background continúa requiriendo firma y nonce.
 [Diagnóstico, activación y recuperación](../../openspec/changes/fix-rendered-video-publication/reports/diagnosis.md).
 
 ### Dependencias de producción verificadas (2026-11-26)

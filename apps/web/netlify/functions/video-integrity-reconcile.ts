@@ -1,19 +1,28 @@
-import { schedule, type HandlerEvent } from "@netlify/functions";
+import { schedule } from "@netlify/functions";
+import { z } from "zod";
 import { signBackgroundPayload } from "../../src/lib/server/background-payload-signature";
 import { createOperationalLogger } from "../../src/lib/server/operational-logger";
 import { getFunctionsBaseUrl } from "./shared/bootstrap";
-import { jsonResponse, methodNotAllowedResponse } from "./shared/http";
+import { jsonResponse } from "./shared/http";
 
 const logger = createOperationalLogger("video.integridad.reconcile");
+const scheduledPayloadSchema = z.object({ next_run: z.iso.datetime({ offset: true }) });
 
 export function createVideoIntegrityReconciler(dependencies: {
   enabled: () => boolean;
   dispatch: () => Promise<boolean>;
   failed: () => void;
 }) {
-  return async (event: HandlerEvent) => {
-    if (event.httpMethod !== "POST") return methodNotAllowedResponse();
-    if (event.headers["x-nf-event"] !== "schedule") return jsonResponse({ error: "Se requiere una invocación programada." }, 401);
+  return async (event: { body?: string | null }) => {
+    // Netlify bloquea la invocación por URL al registrar schedule. Su evento
+    // programado aporta next_run; no garantiza método ni cabeceras HTTP.
+    try {
+      if (!scheduledPayloadSchema.safeParse(JSON.parse(event.body ?? "null")).success) {
+        return jsonResponse({ error: "La invocación programada requiere next_run válido." }, 400);
+      }
+    } catch {
+      return jsonResponse({ error: "La invocación programada requiere JSON válido." }, 400);
+    }
     if (!dependencies.enabled()) return jsonResponse({ status: "DISABLED" });
     try {
       if (!await dependencies.dispatch()) throw new Error("Despacho rechazado");

@@ -7,6 +7,11 @@ SHALL exigir invocación programada para el dispatcher y firma/nonce para el
 background. SHALL consumir un solo claim por ejecución y conservar verificación
 de linaje, tenant, tamaño y SHA-256, leases y reintentos actuales.
 
+#### Scenario: Contrato de invocación programada
+- **WHEN** Netlify entrega el cuerpo JSON con next_run sin método ni cabeceras HTTP
+- **THEN** el dispatcher valida el cuerpo y despacha si está habilitado, sin exigir campos HTTP ajenos al contrato
+- **AND** conserva el registro de cron que impide invocar la función por URL pública
+
 #### Scenario: MP4 pendiente
 - **WHEN** termina una importación y el asset no tiene checksum o método verificado
 - **THEN** publicación lo rechaza y el consumidor habilitado procesa la cola
