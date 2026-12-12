@@ -173,3 +173,21 @@ Pruebas locales sin proveedores: `npm run test:production-asset-flow`. La vista
 aislada se inicia con `node scripts/qa-production-asset-flow.cjs` después de
 compilar la suite de impartición. Usa datos simulados; no acredita generación en
 Netlify. No iniciar HeyGen para verificar estos contratos.
+
+## Recuperar un diseño anterior sin generar contenido
+
+En el temario híbrido, un revisor puede abrir «Recuperar un diseño anterior
+aprobado», indicar una revisión histórica y previsualizar sus sesiones. Solo se
+admiten revisiones del mismo curso y organización, con el mismo temario aprobado
+y hashes coherentes de aprobación del plan y materiales.
+
+«Recuperar borrador sin regenerar» requiere confirmar la revisión consultada.
+Guarda una nueva revisión con `restoredFrom`, conserva la desplazada, cancela sus
+ejecuciones pendientes y retira ambas aprobaciones. Vuelve a comprobar fuentes,
+vínculos y dependencias antes de aprobar. No importa sobre aulas ya programadas.
+
+El historial de impartición conserva el plan y los materiales de Hub, pero solo
+la huella del plan asíncrono. Si Academy cambió, debe revisarse por separado:
+recuperar Hub no restaura ese texto ni permite sustituir marcas de generación.
+Una sesión QA se programa como otra edición de la plantilla aprobada en Academy;
+no se añade al recorrido curricular ni exige generar una plantilla distinta.

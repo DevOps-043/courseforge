@@ -1,4 +1,5 @@
 "use client";
+import { DeliveryRestorePanel } from "./DeliveryRestorePanel";
 
 import { useState } from "react";
 import type { CourseDeliveryController } from "../hooks/useCourseDelivery";
@@ -95,6 +96,7 @@ export function DeliveryStagePanel({ controller, stage, coordinatedReview = fals
       {stage === 2 && (document.config.mode === "HYBRID"
         ? <HybridRouteEditor key={snapshot.workspace.revision} controller={controller} />
         : <DeliveryAgendaEditor key={snapshot.workspace.revision} controller={controller} />)}
+      {stage === 2 && <DeliveryRestorePanel key={`restore:${controller.artifactId}:${snapshot.workspace.revision}`} controller={controller} />}
       {(stage === 3 || stage === 5) && <><DeliveryContentEditor controller={controller} kind={stage === 3 ? "PLAN" : "MATERIALS"} />
         {!(coordinatedReview && stage === 5) && <><p>La aprobación confirma todas las partes requeridas por la modalidad y sus versiones actuales.</p>
         {snapshot.canReview && <button disabled={controller.busy || active} className={styles.approve} onClick={() => { void controller.command({ action: "APPROVE", operation: stage === 3 ? "PLAN" : "MATERIALS" } as Parameters<typeof controller.command>[0]).catch(() => {}); }}>{stage === 3 ? "Aprobar plan completo" : "Aprobar materiales completos"}</button>}
