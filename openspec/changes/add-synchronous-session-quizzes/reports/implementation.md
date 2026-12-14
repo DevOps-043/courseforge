@@ -1,6 +1,6 @@
 # Implementación de quizzes síncronos · 14 de diciembre de 2026
 
-Estado: implementación local y compuerta de PR aprobadas. Publicación Git de staging, build y piloto se registran por separado; no se archiva el cambio.
+Estado: implementación, compuerta de PR y despliegue de staging aprobados. El piloto autenticado sigue pendiente; no se archiva el cambio.
 
 ## Cambios
 
@@ -44,3 +44,11 @@ Revisión realizada por el mismo agente, sin atribuir independencia. Se revisaro
 El lector anterior era estricto y no admite el campo `quizzes`. Una reversión operativa debe conservar el lector compatible y retirar solamente generación y entrega nuevas; no revertir íntegramente al esquema anterior después de guardar preguntas. La importación de Academy sustituye colecciones antes de iniciar actividad: avisar al instructor y conservar las guardas de trabajo previo. No se ensayó rollback remoto ni se eliminaron datos.
 
 Las tareas de piloto, contrato desplegado y aceptación con cuentas reales siguen pendientes en [tasks.md](../tasks.md).
+
+## Publicación de staging
+
+Implementación publicada en `origin/staging` con commit `bf7b6930aeb01fffd86ab07f7286364b097e00eb`, desde la base del plan `9e628457`. Se verificó la referencia remota después del push. No se integraron cambios exclusivos de main. Netlify confirmó el inicio de un **Branch Deploy de staging** para ese SHA el 14 de diciembre a las 15:17, hora de Ciudad de México; producción sigue en main. El resultado final del despliegue se agrega tras observarlo.
+
+Resultado observado: **Your deploy completed successfully**, compilación de 1 min 21 s y despliegue total de 1 min 22 s, terminado a las 15:18:48. [Detalle de Netlify](https://app.netlify.com/projects/soflia-coursegen/deploys/6b205ce5d5056af2efea9a22) · [Despliegue inmutable](https://6b205ce5d5056af2efea9a22--soflia-coursegen.netlify.app) · [Architect staging](https://staging--soflia-coursegen.netlify.app/).
+
+Se abrió la URL de rama y se comprobó la página de Architect con acceso a **Iniciar sesión**. No hay sesión autenticada en esa rama y no se generaron cursos ni se enviaron paquetes remotos. Las capturas locales usan componentes reales con datos sintéticos. El piloto con instructor y participante requiere además resolver o descartar la incompatibilidad de snapshots en las versiones desplegadas. El commit posterior de evidencia documental utiliza `[skip netlify]`; el SHA del código validado por este despliegue sigue siendo `bf7b6930`.

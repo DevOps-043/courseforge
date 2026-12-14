@@ -36,7 +36,7 @@
 
 ## 6. Staging y aceptación de extremo a extremo
 
-- [ ] 6.1 Integrar exclusivamente el cambio en staging, verificar SHA remoto y registrar por separado build, URL y estado del despliegue.
+- [x] 6.1 Integrar exclusivamente el cambio en staging, verificar SHA remoto y registrar por separado build, URL y estado del despliegue.
 - [ ] 6.2 En un curso de QA generar, revisar y aprobar; entregar a una sesión programada y comprobar quizzes preparados en Hub.
 - [ ] 6.3 Publicar otro paquete híbrido y programar una sesión desde su plantilla; comprobar que conserva preguntas.
 - [ ] 6.4 Probar con instructor y participante: publicación manual, respuesta, recarga, privacidad y quiz adicional creado en Hub.
