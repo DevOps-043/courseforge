@@ -3,6 +3,8 @@ import { enginePreparationSchema, enginePreparationRevision, engineSessionTempla
 import type { DeliveryWorkspace } from "../types/delivery.schemas";
 import { buildSessionDocuments } from "./delivery-documents";
 import type { DeliveryContext } from "./delivery-repository";
+import { sessionQuizIssues } from "../lib/session-quiz-policy";
+import { sessionSources } from "../lib/delivery-policy";
 
 function stableId(key: string) {
   const value = createHash("sha256").update(key).digest("hex");
@@ -20,6 +22,8 @@ function sessionContent(
   const plan = workspace.document.plans[sourceSessionId];
   if (!session || !material || !plan) throw new Error("Elige una sesión con plan y materiales completos.");
   if (material.documents && !context) throw new Error("Verifica las fuentes antes de preparar los documentos.");
+  const quizIssues = sessionQuizIssues(plan, material, context ? sessionSources(session, context.sources).map(source => source.id) : undefined);
+  if (quizIssues.length) throw new Error(quizIssues.join(" "));
 
   const scenes = material.slides.map((slide, index) => ({
     id: stableId(`${sourceSessionId}:slide:${index}`),
@@ -35,7 +39,11 @@ function sessionContent(
   }));
   const practiceIds = new Map(material.activities.map((activity, index) => [activity.id, practices[index].id]));
   return {
-    scenes, practices, materials: [], quizzes: [],
+    scenes, practices, materials: [],
+    quizzes: material.quizzes!.map(quiz => ({
+      id: stableId(`${sourceSessionId}:quiz:${quiz.id}`),
+      question: quiz.question, options: quiz.options, correct: quiz.correct,
+    })),
     preparation: {
       ...(material.documents && context ? { documents: buildSessionDocuments(workspace, session, plan, material, context) } : {}),
       minutes: session.minutes,

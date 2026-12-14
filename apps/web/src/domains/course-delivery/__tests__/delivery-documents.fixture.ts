@@ -11,6 +11,7 @@ export function documentFixture() {
   const session = { id, title: "Sesión", minutes: 60, objectives: ["Aplicar"], evidence: "Caso resuelto", coverage: [{ lessonId: "lesson", scope: "Completo", review: false }] };
   const plan: SessionPlan = { blocks: [{ id: "block", purpose: "Aplicar", minutes: 60, explanation: "Explicación", activity: "Caso", criteria: ["Justifica"], resources: ["Plantilla"] }], nexusLinks: [] };
   const material: SessionMaterials = {
+    quizzes: [{ id: "quiz-1", blockId: "block", question: "¿Qué evidencia permite revisar el caso?", options: ["Resultado justificado", "Opinión sin evidencia"], correct: 0, explanation: "EXPLICACION_RESERVADA", sourceRefs: ["source"] }],
     concepts: [{ title: "Tema", explanation: "Concepto", example: "Ejemplo", misconceptions: [], sourceRefs: ["source"] }],
     activities: [{ id: "block", title: "Caso", instructions: "Resuelve", template: "Plantilla", answer: "SOLUCION_RESERVADA", criteria: ["Criterio reservado"], sourceRefs: ["source"] }],
     slides: [{ title: "Tema", points: ["Visible"], notes: "NOTA_RESERVADA", sourceRefs: ["source"] }],

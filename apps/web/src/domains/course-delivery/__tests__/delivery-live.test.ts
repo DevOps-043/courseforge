@@ -9,7 +9,7 @@ function fixture(){
   document.config.mode="SYNCHRONOUS";
   document.agenda=[{id:id(2),title:"Sesión",minutes:60,objectives:["Aplicar"],coverage:[{lessonId:"lesson-1",scope:"Completo",review:false}],evidence:"Práctica"}];
   document.plans[id(2)]={blocks:[{id:"actividad-1",purpose:"Aplicar",minutes:60,explanation:"Explicación privada",activity:"Resolver",criteria:["Justifica"],resources:[]}],nexusLinks:[]};
-  document.materials[id(2)]={concepts:[],preparation:{understand:"PRIVADO",explain:"",conduct:"",deepen:"",expand:""},slides:[{title:"Concepto",points:["Idea pública"],notes:"NOTA PRIVADA",sourceRefs:[]}],activities:[{id:"actividad-1",title:"Práctica",instructions:"Resuelve",template:"Plantilla",answer:"RESPUESTA PRIVADA",criteria:["CRITERIO PRIVADO"],sourceRefs:[]}]};
+  document.materials[id(2)]={quizzes:[{id:"quiz-1",blockId:"actividad-1",question:"¿Cómo justificas el caso?",options:["Con evidencia","Sin evidencia"],correct:0,explanation:"EXPLICACION RESERVADA",sourceRefs:["source"]}],concepts:[],preparation:{understand:"PRIVADO",explain:"",conduct:"",deepen:"",expand:""},slides:[{title:"Concepto",points:["Idea pública"],notes:"NOTA PRIVADA",sourceRefs:[]}],activities:[{id:"actividad-1",title:"Práctica",instructions:"Resuelve",template:"Plantilla",answer:"RESPUESTA PRIVADA",criteria:["CRITERIO PRIVADO"],sourceRefs:[]}]};
   return {workspace:{artifact_id:id(1),organization_id:id(3),revision:7,document} satisfies DeliveryWorkspace,target:{organization_slug:"empresa",course_id:id(4),session_id:id(5)}};
 }
 test("entrega revisión estable, preparación privada y recursos públicos separados",()=>{
@@ -17,6 +17,10 @@ test("entrega revisión estable, preparación privada y recursos públicos separ
   const result=buildEnginePreparation(workspace,id(2),target,id(6));
   assert.deepEqual(result,buildEnginePreparation(workspace,id(2),target,id(6)));
   assert.equal(result.manifest.course_id,target.course_id);
+  assert.equal(result.manifest.quizzes.length,1);
+  assert.equal(result.manifest.quizzes[0].correct,0);
+  assert.equal(result.manifest.quizzes[0].question,"¿Cómo justificas el caso?");
+  assert.doesNotMatch(JSON.stringify(result),/EXPLICACION RESERVADA/);
   assert.equal(result.manifest.scenes[0].description,"Idea pública");
   assert.match(result.manifest.revision,/:7$/);
   assert.doesNotMatch(JSON.stringify([result.manifest.scenes,result.manifest.practices]),/PRIVAD/);
@@ -26,6 +30,7 @@ test("entrega revisión estable, preparación privada y recursos públicos separ
   workspace.revision++;
   const next=buildEnginePreparation(workspace,id(2),target,id(6));
   assert.equal(next.manifest.scenes[0].id,result.manifest.scenes[0].id);
+  assert.equal(next.manifest.quizzes[0].id,result.manifest.quizzes[0].id);
   assert.notEqual(next.manifest.revision,result.manifest.revision);
 });
 test("rechaza sesión ajena y exceso de límites sin truncar la preparación",()=>{

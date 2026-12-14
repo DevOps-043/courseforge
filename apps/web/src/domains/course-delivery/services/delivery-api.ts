@@ -36,7 +36,7 @@ export async function deliverySnapshot(artifactId: string, includeSettings = tru
     readiness: { planReady: true, materialsReady: true, documentsReady: true, nexus: true, sessions: false, assembly: true },
     lessons: [] as Awaited<ReturnType<typeof readDeliveryContext>>["lessons"],
     syllabusApproved: false, nexusPlanState: null, nexusMaterialsState: null,
-    sourceCount: 0, run: null, settings: [], canReview,
+    sourceCount: 0, sourceOptions: [] as { id: string; title: string; lessonId: string }[], run: null, settings: [], canReview,
   };
   const context = await readDeliveryContext(admin, artifactId, tenant.organizationId);
   const settings = includeSettings ? await Promise.all(
@@ -51,7 +51,8 @@ export async function deliverySnapshot(artifactId: string, includeSettings = tru
     }),
   ) : [];
   return { organizationSlug:tenant.organizationSlug, enabled: deliveryEnabled(), workspace, readiness: deliveryReadiness(workspace.document, context), lessons: context.lessons,
-    syllabusApproved: context.syllabusApproved, nexusPlanState: context.nexusState || null, nexusMaterialsState: context.materials?.state || null, sourceCount: context.sources.length, run, settings,
+    syllabusApproved: context.syllabusApproved, nexusPlanState: context.nexusState || null, nexusMaterialsState: context.materials?.state || null, sourceCount: context.sources.length,
+    sourceOptions: context.sources.map(source => ({ id: source.id, title: source.title || "Fuente aprobada", lessonId: source.lessonId })), run, settings,
     canReview };
 }
 async function dispatch(runId: string) {

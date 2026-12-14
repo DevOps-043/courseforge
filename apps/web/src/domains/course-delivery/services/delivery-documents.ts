@@ -24,6 +24,7 @@ export function buildSessionDocuments(
     ...material.concepts.flatMap(item => item.sourceRefs),
     ...material.activities.flatMap(item => item.sourceRefs),
     ...material.slides.flatMap(item => item.sourceRefs),
+    ...(material.quizzes || []).flatMap(item => item.sourceRefs),
     ...supplemental.instruments.flatMap(item => item.sourceRefs),
   ])];
   const blocks = plan.blocks.map(block => block.id);

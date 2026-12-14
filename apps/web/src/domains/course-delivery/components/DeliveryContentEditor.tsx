@@ -4,6 +4,9 @@ import { EngineSelect } from "@/components/ui/EngineSelect";
 import { useState } from "react";
 import type { CourseDeliveryController } from "../hooks/useCourseDelivery";
 import styles from "./delivery-ui.module.css";
+import { DeliveryQuizEditor } from "./DeliveryQuizEditor";
+import { sessionQuizzesSchema, type SessionQuiz } from "../types/session-quiz.schemas";
+import type { SessionPlan } from "../types/delivery.schemas";
 
 const LABELS: Record<string, string> = {
   blocks: "Bloques", purpose: "Propósito", minutes: "Minutos", explanation: "Explicación",
@@ -45,10 +48,27 @@ function ContentFields({ value, onChange, label }: { value: EditableValue; onCha
   </label>;
   return <label className={styles.field}>{label}<textarea rows={value.length > 180 ? 5 : 2} value={value} onChange={event => onChange(event.target.value)} /></label>;
 }
-function SessionEditor({ controller, kind, sessionId, initial }: { controller: CourseDeliveryController; kind: "PLAN" | "MATERIALS"; sessionId: string; initial: EditableValue }) {
+function SessionEditor({ controller, kind, sessionId, initial, plan, sources }: { controller: CourseDeliveryController; kind: "PLAN" | "MATERIALS"; sessionId: string; initial: EditableValue; plan?: SessionPlan; sources: { id: string; title: string }[] }) {
   const [value, setValue] = useState(initial);
-  return <div className={styles.sessionBody}><ContentFields value={value} onChange={setValue} label={kind === "PLAN" ? "Conducción de la sesión" : "Contenido y preparación"} />
-    <div className={styles.actions}><button type="button" disabled={controller.busy} onClick={() => { void controller.command({ action: "SAVE", kind, sessionId, value } as Parameters<typeof controller.command>[0]).catch(() => {}); }}>Guardar cambios de sesión</button>
+  const [error, setError] = useState("");
+  const record = value as Record<string, EditableValue>;
+  const { quizzes: quizValues, ...otherFields } = record;
+  const quizzes = (quizValues || []) as unknown as SessionQuiz[];
+  async function save() {
+    setError("");
+    if (kind === "MATERIALS" && !sessionQuizzesSchema.safeParse(quizzes).success) {
+      setError("Revisa los quizzes: enunciados y opciones completos, opciones distintas, respuesta correcta, explicación, fuentes e identificadores únicos.");
+      return;
+    }
+    try { await controller.command({ action: "SAVE", kind, sessionId, value } as Parameters<typeof controller.command>[0]); }
+    catch (failure) { setError(failure instanceof Error ? failure.message : "No se pudo guardar la sesión. Conserva los cambios y reintenta."); }
+  }
+  return <div className={styles.sessionBody}>
+    {kind === "MATERIALS" && plan && <DeliveryQuizEditor quizzes={quizzes} blocks={plan.blocks} sources={sources} disabled={controller.busy}
+      onChange={next => setValue({ ...record, quizzes: next })} />}
+    <ContentFields value={kind === "MATERIALS" ? otherFields : value} onChange={next => setValue(kind === "MATERIALS" ? { ...(next as Record<string, EditableValue>), ...(quizValues !== undefined ? { quizzes: quizValues } : {}) } : next)} label={kind === "PLAN" ? "Conducción de la sesión" : "Contenido y preparación"} />
+    {error && <p role="alert">{error}</p>}
+    <div className={styles.actions}><button type="button" disabled={controller.busy} onClick={() => void save()}>Guardar cambios de sesión</button>
     <button type="button" disabled={controller.busy} onClick={() => { void controller.command({ action: "REGENERATE", operation: kind, sessionId } as Parameters<typeof controller.command>[0]).catch(() => {}); }}>Marcar para regenerar conservando esta versión</button></div></div>;
 }
 export function DeliveryContentEditor({ controller, kind }: { controller: CourseDeliveryController; kind: "PLAN" | "MATERIALS" }) {
@@ -56,8 +76,14 @@ export function DeliveryContentEditor({ controller, kind }: { controller: Course
   return <div className={styles.editor}>{!document.agenda.length && <p>La edición estará disponible cuando generes la agenda de sesiones.</p>}{document.agenda.map(session => {
     const content = kind === "PLAN" ? document.plans[session.id] : document.materials[session.id];
     const stale = (kind === "PLAN" ? document.stalePlans : document.staleMaterials).includes(session.id);
-    return <details key={session.id} className={styles.session}><summary><span className={styles.sessionTitle}>{session.title}<small>{session.minutes} min</small></span><span className={styles.status}>{stale ? "Pendiente de actualizar; versión anterior conservada" : content ? "Generado" : "Pendiente"}</span></summary>
-      {content && <SessionEditor key={controller.snapshot!.workspace.revision} controller={controller} kind={kind} sessionId={session.id} initial={content as unknown as EditableValue} />}
+    const material = document.materials[session.id];
+    const missingQuizzes = kind === "MATERIALS" && material && !material.quizzes?.length;
+    const sourceIds = [...new Set(material ? [...material.concepts, ...material.activities, ...material.slides, ...(material.quizzes || [])].flatMap(item => item.sourceRefs) : [])];
+    const approvedSources = controller.snapshot!.sourceOptions;
+    const sources = approvedSources ? [...new Map(approvedSources.filter(source => session.coverage.some(item => item.lessonId === source.lessonId)).map(source => [source.id, source])).values()]
+      : sourceIds.map((id, index) => ({ id, title: `Fuente citada ${index + 1}` }));
+    return <details key={session.id} className={styles.session}><summary><span className={styles.sessionTitle}>{session.title}<small>{session.minutes} min</small></span><span className={styles.status}>{missingQuizzes ? "Quizzes pendientes" : stale ? "Pendiente de actualizar; versión anterior conservada" : content ? "Generado" : "Pendiente"}</span></summary>
+      {content && <SessionEditor key={controller.snapshot!.workspace.revision} controller={controller} kind={kind} sessionId={session.id} initial={content as unknown as EditableValue} plan={document.plans[session.id]} sources={sources} />}
     </details>;
   })}</div>;
 }

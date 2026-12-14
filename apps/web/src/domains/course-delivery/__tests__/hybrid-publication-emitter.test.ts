@@ -47,6 +47,10 @@ test("arma el paquete desde currículo, tramo de Academy y preparación aprobada
   assert.deepEqual(payload.lessons.map(item => item.lesson_id), ["estudio"]);
   assert.deepEqual(payload.lessons[0].video, { provider: "youtube", video_id: "AbCdEfGhIj0" });
   assert.equal(payload.session_preparations[0].template.preparation.documents?.length, 14);
+  assert.equal(payload.session_preparations[0].template.quizzes.length, 1);
+  assert.equal(payload.session_preparations[0].template.quizzes[0].correct, 0);
+  assert.equal(payload.session_preparations[0].template.quizzes[0].question, source.workspace.document.materials[source.workspace.document.agenda[0].id].quizzes![0].question);
+  assert.doesNotMatch(JSON.stringify(payload.session_preparations[0].template.quizzes), /RESERVADA|sourceRefs|blockId/);
   assert.equal(payload.session_preparations[0].revision, source.workspace.document.materialsApproval?.revision);
   assert.deepEqual(await buildHybridPublicationPackage(source), payload);
 });
@@ -98,6 +102,7 @@ test("el primer envío de un temario histórico conserva los IDs del recorrido y
   const document = source.workspace.document;
   document.syllabusHash = deliveryHash(modules);
   document.agenda[0].coverage[0].lessonId = hubLesson.id;
+  source.context.sources[0].lessonId = hubLesson.id;
   const segment = document.hybridRoute?.[0];
   assert.ok(segment?.kind === "ASYNCHRONOUS");
   segment.lessonIds = academyLessons.map(lesson => lesson.id);

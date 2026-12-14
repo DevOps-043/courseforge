@@ -1,5 +1,6 @@
 import type { AgendaSession, CurriculumLesson, DeliveryConfig, DeliveryDocument, SessionMaterials, SessionPlan } from "../types/delivery.schemas";
 import { routeIssues, hybridPlanIssues } from "./hybrid-route";
+import { sessionQuizIssues } from "./session-quiz-policy";
 
 export function deliveryRequirements(mode: DeliveryConfig["mode"]) {
   return { nexus: mode !== "SYNCHRONOUS", sessions: mode !== "NEXUS", assembly: mode !== "SYNCHRONOUS" };
@@ -40,8 +41,8 @@ export function planIssues(session: AgendaSession, plan: SessionPlan, config: De
   // En híbridos, hybridPlanIssues comprueba pertenencia y orden del estudio relacionado.
   return issues;
 }
-export function materialIssues(plan: SessionPlan, material: SessionMaterials, sourceIds: string[]) {
-  const issues: string[] = [];
+export function materialIssues(plan: SessionPlan, material: SessionMaterials, sourceIds: string[], requireQuizzes = true) {
+  const issues: string[] = sessionQuizIssues(plan, material, sourceIds, requireQuizzes);
   const knownSources = new Set(sourceIds);
   const refs = [...material.concepts, ...material.activities, ...material.slides].flatMap(item => item.sourceRefs);
   if (refs.some(ref => !knownSources.has(ref))) issues.push("El contenido cita fuentes no aprobadas o ajenas.");
@@ -68,6 +69,7 @@ export function sessionSources<Source extends { id: string; lessonId: string }>(
 /** Proyección explícita: nunca serializar el documento interno para un participante. */
 export function participantMaterials(material: SessionMaterials) {
   return {
+    ...(material.quizzes ? { quizzes: material.quizzes.map(({ id, blockId, question, options, sourceRefs }) => ({ id, blockId, question, options, sourceRefs })) } : {}),
     ...(material.documents ? { documents: {
       instruments: material.documents.instruments.map(({ activityId, instructions, participantCriteria, sourceRefs }) => ({ activityId, instructions, participantCriteria, sourceRefs })),
       jobAid: material.documents.jobAid.applicable ? material.documents.jobAid.content : null,
