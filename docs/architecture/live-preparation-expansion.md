@@ -52,7 +52,7 @@ La entrega individual y la plantilla de publicación híbrida reutilizan el mism
 
 Los documentos históricos siguen leyéndose sin añadir defaults ni reescribir su contenido. La versión de entrada de Materiales cambia para seleccionar pendientes con el nuevo esquema; los planes conservan su vigencia. Antes de una nueva aprobación o entrega se deben agregar preguntas revisadas o regenerar los materiales de las sesiones pendientes. No se ejecuta backfill ni se sobrescribe contenido automáticamente. La persistencia JSON existente admite los campos nuevos sin migración SQL.
 
-La aceptación desplegada requiere comprobar la compatibilidad de Academy y Hub, incluida la proyección de preguntas aún sin publicar. El cruce local detectó que el Academy inspeccionado conserva preguntas inactivas en esa proyección, mientras el Hub actual las rechaza. Este límite, las pruebas y el piloto pendiente se registran en el [cambio de quizzes síncronos](../../openspec/changes/add-synchronous-session-quizzes/proposal.md).
+El contraste contra la revisión publicada de Academy `6d036fa54` y el contrato del Hub 1.0.1 acepta los estados sin publicar, activo y cerrado: el participante recibe únicamente el quiz activo, sin claves. La ruta reconoce `X-Soflia-Studio-Quiz: 1`, que el cliente envía. La incompatibilidad inicial correspondía a una rama histórica del checkout y quedó descartada para esa revisión publicada. La aceptación con dos cuentas y cursos reales de QA sigue pendiente; evidencia y comando reproducible por revisión en el [contraste desplegado](../../openspec/changes/add-synchronous-session-quizzes/reports/deployed-contract-contrast.md).
 
 ## Distribución híbrida desde Plan hasta Publicar
 

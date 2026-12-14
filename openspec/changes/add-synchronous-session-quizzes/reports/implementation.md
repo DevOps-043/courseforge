@@ -25,7 +25,7 @@ No se requieren tablas ni migración SQL: workspace, snapshots y RPC existentes 
 - Las ocho regresiones específicas cubren lectura histórica sin cambio de hash, límites y duplicados, bloques/fuentes, ambas vías, IDs estables, privacidad, edición y aprobación, selección de pendientes y permisos. Los emisores reales también afirman que el paquete contiene preguntas, además del fixture contractual.
 - Build local: se intentó `npm run build -w apps/web` con el manifiesto de despliegue preparado según el procedimiento del proyecto y heap de 4 GiB. Tanto dentro como fuera del sandbox permaneció en `Creating an optimized production build` sin nuevo avance; se interrumpieron los intentos. No se declara build local aprobado ni se atribuye una causa no demostrada. Se comprobará por separado el build Linux de staging en Netlify. El archivo generado de despliegue se restauró a sus bytes de HEAD y queda fuera del cambio.
 
-## Compatibilidad entre repositorios: pendiente antes del piloto
+## Compatibilidad entre repositorios: contraste inicial y corrección
 
 Comando reproducible, sin servidores ni credenciales:
 
@@ -35,7 +35,7 @@ node scripts/qa-session-quizzes-contracts.cjs "D:/Pulse Hub/SofLIA-Learning" "D:
 
 El paquete real del fixture de Architect pasa el receptor de Academy. Su reducer importa la pregunta sin publicarla, permite publicación manual y respuesta con índice cero, oculta la clave al participante, rechaza reimportar después de respuestas y permite agregar otro quiz. El snapshot del instructor y el del participante tras publicar pasan el contrato actual de Hub.
 
-El comando devuelve **código 1** por una incompatibilidad confirmada de los checkouts locales: `projectStudioState` en Academy incluye todas las preguntas sin publicar, mientras `studioSnapshotSchema` en Hub rechaza preguntas cuyo ID no sea el activo. Esto también afecta snapshots con varias preguntas cuando solo una está activa. Antes del piloto se debe contrastar el backend desplegado y publicar una proyección compatible o resolver su negociación en un cambio coordinado de Academy/Hub. No se rebaja la validación de Hub ni se afirma compatibilidad desplegada.
+La primera ejecución devolvió **código 1** por una incompatibilidad de los checkouts locales: `projectStudioState` de la rama histórica de Academy incluía preguntas sin publicar, mientras Hub las rechazaba. El contraste posterior identificó que ese checkout estaba en una rama del 30 de noviembre, no en el commit publicado. Se descarta ese bloqueo para producción: el SHA `6d036fa54` que Netlify muestra publicado sí filtra por pregunta activa y reconoce la cabecera de quizzes. La comprobación ampliada por SHA devuelve **código 0**; consultar [evidencia del contraste publicado](deployed-contract-contrast.md). No se rebajó la validación ni se modificó Academy/Hub.
 
 ## Revisión adversarial y reversión
 
@@ -43,7 +43,7 @@ Revisión realizada por el mismo agente, sin atribuir independencia. Se revisaro
 
 El lector anterior era estricto y no admite el campo `quizzes`. Una reversión operativa debe conservar el lector compatible y retirar solamente generación y entrega nuevas; no revertir íntegramente al esquema anterior después de guardar preguntas. La importación de Academy sustituye colecciones antes de iniciar actividad: avisar al instructor y conservar las guardas de trabajo previo. No se ensayó rollback remoto ni se eliminaron datos.
 
-Las tareas de piloto, contrato desplegado y aceptación con cuentas reales siguen pendientes en [tasks.md](../tasks.md).
+El contraste del contrato publicado quedó cerrado. Las tareas de piloto y aceptación con cuentas reales siguen pendientes en [tasks.md](../tasks.md).
 
 ## Publicación de staging
 
@@ -51,4 +51,4 @@ Implementación publicada en `origin/staging` con commit `bf7b6930aeb01fffd86ab0
 
 Resultado observado: **Your deploy completed successfully**, compilación de 1 min 21 s y despliegue total de 1 min 22 s, terminado a las 15:18:48. [Detalle de Netlify](https://app.netlify.com/projects/soflia-coursegen/deploys/6b205ce5d5056af2efea9a22) · [Despliegue inmutable](https://6b205ce5d5056af2efea9a22--soflia-coursegen.netlify.app) · [Architect staging](https://staging--soflia-coursegen.netlify.app/).
 
-Se abrió la URL de rama y se comprobó la página de Architect con acceso a **Iniciar sesión**. No hay sesión autenticada en esa rama y no se generaron cursos ni se enviaron paquetes remotos. Las capturas locales usan componentes reales con datos sintéticos. El piloto con instructor y participante requiere además resolver o descartar la incompatibilidad de snapshots en las versiones desplegadas. El commit posterior de evidencia documental utiliza `[skip netlify]`; el SHA del código validado por este despliegue sigue siendo `bf7b6930`.
+Se abrió la URL de rama y se comprobó la página de Architect con acceso a **Iniciar sesión**. No hay sesión autenticada en esa rama y no se generaron cursos ni se enviaron paquetes remotos. Las capturas locales usan componentes reales con datos sintéticos. La incompatibilidad de snapshots se descartó después al contrastar el SHA publicado de Academy; sigue pendiente el piloto autenticado. Los commits posteriores de evidencia documental utilizan `[skip netlify]`; el SHA del código validado por este despliegue sigue siendo `bf7b6930`.

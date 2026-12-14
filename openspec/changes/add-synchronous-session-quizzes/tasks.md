@@ -1,7 +1,7 @@
 ## 1. Contrato y compatibilidad
 
 - [x] 1.1 Actualizar staging remoto y crear una rama codex desde esa base, sin incorporar cambios exclusivos de main.
-- [ ] 1.2 Confirmar contrato desplegado de Academy/Hub y validar una pregunta sintética con el esquema receptor, sin datos reales.
+- [x] 1.2 Confirmar contrato desplegado de Academy/Hub y validar una pregunta sintética con el esquema receptor, sin datos reales.
 - [x] 1.3 Agregar pruebas y esquema de preguntas de autoría; lectura histórica sin defaults y nueva generación con 1–20 preguntas.
 - [x] 1.4 Verificar RPC y persistencia JSON; confirmar si se requiere migración y documentarlo antes de aplicar cambios de datos.
 
@@ -25,7 +25,7 @@
 - [x] 4.1 Reemplazar quizzes vacíos con proyección tipada e IDs deterministas en el constructor compartido.
 - [x] 4.2 Agregar regresiones del productor real en delivery-live y hybrid-publication-emitter; afirmar contenido no vacío, no solo validez del fixture.
 - [x] 4.3 Cubrir cuotas, falta de aprobación, revisión obsoleta y rechazo sin truncamiento ni entrega parcial.
-- [ ] 4.4 Verificar contratos de Academy: importación, estado sin publicar, privacidad, duplicados y bloqueo con respuestas existentes.
+- [x] 4.4 Verificar contratos de Academy: importación, estado sin publicar, privacidad, duplicados y bloqueo con respuestas existentes.
 
 ## 5. Verificación y documentación
 
