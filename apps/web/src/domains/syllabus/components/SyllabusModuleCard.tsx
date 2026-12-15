@@ -1,10 +1,10 @@
 import { SyllabusLesson, SyllabusModule } from "../types/syllabus.types";
 import { getModuleTitle } from "../lib/module-title";
 
-import type { Position } from "../lib/reorder-syllabus";
+import { adjacentPosition, type Position } from "../lib/reorder-syllabus";
 
 interface SyllabusModuleCardProps {
-  moduleCount: number;
+  modules: SyllabusModule[];
   onDragPosition: (position: Position | null) => void;
   onDropPosition: (position: Position) => void;
   onMove: (from: Position, to: Position) => void;
@@ -30,7 +30,7 @@ interface SyllabusModuleCardProps {
 }
 
 export function SyllabusModuleCard({
-  module, moduleCount, onDragPosition, onDropPosition, onMove,
+  module, modules, onDragPosition, onDropPosition, onMove,
   index,
   isEditable,
   isExpanded,
@@ -97,11 +97,11 @@ export function SyllabusModuleCard({
           else onDragPosition(null);
         }}>⠿</span>
       {[-1, 1].map(delta => {
-        const target = (lesson ?? index) + delta;
+        const target = adjacentPosition(modules, { module: index, lesson }, delta);
         return <button type="button" key={delta} className="rounded border px-2 py-1 disabled:opacity-30"
           aria-label={`${delta < 0 ? "Subir" : "Bajar"} ${name}`}
-          disabled={target < 0 || target >= (lesson === undefined ? moduleCount : module.lessons.length)}
-          onClick={() => onMove({ module: index, lesson }, lesson === undefined ? { module: target } : { module: index, lesson: target })}>
+          disabled={!target}
+          onClick={() => target && onMove({ module: index, lesson }, target)}>
           {delta < 0 ? "↑" : "↓"}
         </button>;
       })}
@@ -111,11 +111,11 @@ export function SyllabusModuleCard({
     <div {...dragProps()}
       className={`group bg-white dark:bg-[var(--engine-surface-solid)] rounded-2xl border ${isEditing ? "border-[var(--engine-accent)] ring-1 ring-[var(--engine-accent)]/30" : "border-gray-200 dark:border-white/5"} overflow-hidden transition-all duration-300`}
     >
-      <div className="w-full px-6 py-5 flex gap-3 justify-between items-start">
+      <div className="w-full px-4 sm:px-6 py-5 flex flex-wrap gap-3 justify-between items-start">
         {arrows()}
         <div
           onClick={() => !isEditing && onToggle()}
-          className={`flex-1 ${!isEditing ? "cursor-pointer" : ""}`}
+          className={`flex-1 min-w-36 [overflow-wrap:anywhere] ${!isEditing ? "cursor-pointer" : ""}`}
         >
           <div className="flex items-center gap-2 mb-1">
             {isEditing ? (
@@ -134,7 +134,7 @@ export function SyllabusModuleCard({
           </div>
         </div>
 
-        <div className="flex items-center gap-3 pl-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 w-full sm:w-auto">
           {!isEditing && isEditable && (
             <div className="flex items-center gap-2">
               <button
@@ -227,12 +227,15 @@ export function SyllabusModuleCard({
               </button>
             </div>
           ) : (
-            <div
+            <button
+              type="button"
+              aria-expanded={isExpanded}
+              aria-label={`${isExpanded ? "Contraer" : "Expandir"} módulo ${index + 1}`}
               onClick={onToggle}
               className="cursor-pointer flex items-center gap-3"
             >
               <span className="text-xs font-medium bg-gray-100 dark:bg-[var(--engine-canvas)] px-2.5 py-1 rounded-md border border-gray-200 dark:border-white/10 text-gray-500 dark:text-gray-400">
-                {module.lessons.length} lecciones
+                {module.lessons.length === 1 ? "1 lección" : module.lessons.length + " lecciones"}
               </span>
               <svg
                 className={`w-5 h-5 text-gray-400 dark:text-gray-500 transition-transform duration-300 ${isExpanded ? "rotate-180" : ""}`}
@@ -247,7 +250,7 @@ export function SyllabusModuleCard({
                   d="M19 9l-7 7-7-7"
                 />
               </svg>
-            </div>
+            </button>
           )}
         </div>
       </div>

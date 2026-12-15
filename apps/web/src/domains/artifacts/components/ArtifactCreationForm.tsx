@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useId, useRef, useState } from 'react';
+import { useUnsavedWarning } from '@/hooks/useUnsavedWarning';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Sparkles, Upload, ArrowRight, BookOpen, Users, Target, Settings, ChevronDown, CheckCircle2 } from 'lucide-react';
@@ -55,6 +56,8 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
     const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
     const [deliveryConfig, setDeliveryConfig] = useState<DeliveryConfig>(() => deliveryConfigSchema.parse({}));
     const [documentDraftId, setDocumentDraftId] = useState('');
+    const [completed, setCompleted] = useState(false);
+    const [storageChanged, setStorageChanged] = useState(false);
     const [savingDraft, setSavingDraft] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const submission = useRef({ pending: false, requestId: '' });
@@ -75,10 +78,14 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
     const router = useRouter();
     const videoDurationValidation = videoDurationPolicySchema.safeParse(videoDurationPolicy);
     const live = deliveryConfig.mode !== 'NEXUS';
+    const dirty = Object.values(formData).some(value => value.trim().length > 0) || live || storageChanged ||
+        JSON.stringify(videoDurationPolicy) !== JSON.stringify(createDefaultVideoDurationPolicy());
+    useUnsavedWarning(dirty && !documentDraftId && !completed);
     const deliveryValidation = !live || deliveryConfigSchema.safeParse(deliveryConfig).success;
     const isGenerateDisabled = isLoading || savingDraft || Boolean(documentDraftId) || !formData.description.trim() || !deliveryValidation || (deliveryConfig.mode !== 'SYNCHRONOUS' && !videoDurationValidation.success);
 
-    const handleCloudStorageProviderChange = useCallback((provider: CloudStorageProvider | null) => {
+    const handleCloudStorageProviderChange = useCallback((provider: CloudStorageProvider | null, changed: boolean) => {
+        setStorageChanged(changed);
         setCloudStorageProvider(provider);
     }, []);
 
@@ -109,7 +116,8 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
                 deliveryConfig,
             });
 
-            if (result.success) {
+            if (result.success && result.artifactId) {
+                setCompleted(true);
                 router.push(`${basePath}/artifacts/${result.artifactId}`);
             } else {
                 submission.current.pending = false;
@@ -341,7 +349,7 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
                                     expectedResults: formData.expectedResults, courseId: formData.courseId,
                                     cloudStorageProvider, videoDurationPolicy: deliveryConfig.mode === 'SYNCHRONOUS' ? createDefaultVideoDurationPolicy() : videoDurationPolicy,
                                 }}
-                                disabled={isLoading} onBusy={setSavingDraft} deliveryConfig={deliveryConfig} onCreated={setDocumentDraftId} />
+                                disabled={isLoading || !deliveryValidation} onBusy={setSavingDraft} deliveryConfig={deliveryConfig} onCreated={setDocumentDraftId} />
 
                           </>
                         ) : (
@@ -350,6 +358,7 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
                                     setIsLoading(true);
                                     try {
                                         await configureCreatedArtifactDeliveryAction(artifactId, deliveryConfig);
+                                        setCompleted(true);
                                         router.push(`${basePath}/artifacts/${artifactId}`);
                                     } finally { setIsLoading(false); }
                                 }}

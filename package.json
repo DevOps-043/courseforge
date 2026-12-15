@@ -15,7 +15,10 @@
       "@vercel/nft": "1.11.15",
       "minimatch@^10.0.0": "11.0.9"
     },
-    "cross-spawn": "7.1.2"
+    "cross-spawn": "7.1.2",
+    "@remotion/renderer": {
+      "ws": "^8.23.0"
+    }
   },
   "scripts": {
     "test:video-integrity-dispatch": "tsc -p apps/web/tsconfig.video-integrity-dispatch-test.json && node --test apps/web/.tmp/video-integrity-dispatch-tests/apps/web/tests/video-integrity-dispatch.test.js scripts/test-video-integrity-packaging.mjs && npm run test:video-integrity-worker -w apps/api && npm run test:video-integrity -w apps/api",

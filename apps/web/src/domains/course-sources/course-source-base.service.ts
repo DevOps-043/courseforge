@@ -36,7 +36,7 @@ export async function reserveDocumentaryBase(
     throw new CourseSourceError(409, "Este curso ya tiene una Base. Usa la revisión de Base para regenerarla.");
   }
 
-  if (state === "DRAFT" && (generation_metadata?.draft_revision ?? null) !== (input.revision ?? null)) {
+  if ((generation_metadata?.draft_revision ?? null) !== (input.revision ?? null)) {
     throw new CourseSourceError(409, "El borrador cambió. Actualiza la ficha antes de generar Base.");
   }
   const settings = await readCourseSourcePolicy(admin, artifactId);

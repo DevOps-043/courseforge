@@ -4,6 +4,7 @@ import { APP_CONFIG } from '@/config/app';
 import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { guardCourseLink } from '@/hooks/useUnsavedWarning';
 import { usePathname } from 'next/navigation';
 import {
   ChevronLeft,
@@ -50,6 +51,7 @@ function SidebarNavItem({ href, icon, label, isActive, isCollapsed, onNavigate }
   return (
     <Link
       href={href}
+      onNavigate={guardCourseLink}
       onClick={onNavigate}
       aria-current={isActive ? 'page' : undefined}
       className={`${styles.navItem} ${isActive ? styles.navItemActive : ''}`}
@@ -226,7 +228,7 @@ export default function SharedSidebarLayout({
                 <OrganizationSwitcher onSwitch={() => setIsUserMenuOpen(false)} />
                 <div className={styles.menuDivider} />
                 <p className={styles.menuLabel}>Cuenta</p>
-                <Link className={styles.menuItem} href={`${basePath}/profile`} onClick={() => setIsUserMenuOpen(false)}>
+                <Link onNavigate={guardCourseLink} className={styles.menuItem} href={`${basePath}/profile`} onClick={() => setIsUserMenuOpen(false)}>
                   <User size={16} aria-hidden="true" />
                   Editar perfil
                 </Link>

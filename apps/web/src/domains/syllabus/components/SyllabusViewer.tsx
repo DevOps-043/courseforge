@@ -131,7 +131,7 @@ export function SyllabusViewer({
     if (saveInFlight.current || editingModuleIdx !== null || !isEditable) return;
     try {
       const next = reorderSyllabus(modules, from, to);
-      if (next !== modules && await saveModules(next) && from.lesson === undefined) {
+      if (next !== modules && await saveModules(next) && from.module !== to.module) {
         setExpandedModules([to.module]);
       }
     } catch (error) {
@@ -279,7 +279,7 @@ export function SyllabusViewer({
 
       {activeTab === "SYLLABUS" && (
         <>
-          <div className="flex items-center gap-4 bg-white dark:bg-[var(--engine-surface-solid)] border border-gray-200 dark:border-white/5 p-4 rounded-xl text-sm justify-between">
+          <div className="flex flex-wrap items-center gap-4 bg-white dark:bg-[var(--engine-surface-solid)] border border-gray-200 dark:border-white/5 p-4 rounded-xl text-sm justify-between">
             <div className="flex items-center gap-4">
               <div className="flex items-center gap-2 text-gray-600 dark:text-white/70">
                 <svg
@@ -344,7 +344,7 @@ export function SyllabusViewer({
             aria-busy={isSaving}
             className="min-w-0 space-y-4"
           >
-            {isEditable && onSave && editingModuleIdx === null && !isSaving && <p className="text-sm">Arrastra módulos o lecciones para reordenarlos. También puedes usar las flechas. El orden se guarda al moverlos.</p>}
+            {isEditable && onSave && editingModuleIdx === null && !isSaving && <p className="text-sm">Arrastra módulos o lecciones, o usa las flechas. El orden se guarda al moverlos. Si ya tienes agenda o planes, tendrás que revisarlos después del cambio.</p>}
             {visibleModules.map((module, moduleIndex) => {
               const isEditing = editingModuleIdx === moduleIndex;
               const isExpanded =
@@ -354,7 +354,7 @@ export function SyllabusViewer({
                 <SyllabusModuleCard
                   key={module.id || moduleIndex}
                   module={module}
-                  moduleCount={modules.length}
+                  modules={modules}
                   onDragPosition={position => { dragging.current = position; }}
                   onDropPosition={position => {
                     if (dragging.current) void move(dragging.current, dragging.current.lesson === undefined ? { module: position.module } : position);

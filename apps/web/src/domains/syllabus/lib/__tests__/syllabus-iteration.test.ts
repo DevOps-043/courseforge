@@ -1,4 +1,4 @@
-import { reorderSyllabus } from "../reorder-syllabus";
+import { adjacentPosition, reorderSyllabus } from "../reorder-syllabus";
 import type { TemarioEsp02 } from "../../types/syllabus.types";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -61,4 +61,22 @@ test("mover lecciones históricas conserva la identidad original del recorrido",
     ["A", "B"].map(title => ({ title, objective_specific: "Aplicar" })) }];
   const next = reorderSyllabus(modules, { module: 0, lesson: 0 }, { module: 0, lesson: 1 });
   assert.deepEqual(next[0].lessons.map(lesson => lesson.id), ["lesson-1-2", "lesson-1-1"]);
+});
+
+test("las flechas cruzan módulos en ambos sentidos y respetan los límites", () => {
+  const modules = [["a", "b"], ["c"]].map(titles => ({
+    title: "Módulo", objective_general_ref: "Practicar",
+    lessons: titles.map(title => ({ title, objective_specific: "Aplicar" })),
+  }));
+  const from = { module: 0, lesson: 1 };
+  const to = { module: 1, lesson: 0 };
+  assert.deepEqual(adjacentPosition(modules, from, 1), to);
+  assert.equal(adjacentPosition(modules, to, -1), null);
+  const next = reorderSyllabus(modules, from, to);
+  assert.deepEqual(adjacentPosition(next, to, -1), from);
+  const restored = reorderSyllabus(next, to, from);
+  assert.deepEqual(restored[0].lessons.map(l => l.title), ["a", "b"]);
+  const full = { ...modules[1], lessons: Array(20).fill(modules[1].lessons[0]) };
+  assert.equal(adjacentPosition([modules[0], full], from, 1), null);
+  assert.equal(adjacentPosition(modules, { module: 0 }, -1), null);
 });

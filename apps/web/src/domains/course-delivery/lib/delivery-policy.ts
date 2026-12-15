@@ -9,9 +9,8 @@ export function curriculumLessons(modules: unknown): CurriculumLesson[] {
   if (!Array.isArray(modules)) throw new Error("El temario no contiene módulos válidos.");
   return modules.flatMap((module, mi) => {
     if (!module || !Array.isArray(module.lessons)) throw new Error("El módulo no contiene lecciones válidas.");
-    return module.lessons.map((lesson: { id?: string; title: string; objective_specific?: string; estimated_minutes?: number }, li: number) => ({
-      ...(Number.isInteger(lesson.estimated_minutes) && Number(lesson.estimated_minutes) > 0 ? { minutes: lesson.estimated_minutes } : {}),
-      id: lesson.id || `lesson-${mi + 1}-${li + 1}`, title: lesson.title, module: module.title, objective: lesson.objective_specific || lesson.title,
+    return module.lessons.map((lesson: { id?: string; title: string; objective_specific?: string }, li: number) => ({
+      id: lesson.id || `lesson-${mi + 1}-${li + 1}`, title: lesson.title, module: module.title, moduleIndex: mi, objective: lesson.objective_specific || lesson.title,
     }));
   });
 }

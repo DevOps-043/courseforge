@@ -1,0 +1,3 @@
+- [x] Probar y corregir citas, reescritura y plazo.
+- [x] Recuperar edición, diagnóstico y datos de autoría.
+- [x] Registrar verificación local.

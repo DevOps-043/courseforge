@@ -1,0 +1,16 @@
+## ADDED Requirements
+
+### Requirement: Recuperación documental
+El sistema SHALL mantener la validación literal y el plazo al recuperar Base.
+
+#### Scenario: Cita inválida
+- **WHEN** falla una cita en Base, Temario o Plan y queda tiempo
+- **THEN** se permite una corrección de la revisión sobre la misma salida
+
+#### Scenario: Contenido insuficiente
+- **WHEN** Base carece de respaldo y queda tiempo
+- **THEN** se reescribe una vez con público y resultados y se revisa antes de guardar
+
+#### Scenario: Rechazo definitivo
+- **WHEN** falla la revisión final
+- **THEN** se muestra un diagnóstico seguro y se permite editar con revisión vigente sin perder lotes compatibles

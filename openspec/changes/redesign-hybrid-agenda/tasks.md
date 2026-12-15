@@ -1,0 +1,3 @@
+- [x] Probar distribución y edición.
+- [x] Implementar propuesta, reparto y recorrido en ambos modos.
+- [x] Verificar guardado, teclado, diseño y documentación.

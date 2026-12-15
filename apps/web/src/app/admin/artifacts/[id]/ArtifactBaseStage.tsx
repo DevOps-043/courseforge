@@ -15,9 +15,8 @@ import {
   X,
 } from "lucide-react";
 import { REVIEWER_ROLE_SET } from "@/lib/pipeline-constants";
-import { baseGroundingMessage } from "@/lib/grounding-rejection-diagnostic";
 import { generationFailureMessage } from "@/lib/pipeline-generation-policy";
-import { CourseSourceBaseStart } from "@/domains/course-sources/CourseSourceBaseStart";
+import { groundingRejectionDiagnostic } from "@/lib/grounding-rejection-diagnostic";
 import type {
   ArtifactDisplayProfile,
   ArtifactEditedContent,
@@ -78,23 +77,27 @@ export function ArtifactBaseStage({
   const initialDocumentaryBase = documentaryDraft &&
     ["DRAFT", "ESCALATED"].includes(artifact.state) && !hasReviewableContent;
   if (artifact.state === "GENERATING") return null;
-  if (initialDocumentaryBase && artifact.state === "DRAFT") {
-    return <DocumentaryDraftEditor key={artifact.id} artifactId={artifact.id}
-      title={artifact.idea_central || ""} metadata={artifact.generation_metadata}
-      onStarted={onDocumentaryBaseStarted} />;
-  }
+  const rejection = groundingRejectionDiagnostic(validation.diagnostics?.groundingReason);
+  const guidance = rejection?.code === "UNSUPPORTED_OUTPUT"
+    ? "Ajusta el propósito a lo que cubren tus documentos o añade fuentes y vuelve a intentarlo."
+    : "Reintenta Base con las mismas fuentes para volver a comprobar las citas.";
   const billingBlocked = validation.diagnostics?.stage === "generation" && validation.diagnostics.status === 402;
+  const failures = validation.results.filter((result) => result.code === "GENERATION_FAILED").map((result) => (
+        <div key={result.code} role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 text-red-800 dark:bg-red-950 dark:text-red-200">
+          {rejection ? rejection.message + " " + guidance : billingBlocked ? generationFailureMessage({ status: 402 }) : result.message}
+        </div>
+      ));
+  if (initialDocumentaryBase) {
+    return <>
+      {failures}
+      <DocumentaryDraftEditor key={artifact.id} artifactId={artifact.id}
+        title={artifact.idea_central || ""} metadata={artifact.generation_metadata}
+        retry={artifact.state === "ESCALATED"} onStarted={onDocumentaryBaseStarted} />
+    </>;
+  }
   return (
     <>
-      {validation.results.filter((result) => result.code === "GENERATION_FAILED").map((result) => (
-        <div key={result.code} role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 text-red-800 dark:bg-red-950 dark:text-red-200">
-          {billingBlocked ? generationFailureMessage({ status: 402 }) : baseGroundingMessage(validation.diagnostics?.groundingReason) ?? result.message}
-        </div>
-      ))}
-      {initialDocumentaryBase && <CourseSourceBaseStart artifactId={artifact.id}
-        initialDescription={artifact.generation_metadata?.original_input?.description}
-        retry={artifact.state === "ESCALATED"}
-        onStarted={onDocumentaryBaseStarted} />}
+      {failures}
       <div className="flex items-center gap-4">
         {["content", "validation"].map((tab) => (
           <button

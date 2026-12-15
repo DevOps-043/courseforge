@@ -62,7 +62,7 @@ export async function restoreDeliveryDraft(admin: SupabaseClient, workspace: Del
   return saveDeliveryWorkspace(admin, workspace, preview.document);
 }
 
-export async function editDelivery(admin: SupabaseClient, workspace: DeliveryWorkspace, kind: "CONFIG" | "AGENDA" | "HYBRID_ROUTE" | "PLAN" | "MATERIALS", value: unknown, sessionId?: string) {
+export async function editDelivery(admin: SupabaseClient, workspace: DeliveryWorkspace, kind: "CONFIG" | "AGENDA" | "HYBRID_ROUTE" | "PLAN" | "MATERIALS", value: unknown, sessionId?: string, syllabusHash?: string) {
   const document = structuredClone(workspace.document);
   const context = await readDeliveryContext(admin, workspace.artifact_id, workspace.organization_id);
   if (kind === "CONFIG") {
@@ -73,13 +73,14 @@ export async function editDelivery(admin: SupabaseClient, workspace: DeliveryWor
     document.staleMaterials = document.agenda.map(session => session.id);
   } else {
     const changed = Boolean(document.syllabusHash && document.syllabusHash !== context.syllabusHash);
-    if (!context.syllabusApproved || (changed && kind !== "HYBRID_ROUTE")) throw new Error("El temario cambió. Regenera la agenda antes de editar sus dependencias.");
+    const replacingAgenda = kind === "HYBRID_ROUTE" || (kind === "AGENDA" && document.config.mode === "SYNCHRONOUS");
+    if (!context.syllabusApproved || (syllabusHash && syllabusHash !== context.syllabusHash) ||
+        (changed && !(replacingAgenda && syllabusHash === context.syllabusHash))) {
+      throw new Error("El temario cambió. Actualiza la ficha y vuelve a proponer la agenda.");
+    }
     if (kind === "HYBRID_ROUTE") {
       if (document.config.mode !== "HYBRID") throw new Error("El recorrido combinado requiere modalidad híbrida.");
-      const parsed = z.object({ agenda: agendaSchema, route: hybridRouteSchema, syllabusHash: z.string().optional() }).strict().parse(value);
-      if ((changed || parsed.syllabusHash !== undefined) && parsed.syllabusHash !== context.syllabusHash) {
-        throw new Error("El temario cambió. Actualiza el estado y revisa los destinos antes de guardar.");
-      }
+      const parsed = z.object({ agenda: agendaSchema, route: hybridRouteSchema }).strict().parse(value);
       requireValid(agendaIssues(parsed.agenda, context.lessons, document.config.sessionCount, false));
       requireValid(hybridRouteIssues(parsed.route, parsed.agenda, context.lessons));
       if (!changed && document.hybridRoute && deliveryHash(parsed.agenda) === deliveryHash(document.agenda) && deliveryHash(parsed.route) === deliveryHash(document.hybridRoute)) return workspace.revision;
@@ -118,11 +119,11 @@ export async function editDelivery(admin: SupabaseClient, workspace: DeliveryWor
     } else if (kind === "AGENDA") {
       document.agenda = agendaSchema.parse(value);
       requireValid(agendaIssues(document.agenda, context.lessons, document.config.sessionCount, document.config.mode !== "HYBRID"));
-      if (document.hybridRoute) requireValid(hybridRouteIssues(document.hybridRoute, document.agenda, context.lessons));
+      if (document.config.mode === "HYBRID" && document.hybridRoute) requireValid(hybridRouteIssues(document.hybridRoute, document.agenda, context.lessons));
       document.syllabusHash = context.syllabusHash;
       for (const session of document.agenda) {
         const previous = workspace.document.agenda.find(item => item.id === session.id);
-        if (!previous || deliveryHash(previous) !== deliveryHash(session)) {
+        if (changed || !previous || deliveryHash(previous) !== deliveryHash(session)) {
           document.stalePlans = [...new Set([...document.stalePlans, session.id])];
           document.staleMaterials = [...new Set([...document.staleMaterials, session.id])];
         }

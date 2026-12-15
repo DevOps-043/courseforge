@@ -429,6 +429,7 @@ test("cursos históricos no reciben snapshots; política vacía y revisión pend
   );
 });
 
+
 test("Base corrige una cita literal una sola vez y nunca acepta contenido sin respaldo", async () => {
   const base = { ...context, stage: "BASE" as const };
   const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number, prompt: string) => {
@@ -443,3 +444,16 @@ test("Base corrige una cita literal una sola vez y nunca acepta contenido sin re
   assert.equal(rejected.calls(), 1);
   assert.equal(rejected.effects.some(item => item.name === "attest_course_source_generation"), false);
 });
+
+for (const stage of ["BASE", "SYLLABUS", "PLAN"] as const) {
+  test(stage + " corrige solo una cita y respeta el plazo", async () => {
+    const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number) =>
+      attempt === 1 ? { ...grounding, citations: [] } : grounding);
+    const review = (deadline: number) => current.service.attestCourseGeneration(
+      current.database, { ...context, stage }, output, "modelo", deadline);
+    await assert.rejects(review(Date.now()), { status: 503 });
+    assert.equal(current.calls(), 0);
+    assert.equal(await review(Date.now() + 30000), id(3));
+    assert.equal(current.calls(), 2);
+  });
+}

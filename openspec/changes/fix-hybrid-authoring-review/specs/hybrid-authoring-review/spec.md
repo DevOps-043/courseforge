@@ -15,6 +15,10 @@ El sistema SHALL conservar los campos del borrador documental, controlar cambios
 - **WHEN** el autor organiza la agenda
 - **THEN** identifica destinos por módulo y distingue la programación posterior en Academy
 
+#### Scenario: Trasladar con teclado
+- **WHEN** el autor usa las flechas en los extremos de un módulo
+- **THEN** puede pasar la lección al módulo vecino sin vaciar el origen ni superar veinte lecciones y ve el aviso de revisión antes de moverla
+
 ### Requirement: Propuesta, revisión y perfiles
 El sistema SHALL preparar una distribución editable desde Base y verificar al guardar la revisión del temario y el ámbito de los componentes.
 

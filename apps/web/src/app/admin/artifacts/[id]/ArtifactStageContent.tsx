@@ -102,7 +102,7 @@ export function ArtifactStageContent({
   const mode = delivery.snapshot?.workspace.document.config.mode || "NEXUS";
   const sessions = mode !== "NEXUS";
   const nexus = mode !== "SYNCHRONOUS";
-  const sessionPanel = <DeliveryStagePanel controller={delivery} stage={currentStep} />;
+  const sessionPanel = <DeliveryStagePanel controller={delivery} stage={currentStep} onBase={() => setCurrentStep(1)} />;
   const academyLessonIds = new Set(delivery.snapshot?.workspace.document.hybridRoute?.flatMap(item => item.kind === "ASYNCHRONOUS" ? item.lessonIds : []) || []);
   const productionDocument = delivery.snapshot?.workspace.document;
   const productionScope = useMemo(() => productionDocument ? deliveryProductionScope(productionDocument) : null, [productionDocument]);
@@ -145,14 +145,16 @@ export function ArtifactStageContent({
     return (
       <div className={STAGE_WRAPPER}>
         <CourseSourceLibrary artifactId={artifact.id} />
-        <SyllabusGenerationContainer
-          artifactId={artifact.id}
-          initialObjetivos={artifact.objetivos || []}
-          initialIdeaCentral={artifact.idea_central || ""}
-          onSyllabusSaved={sessions ? () => { void delivery.refresh(); } : undefined}
-          onNext={() => setCurrentStep(3)}
-          profile={profile}
-        />
+        <section id="revision-temario" aria-label="Revisión del temario" tabIndex={-1} className="scroll-mt-24">
+          <SyllabusGenerationContainer
+            artifactId={artifact.id}
+            initialObjetivos={artifact.objetivos || []}
+            initialIdeaCentral={artifact.idea_central || ""}
+            onSyllabusSaved={sessions ? () => { void delivery.refresh(); } : undefined}
+            onNext={() => setCurrentStep(3)}
+            profile={profile}
+          />
+        </section>
         {sessions && sessionPanel}
       </div>
     );

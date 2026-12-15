@@ -14,7 +14,7 @@ export const deliveryCommandSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("RESTORE_DRAFT"), revision: z.number().int().nonnegative(), sourceRevision: z.number().int().positive(), sourceHash: z.string().regex(/^[a-f0-9]{64}$/) }).strict(),
   z.object({action:z.literal("LIVE_TARGETS"),revision:z.number().int().nonnegative()}).strict(),
   z.object({action:z.literal("DELIVER"),revision:z.number().int().nonnegative(),sourceSessionId:z.uuid(),target:z.object({organization_slug:z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(100),session_id:z.uuid(),course_id:z.uuid()}).strict()}).strict(),
-  z.object({ action: z.literal("SAVE"), revision: z.number().int().nonnegative(), kind: z.enum(["CONFIG", "AGENDA", "HYBRID_ROUTE", "PLAN", "MATERIALS"]), sessionId: z.uuid().optional(), value: z.unknown() }).strict(),
+  z.object({ action: z.literal("SAVE"), revision: z.number().int().nonnegative(), kind: z.enum(["CONFIG", "AGENDA", "HYBRID_ROUTE", "PLAN", "MATERIALS"]), sessionId: z.uuid().optional(), syllabusHash: z.string().regex(/^[a-f0-9]{64}$/).optional(), value: z.unknown() }).strict(),
   z.object({ action: z.literal("GENERATE"), revision: z.number().int().nonnegative(), operation: z.enum(["AGENDA", "PLAN", "MATERIALS"]) }).strict(),
   z.object({ action: z.literal("RETRY_UNIT"), revision: z.number().int().nonnegative(), runId: z.uuid(), unitId: z.uuid() }).strict(),
   z.object({ action: z.literal("APPROVE"), revision: z.number().int().nonnegative(), operation: z.enum(["PLAN", "MATERIALS"]) }).strict(),
@@ -85,7 +85,7 @@ export async function executeDeliveryCommand(artifactId: string, input: z.infer<
       sessions: preview.document.agenda.map(session => ({ title: session.title, minutes: session.minutes })),
       pendingPlans: preview.document.stalePlans.length, pendingMaterials: preview.document.staleMaterials.length };
   }
-  if (input.action === "SAVE") return { revision: await editDelivery(admin, workspace, input.kind, input.value, input.sessionId) };
+  if (input.action === "SAVE") return { revision: await editDelivery(admin, workspace, input.kind, input.value, input.sessionId, input.syllabusHash) };
   if (input.action === "APPROVE") return { revision: await approveDelivery(admin, workspace, input.operation, tenant.userId) };
   if (input.action === "REGENERATE") {
     if (!workspace.document.agenda.some(session => session.id === input.sessionId)) throw new Error("Sesión ajena al curso.");

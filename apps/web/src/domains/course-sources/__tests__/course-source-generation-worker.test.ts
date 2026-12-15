@@ -5,20 +5,22 @@ import { ArtifactBaseGenerationSchema } from "../../artifacts/lib/artifact-base-
 import { markArtifactGenerationFailed } from "../../artifacts/lib/artifact-generation-failure";
 import { BASE_BATCH_LIMITS } from "../course-source-base-batches";
 import { CourseSourceError, DocumentaryBaseBatchError, DocumentaryBasePendingError } from "../course-source-error";
+import * as generation from "../course-source-generation";
+import * as sourceErrors from "../course-source-error";
 import * as webSearch from "../../../shared/ai/openai-web-search";
 import * as textModels from "../../../shared/ai/text-model-provider";
 import {
   courseSourcePrompt,
-  validateSourceGrounding,
   type CourseGenerationContext,
 } from "../course-source-generation";
 
-async function runDocumentaryBase(outcome: "success" | "reject" | "continue" | "duplicate" | "provider_error" | "web" = "success") {
+async function runDocumentaryBase(outcome: "citation" | "rewrite" | "twice" | "expired" | "success" | "reject" | "continue" | "duplicate" | "provider_error" | "web" = "success") {
   const writes: Record<string, unknown>[] = [];
   const requests: Record<string, unknown>[] = [];
   const providerErrors: unknown[] = [];
   const webRequests: Record<string, unknown>[] = [];
   let checked = 0;
+  let receipts = 0;
   const context: CourseGenerationContext = {
     snapshotId: "snapshot",
     artifactId: "artifact",
@@ -75,6 +77,12 @@ async function runDocumentaryBase(outcome: "success" | "reject" | "continue" | "
   };
   const database = {
     rpc: async (name: string, input: Record<string, unknown>) => {
+      if (name === "course_source_snapshot_current") return { data: true, error: null };
+      if (name === "attest_course_source_generation") {
+        assert.deepEqual(JSON.parse(JSON.stringify(input.p_output)), content);
+        receipts++;
+        return { data: "receipt", error: null };
+      }
       assert.equal(name, "record_documentary_base_progress");
       assert.equal(input.p_execution, "run");
       assert.equal(input.p_organization, "organization");
@@ -88,6 +96,37 @@ async function runDocumentaryBase(outcome: "success" | "reject" | "continue" | "
     },
   };
   const phases: unknown[] = [];
+  const auditor = load<{ attestCourseGeneration: unknown }>(
+    "src/domains/course-sources/course-source-generation.service.ts", {
+      "../../lib/server/operational-logger": { createOperationalLogger: () => ({ error() {} }) },
+      "../../../netlify/functions/shared/bootstrap": { resolveAiModel: (model: string) => model },
+      "../../shared/ai/usage-telemetry": { recordAiSdkUsage: async () => {}, recordAiFailure: async () => {} },
+      "./course-source-review.service": { readCourseSourcePolicy: async () => ({ organization_id: "organization" }) },
+      "./course-source-error": sourceErrors,
+      "./course-source-generation": generation,
+      "./course-source-material-set": {},
+      "./course-source-base-batches": { BASE_BATCH_LIMITS },
+      ai: {
+        generateObject: async () => {
+          checked++;
+          const supported = outcome !== "twice" && outcome !== "expired" && !(outcome === "rewrite" && checked === 1);
+          const invalidQuote = outcome === "reject" || (outcome === "citation" && checked === 1);
+          return {
+            object: {
+              supported,
+              explanation: "Detalle privado del auditor",
+              citations: [{
+                sourceId: context.sources[0].id,
+                quote: invalidQuote ? "Cita privada que no coincide con el fragmento." : context.sources[0].text,
+                claim: content.objetivos[0],
+              }],
+            },
+            usage: {},
+          };
+        },
+      },
+    }, { AbortSignal },
+  );
   const worker = load<{
     handler: (event: unknown) => Promise<{ statusCode: number }>;
   }>(
@@ -171,34 +210,13 @@ async function runDocumentaryBase(outcome: "success" | "reject" | "continue" | "
           await options.onProgress({ confirmed: 23, total: 23 });
           return context;
         },
-        attestCourseGeneration: async (
-          _admin: unknown,
-          received: unknown,
-          output: unknown,
-        ) => {
-          if (outcome === "web") return null;
-          assert.equal(received, context);
-          assert.deepEqual(JSON.parse(JSON.stringify(output)), content);
-          checked++;
-          if (outcome === "reject") {
-            validateSourceGrounding(context, output, {
-              supported: true,
-              explanation: "Detalle privado del auditor",
-              citations: [{
-                sourceId: context.sources[0].id,
-                quote: "Cita privada que no coincide con el fragmento.",
-                claim: content.objetivos[0],
-              }],
-            });
-          }
-          return "receipt";
-        },
+        attestCourseGeneration: auditor.attestCourseGeneration,
       },
       "../../src/domains/course-sources/course-source-generation": {
         courseSourcePrompt,
       },
     },
-    { AbortSignal },
+    { AbortSignal, Date: class extends Date { static now() { return Date.now() + (outcome === "expired" && checked ? 900000 : 0); } } },
   );
   const result = await worker.handler({
     httpMethod: "POST",
@@ -206,10 +224,10 @@ async function runDocumentaryBase(outcome: "success" | "reject" | "continue" | "
       artifactId: "artifact",
       runId: "run",
       organizationId: "organization",
-      ...(queued ? { continuation: true, documentary: true } : { formData: { title: "Accesos", description: "Seguridad" } }),
+      ...(queued ? { continuation: true, documentary: true } : { formData: { title: "Accesos", description: "Seguridad", targetAudience: "Administradores", expectedResults: "Asignar roles" } }),
     }),
   });
-  return { result, requests, checked, writes, phases, invocationActions, dispatches, providerErrors, webRequests };
+  return { result, requests, checked, receipts, writes, phases, invocationActions, dispatches, providerErrors, webRequests };
 }
 
 test("Base usa Responses para búsqueda y respaldo OpenAI con los modelos configurados", async () => {
@@ -252,7 +270,7 @@ test("Base documental omite investigación en principal/fallback incluso con pro
 test("Base registra el motivo de verificación sin guardar la salida rechazada ni texto privado", async () => {
   const { result, checked, writes, phases, webRequests } = await runDocumentaryBase("reject");
   assert.equal(result.statusCode, 500);
-  assert.equal(checked, 1);
+  assert.equal(checked, 2);
   assert.equal(webRequests.length, 0);
   assert.equal(phases.at(-1), "verifying");
   assert.ok(writes.every((write) => !("source_evidence_id" in write) && !("objetivos" in write)));
@@ -291,4 +309,35 @@ test("un despacho duplicado queda fuera de lectura y redacción", async () => {
   assert.equal(result.statusCode, 200);
   assert.deepEqual(invocationActions, ["claim"]);
   for (const effects of [writes, phases, requests, dispatches]) assert.equal(effects.length, 0);
+});
+
+test("Base reescribe una vez y conserva la autoría con plantilla antigua", async () => {
+  const { requests, checked, writes } = await runDocumentaryBase("rewrite");
+  assert.equal(checked, 2);
+  assert.equal(requests.length, 3);
+  assert.match(String(requests[0].prompt), /Administradores/);
+  assert.match(String(requests[0].prompt), /Asignar roles/);
+  assert.match(String(requests[2].prompt), /reescribe/i);
+  assert.equal(writes.at(-1)?.source_evidence_id, "receipt");
+});
+
+for (const outcome of ["twice", "expired"] as const) {
+  test("Base limita la reescritura y conserva el motivo " + outcome, async () => {
+    const { requests, checked, writes } = await runDocumentaryBase(outcome);
+    assert.equal(checked, outcome === "expired" ? 1 : 2);
+    assert.equal(requests.length, checked + 1);
+    assert.equal(writes.at(-1)?.state, "ESCALATED");
+    assert.match(JSON.stringify(writes.at(-1)), /UNSUPPORTED_OUTPUT/);
+    assert.ok(writes.every(write => !("objetivos" in write)));
+  });
+}
+
+test("una cita corregida guarda Base con un recibo y sin reescribir", async () => {
+  const { result, checked, receipts, requests, writes } = await runDocumentaryBase("citation");
+  assert.equal(result.statusCode, 200);
+  assert.equal(checked, 2);
+  assert.equal(receipts, 1);
+  assert.equal(requests.length, 2); // Principal indisponible y generación de respaldo.
+  assert.equal(writes.at(-1)?.state, "APPROVED");
+  assert.equal(writes.at(-1)?.source_evidence_id, "receipt");
 });
