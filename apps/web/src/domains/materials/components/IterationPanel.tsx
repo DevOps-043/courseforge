@@ -150,6 +150,10 @@ export function IterationPanel({
             <p className="text-xs text-orange-700 dark:text-orange-400 mb-3">
                 Puedes agregar comentarios específicos para guiar la regeneración.
             </p>
+            <p className="text-xs text-orange-700 dark:text-orange-400 mb-3">
+                Al iniciar la corrección se retira la aprobación anterior del paquete.
+                Los materiales deberán validarse y pasar una nueva revisión QA.
+            </p>
 
             <textarea
                 value={instructions}

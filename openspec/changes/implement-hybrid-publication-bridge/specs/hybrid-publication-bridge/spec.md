@@ -27,11 +27,29 @@ así como módulos, lecciones y sesiones por IDs estables independientes del ord
 - **WHEN** el paquete declara un archivo que Academy no puede verificar para esa organización, artefacto y publicación
 - **THEN** el receptor SHALL rechazar la entrega sin emitir confirmación RECEIVED
 
+#### Scenario: Video alojado en YouTube o Vimeo
+- **WHEN** una lección de Academy usa un ID del proveedor seleccionado o un enlace HTTPS reconocido, incluso un enlace guardado como video directo
+- **THEN** Architect SHALL emitir el proveedor y el ID del video en el paquete sin transferir un archivo
+- **AND** Architect SHALL rechazar referencias externas inválidas para el proveedor seleccionado e identificar la lección
+- **AND** los archivos directos y adjuntos SHALL conservar la validación de custodia
+
+#### Scenario: Render final interno enviado a revisión
+- **WHEN** el publicador confirma el envío a revisión y el video de una lección de Academy es un MP4 final de HyperFrames pendiente de QA
+- **THEN** Architect SHALL admitirlo solo si es la referencia única del componente vigente y conserva la evidencia de integridad emitida por el servidor
+- **AND** el worker SHALL verificar nuevamente el alcance y comprobar el tamaño y la huella al transferir el archivo destinado al video de la lección
+- **AND** la decisión de Academy seguirá pendiente de revisión humana
+
 #### Scenario: Video asíncrono grande
 - **WHEN** un video original de Academy supera 25 MiB y el receptor anuncia soporte de hasta 256 MiB por video y 1 GiB por publicación
 - **THEN** Architect SHALL transferir el original por partes a la reserva privada
+- **AND** usará la ruta TUS firmada de Storage para crear, consultar y continuar la carga
 - **AND** Academy SHALL verificar tamaño, tipo y SHA-256 antes de confirmar la custodia
 - **AND** los adjuntos y materiales del aula conservarán su límite de 25 MiB por archivo
+
+#### Scenario: Reintento tras fallar la carga
+- **WHEN** el envío sigue pendiente y vence la reserva de ejecución del worker
+- **THEN** la función programada SHALL volver a despachar el envío firmado con el mismo UUID y revisión
+- **AND** Architect consultará el estado de esa publicación en Academy antes de repetir la transferencia
 
 #### Scenario: Video aprobado compartido entre artefactos
 - **WHEN** varias lecciones de un taller refieren el mismo MP4 de otro artefacto y existe una autorización de servidor para ese taller, organización, archivo y huella
@@ -55,6 +73,39 @@ incluidos los agregados a un paquete v1. Un paquete v2 MUST NOT usar el importad
 #### Scenario: Importación legacy sobre curso híbrido
 - **WHEN** una revisión v1 apunta a un curso ya vinculado por identidad v2
 - **THEN** el importador SHALL rechazarla antes de modificar el curso o sus contenidos
+
+#### Scenario: Publicación de un taller híbrido desde Architect
+- **WHEN** el autor abre Publicar en un taller híbrido
+- **THEN** Architect SHALL mostrar el envío del paquete híbrido a Academy y la entrega a un aula de Hub como acciones distintas
+- **AND** el envío a Academy SHALL exigir video para todo su tramo del recorrido aprobado
+- **AND** la interfaz SHALL mostrar la recepción y la aprobación a partir del recibo v2
+
+#### Scenario: Revisión previa del envío híbrido
+- **WHEN** el autor abre el resumen de envío híbrido
+- **THEN** Architect SHALL mostrar el avance de videos de Academy, las lecciones con faltantes, las sesiones previstas y las lecciones exclusivas de Hub
+- **AND** la programación de sesiones no es requisito para confirmar el envío a revisión
+- **AND** cuando falte un requisito de Academy, el autor podrá conservar el borrador en Architect si el envío no está en curso o a la espera de decisión
+
+#### Scenario: Intención de envío incompatible
+- **WHEN** la modalidad solicitada no coincide con la modalidad guardada del curso
+- **THEN** Architect SHALL rechazar la solicitud antes de formar o encolar el paquete
+- **AND** una solicitud anterior sin modalidad explícita SHALL conservar solamente la intención de envío asíncrono
+
+#### Scenario: Academy deniega la negociación del envío
+- **WHEN** Academy rechaza la autorización antes de recibir el paquete
+- **THEN** Architect SHALL mostrar el motivo y la referencia de soporte disponible en la pantalla de publicación
+- **AND** SHALL distinguir el rechazo del vínculo o revisor de la falta de habilitación del instructor
+- **AND** SHALL conservar el borrador para reintentar después de corregir la configuración
+
+#### Scenario: Comprobación al elegir la modalidad híbrida
+- **WHEN** un usuario autorizado elige la modalidad híbrida en Base
+- **THEN** Architect SHALL comprobar el vínculo, el slug y el acceso del usuario en Academy sin guardar la configuración ni encolar una publicación
+- **AND** SHALL ofrecer un reintento y conservar la negociación obligatoria de publicación con el instructor definitivo
+
+#### Scenario: Cambio de un vínculo ya registrado
+- **WHEN** se modifica un vínculo o el slug o vigencia de su destino en Academy
+- **THEN** Academy SHALL registrar el cambio con los UUID de organización, el momento y el rol de base de datos para correlación operativa
+- **AND** operaciones SHALL poder detectar un destino inactivo, incompatible o ausente mediante una consulta de solo lectura
 
 ### Requirement: Aprobación atómica y autorizada
 Academy SHALL aprobar una revisión en una transacción autorizada por organización,

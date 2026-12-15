@@ -13,6 +13,26 @@ import { documentFixture } from "./delivery-documents.fixture";
 const key = "clave-sintética";
 const id = (value: number) => `10000000-0000-4000-8000-${String(value).padStart(12, "0")}`;
 
+test("la negociación distingue el vínculo o revisor de un instructor no habilitado", async () => {
+  const request = {
+    actor_id: id(1), organization_id: id(2), organization_slug: "empresa-prueba",
+    instructor_email: "instructor@example.test",
+  };
+  const negotiateWith = (status: number, error: string) => negotiateHybridPublication(request, {
+    base: "https://academy.example.test", key,
+    fetch: async () => Response.json({ error }, { status }),
+  });
+
+  await assert.rejects(
+    negotiateWith(403, "HYBRID_PUBLICATION_FORBIDDEN"),
+    /vínculo entre organizaciones.*membresía activa de administrador o propietario/,
+  );
+  await assert.rejects(
+    negotiateWith(409, "HYBRID_PUBLICATION_INSTRUCTOR_FORBIDDEN"),
+    /instructor seleccionado no está habilitado/,
+  );
+});
+
 function input() {
   const { workspace, context, session } = documentFixture();
   workspace.document.config.mode = "HYBRID";
@@ -53,6 +73,50 @@ test("arma el paquete desde currículo, tramo de Academy y preparación aprobada
   assert.doesNotMatch(JSON.stringify(payload.session_preparations[0].template.quizzes), /RESERVADA|sourceRefs|blockId/);
   assert.equal(payload.session_preparations[0].revision, source.workspace.document.materialsApproval?.revision);
   assert.deepEqual(await buildHybridPublicationPackage(source), payload);
+});
+
+test("convierte referencias de YouTube y Vimeo al ID admitido sin consultar Storage", async () => {
+  const cases = [
+    ["youtube", "https://www.youtube.com/watch?v=AbCdEfGhIj0", "youtube", "AbCdEfGhIj0"],
+    ["direct", "https://www.youtube.com/shorts/AbCdEfGhIj0", "youtube", "AbCdEfGhIj0"],
+    ["direct", "https://youtu.be/AbCdEfGhIj0?si=sintetico", "youtube", "AbCdEfGhIj0"],
+    ["vimeo", "https://player.vimeo.com/video/123456789", "vimeo", "123456789"],
+    ["direct", "https://vimeo.com/123456789", "vimeo", "123456789"],
+    ["vimeo", "https://vimeo.com/channels/taller-qa/123456789", "vimeo", "123456789"],
+    ["vimeo", "123456789", "vimeo", "123456789"],
+  ] as const;
+  for (const [provider, reference, expectedProvider, expectedId] of cases) {
+    const source = input();
+    const lesson = source.publication.lessons[0];
+    const payload = await buildHybridPublicationPackage({
+      ...source,
+      publication: { ...source.publication, request: { ...source.publication.request, lesson_videos: {
+        [lesson.id]: { lesson_id: lesson.id, lesson_title: lesson.title, module_title: lesson.module_title,
+          video_provider: provider, video_id: reference, duration: 90 },
+      } } },
+    });
+    assert.deepEqual(payload.lessons[0].video, { provider: expectedProvider, video_id: expectedId });
+    assert.deepEqual(payload.assets, []);
+  }
+});
+
+test("rechaza enlaces con dominio ajeno, proveedor distinto y Vimeo con hash de privacidad", async () => {
+  const invalid = [
+    ["youtube", "https://youtube.com.example.test/watch?v=AbCdEfGhIj0", "YouTube"],
+    ["youtube", "https://vimeo.com/123456789", "YouTube"],
+    ["vimeo", "https://player.vimeo.com/video/123456789?h=privado", "Vimeo"],
+  ] as const;
+  for (const [provider, reference, label] of invalid) {
+    const source = input();
+    const lesson = source.publication.lessons[0];
+    await assert.rejects(buildHybridPublicationPackage({
+      ...source,
+      publication: { ...source.publication, request: { ...source.publication.request, lesson_videos: {
+        [lesson.id]: { lesson_id: lesson.id, lesson_title: lesson.title, module_title: lesson.module_title,
+          video_provider: provider, video_id: reference, duration: 90 },
+      } } },
+    }), new RegExp(`«Estudio».*${label}`));
+  }
 });
 
 function inputWithQuiz(content: PublicationComponent["content"]) {
@@ -138,7 +202,7 @@ test("bloquea omisiones del recorrido, IDs posicionales y videos sin referencia 
   missing.publication.lessons[0].auto_video_url = "";
   await assert.rejects(buildHybridPublicationPackage(missing), /video aprobado/);
   missing.publication.lessons[0].auto_video_url = "https://untrusted.example.test/video.mp4";
-  await assert.rejects(buildHybridPublicationPackage(missing), /sin custodia/);
+  await assert.rejects(buildHybridPublicationPackage(missing), /Video de «Estudio».*sin custodia/);
 });
 
 test("admite el video principal grande y conserva el límite de adjuntos", async () => {
@@ -194,6 +258,84 @@ function sharedVideoDb(row: Record<string, unknown>, content: Uint8Array) {
     },
   } as unknown as SupabaseClient;
 }
+
+test("envía a revisión el MP4 final de HyperFrames con integridad verificada y del componente vigente", async () => {
+  const source = input();
+  const { artifact_id, organization_id } = source.workspace;
+  const scope = { artifact_id, organization_id };
+  const component = id(91), renderId = id(92);
+  const content = new Uint8Array([1, 2, 3]);
+  const checksum = createHash("sha256").update(content).digest("hex");
+  const path = `organizations/${organization_id}/artifacts/${artifact_id}/components/${component}/renders/${renderId}/final.mp4`;
+  const publicUrl = `https://storage.example.test/${path}`;
+  const row = {
+    ...scope, id: id(93), provider: "hyperframes", asset_type: "FINAL_VIDEO", material_component_id: component,
+    mime_type: "video/mp4", file_size_bytes: content.length, checksum, qa_status: "READY_FOR_QA",
+    storage_bucket: "production-videos", storage_path: path, public_url: publicUrl,
+    metadata: { integrity_method: "storage-stream-sha256-v1", render_request_id: renderId },
+  };
+  const db = sharedVideoDb(row, content);
+  const lesson = source.publication.lessons[0];
+  lesson.auto_video_url = publicUrl;
+  const components = new Map([[lesson.id, [component]]]);
+  const resolveFile = createHybridPublicationFileResolver(db, scope, components);
+  const publication = await buildHybridPublicationPackage({ ...source, resolveFile });
+  assert.deepEqual(publication.lessons[0].video, { provider: "file", asset_id: row.id });
+  const [asset] = publication.assets;
+  const signal = AbortSignal.timeout(1_000);
+  await assert.rejects(openHybridPublicationAsset(db, publication.source, asset, signal), /no está disponible/);
+  const stream = await openHybridPublicationAsset(db, publication.source, asset, signal, true);
+  const transferred: number[] = [];
+  for await (const part of stream) transferred.push(...part);
+  assert.deepEqual(transferred, Array.from(content));
+
+  const reference = { path: publicUrl, lessonId: lesson.id, purpose: "video" } as const;
+  await assert.rejects(resolveFile({ ...reference, purpose: "attachment" }), /aprobada/);
+  await assert.rejects(createHybridPublicationFileResolver(db, scope, new Map([[lesson.id, [id(94)]]]))(reference), /aprobada/);
+  for (const change of [
+    { metadata: { render_request_id: renderId } }, { qa_status: "REJECTED" },
+    { checksum: null },
+    { provider: "manual" }, { asset_type: "SOURCE_VIDEO" }, { organization_id: id(95) },
+    { storage_path: path.replace(component, id(94)) },
+  ]) {
+    const changedDb = sharedVideoDb({ ...row, ...change }, content);
+    await assert.rejects(createHybridPublicationFileResolver(changedDb, scope, components)(reference), /aprobada/);
+    await assert.rejects(openHybridPublicationAsset(changedDb, publication.source, asset, signal, true), /no está disponible/);
+  }
+
+  const changedBytes = sharedVideoDb(row, new Uint8Array([1, 2, 4]));
+  const corrupted = await openHybridPublicationAsset(changedBytes, publication.source, asset, signal, true);
+  await assert.rejects(corrupted.next(), /cambió/);
+});
+
+test("el MP4 cloud importado espera integridad y se publica después del worker sin cambiar su aprobación", async () => {
+  const source = input();
+  const scope = { artifact_id: source.workspace.artifact_id, organization_id: source.workspace.organization_id };
+  const component = id(91), renderId = id(92);
+  const content = new Uint8Array([1, 2, 3]);
+  const path = `organizations/${scope.organization_id}/artifacts/${scope.artifact_id}/components/${component}/renders/${renderId}/final.mp4`;
+  const row = {
+    ...scope, id: id(93), provider: "hyperframes", asset_type: "FINAL_VIDEO", material_component_id: component,
+    mime_type: "video/mp4", file_size_bytes: content.length, checksum: null as string | null, qa_status: "READY_FOR_QA",
+    storage_bucket: "production-videos", storage_path: path, public_url: `https://storage.example.test/${path}`,
+    metadata: { render_request_id: renderId } as Record<string, unknown>,
+  };
+  const db = sharedVideoDb(row, content);
+  const lesson = source.publication.lessons[0];
+  lesson.auto_video_url = row.public_url;
+  const resolveFile = createHybridPublicationFileResolver(db, scope, new Map([[lesson.id, [component]]]));
+  await assert.rejects(buildHybridPublicationPackage({ ...source, resolveFile }), /integridad verificada/);
+  // Representa las dos evidencias persistidas por el RPC del worker, sin aprobar QA.
+  row.checksum = createHash("sha256").update(content).digest("hex");
+  row.metadata.integrity_method = "storage-stream-sha256-v1";
+  const payload = await buildHybridPublicationPackage({ ...source, resolveFile });
+  assert.equal(row.qa_status, "READY_FOR_QA");
+  assert.deepEqual(payload.lessons[0].video, { provider: "file", asset_id: row.id });
+  const stream = await openHybridPublicationAsset(db, payload.source, payload.assets[0], AbortSignal.timeout(1_000), true);
+  const bytes: number[] = [];
+  for await (const part of stream) bytes.push(...part);
+  assert.deepEqual(bytes, Array.from(content));
+});
 
 test("veinte lecciones comparten un MP4 aprobado una sola vez, con permiso vigente en el outbox", async t => {
   const source = input();
@@ -275,6 +417,9 @@ test("encadena adjuntos con la huella aprobada sin incluir rutas privadas", asyn
   assert.deepEqual(packageV2.assets, [asset]);
   assert.equal(packageV2.lessons[0].attachments[0].asset_id, asset.id);
   assert.ok(!JSON.stringify(packageV2).includes(path));
+  await assert.rejects(buildHybridPublicationPackage({
+    ...request, resolveFile: async () => { throw new Error("Archivo sin custodia"); },
+  }), /Adjunto de «Estudio».*sin custodia/);
   await assert.rejects(buildHybridPublicationPackage({
     ...request, resolveFile: async () => ({ ...asset, sha256: "b".repeat(64) }),
   }), /huella/);

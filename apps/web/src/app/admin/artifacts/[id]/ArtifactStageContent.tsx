@@ -4,7 +4,7 @@ import { useMemo, type Dispatch, type SetStateAction } from "react";
 import dynamic from "next/dynamic";
 import { HybridPlanLayout } from "@/domains/plan/components/HybridPlanLayout";
 import { DeliveryStagePanel } from "@/domains/course-delivery/components/DeliveryStagePanel";
-import { deliveryPublicationBlock } from "@/domains/course-delivery/lib/delivery-publication-block";
+import { publicationModeBlock } from "@/domains/course-delivery/lib/delivery-publication-block";
 import { academyLessonId } from "@/domains/course-delivery/lib/academy-scope";
 import { deliveryProductionScope } from "@/domains/course-delivery/lib/delivery-production-scope";
 import type { CourseDeliveryController } from "@/domains/course-delivery/hooks/useCourseDelivery";
@@ -56,6 +56,7 @@ interface ArtifactStageContentProps {
   profile?: PublicationProfile;
   assetsComplete: boolean;
   publicationLessons?: PublicationVideoLesson[];
+  hybridPublicationEnabled: boolean;
   publicationRequest?: PublicationRequestRecord | null;
   reviewState: "pending" | "approved" | "rejected";
   setActiveTab: (tab: "content" | "validation") => void;
@@ -88,6 +89,7 @@ export function ArtifactStageContent({
   profile,
   assetsComplete,
   publicationLessons,
+  hybridPublicationEnabled,
   publicationRequest,
   reviewState,
   setActiveTab,
@@ -229,28 +231,42 @@ export function ArtifactStageContent({
   }
 
   if (currentStep === 8) {
+    if (!delivery.snapshot) return (
+      <div role={delivery.error ? "alert" : "status"}>
+        <p>{delivery.error || "Verificando la modalidad antes de mostrar la entrega…"}</p>
+        {delivery.error && <button type="button" onClick={() => void delivery.refresh()}>Volver a consultar la modalidad</button>}
+      </div>
+    );
+    const hybrid = mode === "HYBRID";
+    const { lessons: curriculum, workspace } = delivery.snapshot;
+    const titleFor = (id: string) => curriculum.find(lesson => lesson.id === id)?.title || id;
+    const academyLessons = hybrid
+      ? (publicationLessons || []).filter(lesson => academyLessonIds.has(academyLessonId(lesson.id)))
+      : publicationLessons || [];
+    const publicationBlock = publicationModeBlock(mode, hybrid ? "HYBRID" : "NEXUS", hybridPublicationEnabled && delivery.snapshot.enabled)
+      || (hybrid && !delivery.snapshot.readiness.documentsReady ? "Aprueba el recorrido, los materiales y los documentos vigentes antes de enviar el taller a Academy." : null);
+
     return (
-      <div className={STAGE_WRAPPER}>
-        {sessions && sessionPanel}
-        {academyNotice}
-        {!delivery.snapshot && delivery.error && (
-          <div role="alert">
-            <p>{delivery.error}</p>
-            <button type="button" onClick={() => void delivery.refresh()}>Volver a consultar la modalidad</button>
-          </div>
-        )}
+      <div className={`${STAGE_WRAPPER} space-y-6`}>
         <PublicationClientView
+          key={`${artifact.id}:${mode}:${productionScope?.academyIds?.join(",") || ""}`}
           artifactId={artifact.id}
           artifactTitle={artifact.idea_central || "Artefacto"}
-          lessons={mode === "HYBRID" ? (publicationLessons || []).filter(lesson => academyLessonIds.has(academyLessonId(lesson.id))) : publicationLessons || []}
+          lessons={academyLessons}
           existingRequest={publicationRequest}
           profile={profile}
           basePath={basePath}
-          hybrid={mode === "HYBRID"}
-          publicationBlock={mode === "HYBRID" && publicationRequest?.hybrid_outbox_enabled
-            ? null
-            : deliveryPublicationBlock(delivery.snapshot?.workspace.document.config.mode)}
+          hybrid={hybrid}
+          hybridReview={hybrid ? {
+            academyLessons: [...academyLessonIds].map(id => ({
+              id, title: titleFor(id),
+            })),
+            hubOnlyLessons: (productionScope?.liveOnlyIds || []).map(titleFor),
+            sessionTitles: workspace.document.agenda.map(session => session.title),
+          } : undefined}
+          publicationBlock={publicationBlock}
         />
+        {hybrid && <div id="hybrid-hub-delivery" tabIndex={-1}>{sessionPanel}</div>}
       </div>
     );
   }

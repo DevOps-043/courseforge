@@ -28,6 +28,7 @@ interface VideoMappingModuleSectionProps {
   lessons: PublicationVideoLesson[];
   mappings: Record<string, LessonVideoData>;
   selectedLessons: Set<string>;
+  fixedSelection: boolean;
   syncingId: string | null;
   isCollapsed: boolean;
   checkState: ModuleCheckState;
@@ -47,6 +48,7 @@ export function VideoMappingModuleSection({
   lessons,
   mappings,
   selectedLessons,
+  fixedSelection,
   syncingId,
   isCollapsed,
   checkState,
@@ -65,8 +67,8 @@ export function VideoMappingModuleSection({
 
   return (
     <section className={styles.moduleCard}>
-      <div className={styles.moduleHeader}>
-        <div
+      <div className={styles.moduleHeader} data-fixed-selection={fixedSelection}>
+        {!fixedSelection && <div
           className={styles.moduleCheckbox}
           onClick={(event) => {
             event.stopPropagation();
@@ -79,7 +81,7 @@ export function VideoMappingModuleSection({
             disabled={checkState.disabled}
             onChange={() => onToggleModule(lessons)}
           />
-        </div>
+        </div>}
 
         <button
           type="button"
@@ -92,8 +94,8 @@ export function VideoMappingModuleSection({
         </button>
 
         <span className={styles.moduleCount}>
-          {selectedInModule}/{selectableInModule}
-          <small>incluidas</small>
+          {fixedSelection ? `${selectableInModule}/${lessons.length}` : `${selectedInModule}/${selectableInModule}`}
+          <small>{fixedSelection ? 'con video' : 'incluidas'}</small>
         </span>
 
         <button
@@ -133,14 +135,14 @@ export function VideoMappingModuleSection({
                 data-selected={isSelected}
               >
                 <div className={styles.lessonHeading}>
-                  <div className={styles.lessonCheckbox}>
+                  {!fixedSelection && <div className={styles.lessonCheckbox}>
                     <VideoMappingCheckbox
                       checked={isSelected}
                       indeterminate={false}
                       disabled={!lessonHasVideo}
                       onChange={() => onToggleLesson(lesson.id)}
                     />
-                  </div>
+                  </div>}
                   <span className={styles.lessonNumber}>{lessonIndex + 1}</span>
                   <div className={styles.lessonTitleBlock}>
                     <p>
@@ -148,7 +150,7 @@ export function VideoMappingModuleSection({
                     </p>
                     {lessonHasVideo ? (
                       <span className={styles.lessonState} data-state={isSelected ? 'included' : 'excluded'}>
-                        {isSelected ? 'Incluida en el envío' : 'No incluida'}
+                        {fixedSelection ? 'Video asignado' : isSelected ? 'Incluida en el envío' : 'No incluida'}
                       </span>
                     ) : (
                       <span className={styles.lessonWarning}>

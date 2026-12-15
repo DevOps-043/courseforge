@@ -7,6 +7,7 @@ import type { DeliveryWorkspace } from "../../course-delivery/types/delivery.sch
 import { hybridPublicationPackageSchema, type HybridPublicationPackage } from "../contracts/hybrid-publication-package";
 import type { HybridPublicationAsset } from "../contracts/hybrid-publication-preparation";
 import type { PublicationDataResult, PublicationLesson, PublicationRequestRecord } from "../types/publication.types";
+import { resolveHybridHostedVideo } from "./hybrid-publication-video";
 import { buildActivities, buildTranscription, getArtifactDescription, readQuizQuestions, transformQuizContent } from "./publication-payload-builders";
 
 const curriculumSchema = z.array(z.object({
@@ -59,26 +60,6 @@ function hybridQuiz(lesson: PublicationLesson, id: string, content: unknown): As
   };
 }
 
-function externalVideo(url: string): AsyncLesson["video"] | undefined {
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.port) return;
-    if (["www.youtube.com", "youtube.com"].includes(parsed.hostname) && parsed.pathname === "/watch") {
-      const id = parsed.searchParams.get("v");
-      if (id && /^[\w-]{11}$/.test(id)) return { provider: "youtube", video_id: id };
-    }
-    if (parsed.hostname === "youtu.be" && /^\/[\w-]{11}$/.test(parsed.pathname)) {
-      return { provider: "youtube", video_id: parsed.pathname.slice(1) };
-    }
-    const id = /^(?:\/video)?\/(\d{1,20})$/.exec(parsed.pathname)?.[1];
-    if (id && ["vimeo.com", "www.vimeo.com", "player.vimeo.com"].includes(parsed.hostname)) {
-      return { provider: "vimeo", video_id: id };
-    }
-  } catch {
-    // Una ruta no URL debe acreditarse mediante el resolver de archivos aprobados.
-  }
-}
-
 function activitiesFor(lesson: PublicationLesson): AsyncLesson["activities"] {
   return selectLatestComponentsByType(lesson.components).flatMap<AsyncLesson["activities"][number]>(component => {
     const id = component.type.toLowerCase();
@@ -109,13 +90,14 @@ async function videoFor(lesson: PublicationLesson, request: PublicationRequestRe
   if (!Number.isFinite(duration_seconds) || duration_seconds < 1) {
     throw new Error(`Confirma la duración del video de ${lesson.title}.`);
   }
-  if (mapping?.video_provider === "youtube" || mapping?.video_provider === "vimeo") {
-    return { duration_seconds, video: { provider: mapping.video_provider, video_id: mapping.video_id } };
-  }
   const videoPath = mapping?.video_id || lesson.auto_video_url;
   if (!videoPath) throw new Error(`Asigna el video aprobado de ${lesson.title}.`);
-  const hosted = !mapping ? externalVideo(videoPath) : undefined;
+  const hosted = resolveHybridHostedVideo(videoPath, mapping?.video_provider);
   if (hosted) return { duration_seconds, video: hosted };
+  if (mapping?.video_provider === "youtube" || mapping?.video_provider === "vimeo") {
+    const provider = mapping.video_provider === "youtube" ? "YouTube" : "Vimeo";
+    throw new Error(`El video de «${lesson.title}» requiere un ID o enlace válido de ${provider}.`);
+  }
   const asset = await resolveFile({ path: videoPath, lessonId: lesson.id, purpose: "video" });
   return { duration_seconds, video: { provider: "file" as const, asset_id: asset.id } };
 }
@@ -156,7 +138,15 @@ export async function buildHybridPublicationPackage(input: {
 
   const assets = new Map<string, HybridPublicationAsset>();
   const collectFile: FileResolver = async reference => {
-    const asset = await resolveFile(reference);
+    let asset: HybridPublicationAsset;
+    try {
+      asset = await resolveFile(reference);
+    } catch (error) {
+      const title = approvedLessons.get(academyLessonId(reference.lessonId))?.title ?? reference.lessonId;
+      const type = reference.purpose === "video" ? "Video" : "Adjunto";
+      const message = error instanceof Error ? error.message : "No se pudo comprobar el archivo aprobado.";
+      throw new Error(`${type} de «${title}»: ${message}`, { cause: error });
+    }
     if (reference.expectedSha256 && asset.sha256 !== reference.expectedSha256) {
       throw new Error("La huella del archivo ya no coincide con la aprobación.");
     }

@@ -10,6 +10,7 @@ export interface AcademyScope {
   curriculum: Module[];
   lessonIds: string[];
   routeHash: string | null;
+  distributionFingerprint: string | null;
 }
 
 /** Los materiales existentes añaden un sufijo de generación al ID curricular. */
@@ -23,19 +24,22 @@ export function academyScope(document: DeliveryDocument, rawModules: unknown): A
     ...(document.config.mode === "HYBRID" ? { id: module.id || `mod-${mi}`, delivery_module_index: mi } : {}),
     lessons: module.lessons.map((lesson, li) => ({ ...lesson, id: lesson.id || `lesson-${mi + 1}-${li + 1}` })),
   }));
-  if (document.config.mode === "SYNCHRONOUS") return { modules: [], curriculum: modules, lessonIds: [], routeHash: null };
-  if (document.config.mode === "NEXUS") return { modules, curriculum: modules, lessonIds: lessons.map(lesson => lesson.id), routeHash: null };
+  if (document.config.mode === "SYNCHRONOUS") return { modules: [], curriculum: modules, lessonIds: [], routeHash: null, distributionFingerprint: null };
+  if (document.config.mode === "NEXUS") return { modules, curriculum: modules, lessonIds: lessons.map(lesson => lesson.id), routeHash: null, distributionFingerprint: null };
   const issues = routeIssues(document, lessons);
   if (issues.length) throw new Error(`Completa el recorrido híbrido antes de continuar. ${issues.join(" ")}`);
   if (document.syllabusHash !== deliveryHash(rawModules)) throw new Error("El recorrido no corresponde al temario vigente. Actualiza su distribución.");
   const ids = document.hybridRoute!.flatMap(item => item.kind === "ASYNCHRONOUS" ? item.lessonIds : []);
   const selected = new Set(ids);
-  return {
-    modules: modules.map(module => ({ ...module, lessons: module.lessons.filter(lesson => selected.has(lesson.id)) })).filter(module => module.lessons.length),
-    curriculum: modules,
-    lessonIds: ids,
-    routeHash: deliveryHash({ syllabus: document.syllabusHash, route: document.hybridRoute, agenda: document.agenda }),
-  };
+  const academyModules = modules.map(module => ({
+    ...module, lessons: module.lessons.filter(lesson => selected.has(lesson.id)),
+  })).filter(module => module.lessons.length);
+  const distributionFingerprint = deliveryHash({ syllabus: document.syllabusHash, modules: academyModules });
+  // Conserva la huella almacenada por planes y materiales anteriores solo para las mismas entradas.
+  const routeHash = document.academyDistribution?.fingerprint === distributionFingerprint
+    ? document.academyDistribution.routeHash
+    : deliveryHash({ syllabus: document.syllabusHash, route: document.hybridRoute, agenda: document.agenda });
+  return { modules: academyModules, curriculum: modules, lessonIds: ids, routeHash, distributionFingerprint };
 }
 
 export function assertAcademyPlans(scope: AcademyScope, plans: unknown) {

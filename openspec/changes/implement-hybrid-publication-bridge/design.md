@@ -37,6 +37,13 @@ reales: las unidades restantes figuran en tasks.md, no son una capacidad termina
    Conflictos de slug/tenant o revisión obsoleta deben producir errores, no merges.
 7. Receptor primero, emisor después: negociar soporte en servidor antes del envío;
    mantener el outbox durable y confirmar separadamente RECEIVED/APPROVED/REJECTED.
+   La etapa de publicación espera a conocer la modalidad. En un taller híbrido
+   Academy recibe el recorrido completo, con videos para todas las lecciones
+   asignadas y la preparación de las sesiones. El formulario permite editar
+   instructor, slug, categoría y nivel según el contrato v2. La entrega a un
+   aula de Hub conserva su acción independiente. El POST coteja la modalidad
+   solicitada con la guardada antes de leer el paquete o encolarlo. Las llamadas anteriores sin modalidad solo
+   pueden enviar cursos asíncronos. Solo el recibo v2 acredita el estado en Academy.
 8. Para el piloto, el operador puede autorizar un MP4 aprobado de otro artefacto
    mediante `HYBRID_PUBLICATION_SHARED_VIDEO` en Architect. El valor de servidor
    es un objeto JSON con los UUID `organization_id`, `target_artifact_id`,

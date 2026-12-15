@@ -41,4 +41,5 @@ export const savePublicationDraftRequestSchema = z.object({
 
 export const publishRequestSchema = z.object({
   artifactId: z.string().uuid(),
+  mode: z.enum(["NEXUS", "HYBRID"]).default("NEXUS"),
 }).strict();

@@ -15,12 +15,13 @@ import styles from '../PublicationWorkspace.module.css';
 
 interface CourseDataFormProps {
     artifactId: string;
+    hybrid: boolean;
     initialData?: PublicationCourseData;
     onDataChange: (data: PublicationCourseData) => void;
     lockedEmail?: string;
 }
 
-export function CourseDataForm({ artifactId, initialData, onDataChange, lockedEmail }: CourseDataFormProps) {
+export function CourseDataForm({ artifactId, hybrid, initialData, onDataChange, lockedEmail }: CourseDataFormProps) {
     const [formData, setFormData] = useState<PublicationCourseData>({
         category: initialData?.category || 'ia',
         level: initialData?.level || 'beginner',
@@ -130,7 +131,7 @@ export function CourseDataForm({ artifactId, initialData, onDataChange, lockedEm
                 {/* Instructor Email */}
                 <div className={styles.fieldGroup}>
                     <label>
-                        Email del Instructor (Soflia)
+                        {hybrid ? 'Correo del instructor en Academy' : 'Email del Instructor (Soflia)'}
                     </label>
                     <input
                         type="email"
@@ -143,9 +144,11 @@ export function CourseDataForm({ artifactId, initialData, onDataChange, lockedEm
                         }}
                     />
                     <p className={styles.fieldHint}>
-                        {lockedEmail
-                            ? "Asociado a tu cuenta de Soflia."
-                            : "Debe coincidir con un usuario registrado en Soflia."}
+                        {hybrid
+                            ? "Academy verifica que este correo corresponda al instructor del taller."
+                            : lockedEmail
+                                ? "Asociado a tu cuenta de Soflia."
+                                : "Debe coincidir con un usuario registrado en Soflia."}
                     </p>
                 </div>
 
@@ -163,7 +166,7 @@ export function CourseDataForm({ artifactId, initialData, onDataChange, lockedEm
                     />
                 </div>
 
-                {/* Price */}
+                {!hybrid && <>
                 <div className={styles.fieldGroup}>
                     <label>
                         Precio (USD)
@@ -178,7 +181,6 @@ export function CourseDataForm({ artifactId, initialData, onDataChange, lockedEm
                     />
                 </div>
 
-                {/* Thumbnail URL */}
                 <div className={`${styles.fieldGroup} ${styles.coverField}`}>
                     <label>
                         Portada del curso
@@ -243,6 +245,7 @@ export function CourseDataForm({ artifactId, initialData, onDataChange, lockedEm
                         </div>
                     </div>
                 </div>
+                </>}
             </div>
         </section>
     );

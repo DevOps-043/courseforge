@@ -27,7 +27,7 @@ export default async function TenantAdminArtifactDetailPage({
   if (!detail) notFound();
 
   const basePath = `/${tenant.organizationSlug}/admin`;
-  const { artifact, publicationRequest, publicationLessons, displayProfile } = detail;
+  const { artifact, publicationRequest, publicationLessons, hybridPublicationEnabled, displayProfile } = detail;
 
   return (
     <div id="artifact-detail-page" className="max-w-6xl mx-auto space-y-6 pb-20 transition-all duration-300">
@@ -44,6 +44,7 @@ export default async function TenantAdminArtifactDetailPage({
         artifact={artifact}
         publicationRequest={publicationRequest}
         publicationLessons={publicationLessons}
+        hybridPublicationEnabled={hybridPublicationEnabled}
         profile={displayProfile}
         basePath={basePath}
       />

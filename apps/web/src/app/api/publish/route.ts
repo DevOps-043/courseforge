@@ -14,12 +14,13 @@ import { authorizationUnavailableResponse } from '@/lib/server/authorization-una
 import { publishRequestSchema } from '@/domains/publication/publication.schemas';
 import { hashPublicationPayload, hybridOutboxEnabled, hybridOutboxKey, hybridOutboxPayloadSchema, PUBLICATION_OUTBOX_STEP } from '@/domains/publication/publication-outbox';
 import { prepareHybridPublication } from '@/domains/publication/hybrid-publication.service';
+import { HybridPublicationHttpError } from '@/domains/publication/lib/hybrid-publication-transport.server';
 import { readDeliveryWorkspace } from '@/domains/course-delivery/services/delivery-repository';
 import { dispatchBackgroundFunctionJson } from '@/lib/server/background-function-client';
 import { createOperationalLogger, resolveCorrelationId } from '@/lib/server/operational-logger';
 import { API_ERROR_CODE, parseJsonRequest } from '@/lib/server/api-contract';
 import { apiErrorResponse, apiSuccessResponse } from '@/lib/server/api-response';
-import { assertDeliveryPublicationReady } from '@/domains/course-delivery/services/delivery-publication';
+import { publicationModeBlock } from '@/domains/course-delivery/lib/delivery-publication-block';
 
 const MAX_PUBLISH_REQUEST_BYTES = 8 * 1024;
 
@@ -44,7 +45,7 @@ export async function POST(request: Request) {
                 status: parsedRequest.reason === 'too_large' ? 413 : 400,
             });
         }
-        const { artifactId } = parsedRequest.data;
+        const { artifactId, mode } = parsedRequest.data;
 
         const supabase = await createClient();
         const authenticatedUser = await getAuthenticatedUser(supabase);
@@ -70,13 +71,12 @@ export async function POST(request: Request) {
         if (tenant.platformRole === 'CONSTRUCTOR') {
             return apiErrorResponse({ code: API_ERROR_CODE.roleForbidden, message: 'Falta de permisos. Solo Arquitectos y Admins pueden publicar.', requestId: correlationId, status: 403 });
         }
-        const hybrid = hybridOutboxEnabled() &&
-            (await readDeliveryWorkspace(admin, artifactId, tenant.organizationId)).document.config.mode === 'HYBRID';
-        try {
-            if (!hybrid) await assertDeliveryPublicationReady(admin, artifactId, tenant.organizationId);
-        } catch (error) {
-            return apiErrorResponse({ code: API_ERROR_CODE.conflict, message: error instanceof Error ? error.message : 'Revisa la modalidad y aprueba el paquete vigente antes de publicar.', requestId: correlationId, status: 409 });
+        const workspace = await readDeliveryWorkspace(admin, artifactId, tenant.organizationId);
+        const block = publicationModeBlock(workspace.document.config.mode, mode, hybridOutboxEnabled());
+        if (block) {
+            return apiErrorResponse({ code: API_ERROR_CODE.conflict, message: block, requestId: correlationId, status: 409 });
         }
+        const hybrid = mode === 'HYBRID';
 
         const { request: publicationRequest, lessons, artifact, materialsPackage } =
             await getPublicationData(artifactId, tenant.organizationId);
@@ -116,6 +116,10 @@ export async function POST(request: Request) {
                 }));
             }
         } catch (error) {
+            logger.warn('publication.hybrid.preparation_failed', {
+                artifactId,
+                academyStatus: error instanceof HybridPublicationHttpError ? error.status : undefined,
+            });
             return apiErrorResponse({
                 code: API_ERROR_CODE.conflict, message: error instanceof Error ? error.message : 'No se pudo preparar el paquete híbrido.',
                 requestId: correlationId, status: 409,
@@ -200,8 +204,9 @@ export async function POST(request: Request) {
 
         return apiSuccessResponse({
             pending: true,
-            message:
-                'Publicación programada. El envío a Soflia continuará en segundo plano.',
+            message: hybrid
+                ? 'Envío híbrido programado. Academy aún debe confirmar la recepción.'
+                : 'Publicación programada. El envío a SofLIA continuará en segundo plano.',
         }, { requestId: correlationId, status: 202 });
     } catch (error: unknown) {
         const unavailable = authorizationUnavailableResponse(error, correlationId);

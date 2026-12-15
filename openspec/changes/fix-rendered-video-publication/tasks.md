@@ -1,0 +1,9 @@
+- [x] Rastrear importación, cola, verificador y publicación.
+- [x] Leer el caso real por UI sin modificar producción.
+- [x] Conectar dispatcher y background al worker existente.
+- [x] Agregar regresión del MP4 pendiente y cancelación del worker.
+- [x] Ejecutar regresiones y compuertas sobre el cambio final.
+- [x] Registrar resultados, recuperación y límites operativos.
+- [x] Reproducir y corregir el rechazo del contrato next_run sin método/cabeceras HTTP.
+- [x] Validar la corrección del dispatcher y preparar su integración en main.
+- [x] Confirmar habilitación y consumo de la cola en producción con acceso autorizado.

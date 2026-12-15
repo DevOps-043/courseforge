@@ -36,6 +36,7 @@ interface ArtifactDetailPageData {
   artifact: ArtifactViewRecord;
   publicationRequest: PublicationRequestRecord | null;
   publicationLessons: PublicationVideoLesson[];
+  hybridPublicationEnabled: boolean;
   displayProfile: ArtifactDisplayProfile;
 }
 
@@ -355,7 +356,6 @@ export async function loadArtifactDetailPageData(
   const receipt = hybridReceiptSchema.safeParse(publication?.soflia_response);
   const publicationRequest = publication ? {
     ...publication,
-    hybrid_outbox_enabled: hybridOutboxEnabled(),
     ...(receipt.success && ["SENT", "APPROVED", "REJECTED"].includes(publication.status)
       ? { hybrid_receipt_status: receipt.data.status }
       : {}),
@@ -376,6 +376,7 @@ export async function loadArtifactDetailPageData(
     },
     publicationRequest,
     publicationLessons,
+    hybridPublicationEnabled: hybridOutboxEnabled(),
     displayProfile,
   };
 }

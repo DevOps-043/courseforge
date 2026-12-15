@@ -6,7 +6,7 @@ import { deliveryEnabled } from "../course-delivery/config/delivery-enabled";
 import { assertCourseSourcePublication, assertNoPrivateSourceReferences } from "../course-sources/course-source-publication";
 import { buildHybridPublicationPackage } from "./lib/hybrid-publication-payload";
 import { createHybridPublicationFileResolver } from "./lib/hybrid-publication-asset.server";
-import { negotiateHybridPublication } from "./lib/hybrid-publication-transport.server";
+import { hybridCapabilityInput, negotiateHybridPublication } from "./lib/hybrid-publication-transport.server";
 import { HYBRID_ASSET_MAX_BYTES, HYBRID_LEGACY_PACKAGE_MAX_BYTES } from "./contracts/hybrid-publication-preparation";
 import type { PublicationDataResult } from "./types/publication.types";
 
@@ -32,10 +32,7 @@ export async function prepareHybridPublication(input: {
     throw new Error("Revisa el formulario de publicación para el contenido vigente.");
   }
   const documentary = await assertCourseSourcePublication(admin, artifactId);
-  const capabilityInput = {
-    actor_id: tenant.userId, organization_id: tenant.organizationId, organization_slug: tenant.organizationSlug,
-    instructor_email: publication.request.instructor_email,
-  };
+  const capabilityInput = hybridCapabilityInput(tenant, publication.request.instructor_email);
   const capabilities = await negotiateHybridPublication(capabilityInput);
   const componentIdsByLesson = new Map(publication.lessons.map(lesson => [
     lesson.id, lesson.components.flatMap(component => component.id ? [component.id] : []),

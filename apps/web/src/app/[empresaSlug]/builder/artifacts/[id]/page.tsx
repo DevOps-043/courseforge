@@ -39,7 +39,7 @@ export default async function TenantConstructorArtifactPage({
     redirect(`${basePath}/artifacts`);
   }
 
-  const { artifact, publicationRequest, publicationLessons, displayProfile } = detail;
+  const { artifact, publicationRequest, publicationLessons, hybridPublicationEnabled, displayProfile } = detail;
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 pb-20">
@@ -56,6 +56,7 @@ export default async function TenantConstructorArtifactPage({
         artifact={artifact}
         publicationRequest={publicationRequest}
         publicationLessons={publicationLessons}
+        hybridPublicationEnabled={hybridPublicationEnabled}
         profile={displayProfile}
         basePath={basePath}
       />

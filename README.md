@@ -212,6 +212,7 @@ Comportamiento vigente:
 - La generacion de video es por etapas: los componentes no audiovisuales se generan aparte y guion/storyboard se reparan de forma incremental contra el contrato editorial. Ver [docs/materials-video-generation.md](docs/materials-video-generation.md).
 - Los guiones se aceptan dentro del intervalo minimo/maximo de duracion ampliado 5 % en cada extremo. Ver [docs/video-script-duration-acceptance.md](docs/video-script-duration-acceptance.md).
 - Reintentos selectivos por leccion y recuperacion de corridas interrumpidas (`materials-generation-recovery.ts`).
+- La corrección de una lección lista puede reabrir materiales aprobados; conserva los componentes no seleccionados y exige nueva validación y QA. Ver [recuperación de reintentos](docs/operations/material-lesson-retry.md).
 - Panel de descargas por componente con exportacion JSON/ZIP sin rutas internas ni URLs firmadas; cada descarga o exportacion queda registrada en `asset_access_audit_events`.
 
 La configuracion de modelos y prompts es modular por organizacion mediante `model_settings` y `system_prompts`.

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { academyScope, assertAcademyPlans, assertAcademyLesson, academyLessonId } from "../lib/academy-scope";
 import { selectLatestComponentsByType } from "../../materials/lib/material-component-versions";
+import { materialComponentDistributionIssue } from "../../materials/lib/material-component-distribution";
 import { readDeliveryWorkspace } from "./delivery-repository";
 
 /** El consumidor debe autorizar el artefacto antes de llamar con cliente privilegiado. */
@@ -26,16 +27,29 @@ export async function assertAcademyMaterialsCurrent(admin: SupabaseClient, artif
   if (plan.error || materials.error) throw new Error("No se pudieron verificar los materiales de Academy.");
   assertAcademyPlans(scope, plan.data.lesson_plans);
   const { data: lessons, error } = await admin.from("material_lessons")
-    .select("lesson_id,state,expected_components,material_components(type,iteration_number,assets)").eq("materials_id", materials.data.id);
+    .select("lesson_id,lesson_title,state,expected_components,material_components(type,iteration_number,assets)").eq("materials_id", materials.data.id);
   if (error || !lessons) throw new Error("No se pudo verificar la distribución de materiales.");
   if (lessons.length !== scope.lessonIds.length || new Set(lessons.map(lesson => academyLessonId(lesson.lesson_id))).size !== scope.lessonIds.length || lessons.some(lesson => !scope.lessonIds.includes(academyLessonId(lesson.lesson_id)))) {
     throw new Error("Los materiales conservan otra distribución. Revisa y reinicia su generación desde el plan vigente; el contenido anterior no se elimina automáticamente.");
   }
+  const plannedComponents = new Map<string, string[]>(
+    (plan.data.lesson_plans as Array<{ lesson_id: string; components?: Array<{ type: string }> }>)
+      .map(lesson => [lesson.lesson_id.trim(), (lesson.components || []).map(component => component.type)]),
+  );
   for (const lesson of lessons) {
+    const lessonId = academyLessonId(lesson.lesson_id);
+    const label = `Academy · ${lesson.lesson_title || lessonId}`;
     const components = selectLatestComponentsByType(lesson.material_components);
-    if (lesson.state !== "APPROVABLE" || !components.length || components.some(component => component.assets?.delivery_route_hash !== scope.routeHash) ||
-      (lesson.expected_components || []).some((type: string) => !components.some(component => component.type === type))) {
-      throw new Error("Hay materiales de Academy incompletos o de otra distribución. Regenera y valida las lecciones pendientes.");
+    const required = new Set([...(lesson.expected_components || []), ...(plannedComponents.get(lessonId) || [])]);
+    const missing = [...required].filter(type => !components.some(component => component.type === type));
+    if (missing.length) throw new Error(`${label} — falta ${missing.join(", ")}.`);
+    if (!components.length) throw new Error(`${label} — la lección no tiene componentes.`);
+    for (const component of components) {
+      const issue = materialComponentDistributionIssue(component, scope.routeHash);
+      if (issue) throw new Error(`${label} — ${issue}.`);
+    }
+    if (lesson.state !== "APPROVABLE") {
+      throw new Error(`${label} — la lección está pendiente de validación.`);
     }
   }
 }

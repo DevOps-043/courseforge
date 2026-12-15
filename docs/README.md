@@ -18,6 +18,7 @@
 - [Plan de implementación del flujo sincrónico e híbrido](architecture/synchronous-hybrid-course-implementation-plan.md)
 - [Operación del flujo sincrónico e híbrido](operations/synchronous-hybrid-courses.md)
 - [Puente híbrido Architect–Academy: estado y contrato](architecture/hybrid-publication-bridge.md)
+- [Corrección selectiva y reserva de reintentos en Architect](operations/material-lesson-retry.md)
 - [Compliance HeyGen/HyperFrames](compliance/protocolo-actualizacion-heygen-hyperframes.md)
 
 Los documentos existentes conservan sus rutas. docs/archive/ contiene guías

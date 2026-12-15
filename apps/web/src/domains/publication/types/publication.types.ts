@@ -75,7 +75,6 @@ export interface PublicationLesson extends PublicationVideoLesson {
 
 export interface PublicationRequestRecord extends PublicationCourseData {
   id: string;
-  hybrid_outbox_enabled?: boolean;
   hybrid_receipt_status?: "RECEIVED" | "APPROVED" | "REJECTED";
   lesson_videos: Record<string, LessonVideoData>;
   selected_lessons?: string[] | null;

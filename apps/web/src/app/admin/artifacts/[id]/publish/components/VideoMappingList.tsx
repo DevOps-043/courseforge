@@ -9,6 +9,7 @@ import {
   fetchVideoMetadataClient,
 } from '@/lib/video-platform';
 import { isDirectVideoUrl } from '@/domains/publication/lib/publication-video-reconciliation';
+import { resolveHybridHostedVideo } from '@/domains/publication/lib/hybrid-publication-video';
 import type {
   LessonVideoData,
   PublicationVideoLesson,
@@ -63,6 +64,7 @@ interface VideoMappingListProps {
   mappings: Record<string, LessonVideoData>;
   onMappingChange: Dispatch<SetStateAction<Record<string, LessonVideoData>>>;
   selectedLessons: Set<string>;
+  fixedSelection: boolean;
   onSelectionChange: (selected: Set<string>) => void;
 }
 
@@ -71,6 +73,7 @@ export function VideoMappingList({
   mappings,
   onMappingChange,
   selectedLessons,
+  fixedSelection,
   onSelectionChange,
 }: VideoMappingListProps) {
   const [syncingId, setSyncingId] = useState<string | null>(null);
@@ -143,7 +146,10 @@ export function VideoMappingList({
     let shouldAutoSync = false;
 
     if (field === 'video_id' && typeof value === 'string') {
-      const { provider, id } = detectVideoProvider(value);
+      const hosted = fixedSelection ? resolveHybridHostedVideo(value) : undefined;
+      const { provider, id } = fixedSelection
+        ? { provider: hosted?.provider, id: hosted?.video_id ?? value }
+        : detectVideoProvider(value);
       const detectedProvider = provider ?? (isDirectVideoUrl(value) ? 'direct' : null);
       if (detectedProvider) {
         nextMapping = {
@@ -175,13 +181,13 @@ export function VideoMappingList({
 
     onMappingChange(previous => ({ ...previous, [lessonId]: nextMapping }));
 
-    if (field === 'video_id' && typeof value === 'string' && value && !selectedLessons.has(lessonId)) {
+    if (!fixedSelection && field === 'video_id' && typeof value === 'string' && value && !selectedLessons.has(lessonId)) {
       const next = new Set(selectedLessons);
       next.add(lessonId);
       onSelectionChange(next);
     }
 
-    if (field === 'video_id' && typeof value === 'string' && !value && selectedLessons.has(lessonId)) {
+    if (!fixedSelection && field === 'video_id' && typeof value === 'string' && !value && selectedLessons.has(lessonId)) {
       const next = new Set(selectedLessons);
       next.delete(lessonId);
       onSelectionChange(next);
@@ -248,21 +254,22 @@ export function VideoMappingList({
           </span>
           <div>
             <span className={styles.eyebrow}>Contenido de la entrega</span>
-            <h3>Lecciones y videos</h3>
+            <h3>{fixedSelection ? 'Lecciones y videos de Academy' : 'Lecciones y videos'}</h3>
           </div>
         </div>
 
         <div className={styles.selectionSummary}>
-          <strong>{totalSelected}</strong>
-          <span>de {totalWithVideo} incluidas</span>
+          <strong>{fixedSelection ? totalWithVideo : totalSelected}</strong>
+          <span>{fixedSelection ? `de ${lessons.length} con video` : `de ${totalWithVideo} incluidas`}</span>
         </div>
       </div>
 
       <div className={styles.lessonGuidance}>
         <Info size={14} />
         <span>
-          Selecciona qué lecciones formarán parte de esta versión. Puedes completar
-          los videos pendientes sin abandonar este panel.
+          {fixedSelection
+            ? 'El recorrido aprobado define estas lecciones. Asigna y verifica el video de cada una antes de enviar.'
+            : 'Selecciona qué lecciones formarán parte de esta versión. Puedes completar los videos pendientes sin abandonar este panel.'}
         </span>
       </div>
 
@@ -274,6 +281,7 @@ export function VideoMappingList({
             lessons={moduleLessons}
             mappings={mappings}
             selectedLessons={selectedLessons}
+            fixedSelection={fixedSelection}
             syncingId={syncingId}
             isCollapsed={collapsedModules.has(moduleTitle)}
             checkState={getModuleCheckState(

@@ -6,14 +6,8 @@ import "../../../config/__tests__/web-security-policy.test";
 import "../../../domains/production/hyperframes/__tests__/hyperframes-cloud.client.test";
 import "../../../domains/production/providers/liveavatar/__tests__/liveavatar.client.test";
 
-test("privileged Netlify handlers verify the internal signed envelope", () => {
+test("privileged Netlify handlers require a signed envelope or a platform schedule", () => {
   const functionsDir = join(process.cwd(), "netlify", "functions");
-  const netlifyConfig = readFileSync(resolve(process.cwd(), "..", "..", "netlify.toml"), "utf8");
-  const scheduledFunctions = new Set(
-    Array.from(netlifyConfig.matchAll(/^\[functions\."([\w-]+)"\][ \t]*\r?\n[ \t]*schedule[ \t]*=[ \t]*"[^"\r\n]+"/gm),
-      ([, name]) => `${name}.ts`),
-  );
-  assert.ok(scheduledFunctions.has("publication-outbox-reconcile.ts"));
   const unguarded = readdirSync(functionsDir)
     .filter((name) => name.endsWith(".ts"))
     .filter((name) => {
@@ -22,15 +16,18 @@ test("privileged Netlify handlers verify the internal signed envelope", () => {
         source.includes("createServiceRoleClient") ||
         source.includes("getSupabaseServiceKey");
       const hasSignedGuard = source.includes("parseVerifiedBackgroundBody");
-      const hasScheduledGuard = source.includes('event.headers["x-nf-event"] !== "schedule"')
-        && (source.includes("schedule:") || scheduledFunctions.has(name));
-      return isPrivileged && !hasSignedGuard && !hasScheduledGuard;
+      const hasLegacyScheduledGuard = source.includes('event.headers["x-nf-event"] !== "schedule"')
+        && source.includes("schedule:");
+      const hasPlatformSchedule = /export const config:\s*Config\s*=\s*\{\s*schedule:\s*"[^"]+"\s*\}/.test(source)
+        && /export default async function\b/.test(source)
+        && !/\bexport const handler\b/.test(source);
+      return isPrivileged && !hasSignedGuard && !hasLegacyScheduledGuard && !hasPlatformSchedule;
     });
 
   assert.deepEqual(
     unguarded,
     [],
-    `Privileged handlers without a signed-envelope guard: ${unguarded.join(", ")}`,
+    `Privileged handlers without signed or schedule-only invocation: ${unguarded.join(", ")}`,
   );
 });
 
@@ -356,7 +353,9 @@ test("publication delivery uses a durable signed outbox instead of the request l
   assert.doesNotMatch(routeSource, /courseengine_inbox/);
   assert.match(triggerRouteSource, /export\s*\{\s*POST\s*\}\s*from\s*['"]@\/app\/api\/publish\/route['"]/);
   assert.match(workerSource, /parseVerifiedBackgroundBody/);
-  assert.match(reconcileSource, /x-nf-event/);
+  assert.match(reconcileSource, /export const config:\s*Config\s*=\s*\{\s*schedule:\s*"\*\/5 \* \* \* \*"/);
+  assert.match(reconcileSource, /export default async function reconcilePublicationOutbox/);
+  assert.doesNotMatch(reconcileSource, /\bexport const handler\b/);
   assert.match(reconcileSource, /signBackgroundPayload/);
 });
 

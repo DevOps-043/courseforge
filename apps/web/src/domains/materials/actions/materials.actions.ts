@@ -16,6 +16,7 @@ import {
 import { applyVideoDurationContractToPlanComponent } from "@/domains/video-duration/video-duration-plan";
 import type { Esp05StepState, QADecision } from "../types/materials.types";
 import { markMaterialsGenerationFailed } from "../services/materials-generation-recovery";
+import { materialRetryFailure } from "../lib/material-retry-error";
 import {
   createMaterialsActionError,
   getAuthorizedArtifactMaterialsContext,
@@ -184,7 +185,7 @@ export async function runMaterialsFixIterationAction(
   fixInstructions: string,
   componentTypes?: string[],
 ) {
-  if (typeof fixInstructions !== "string" || fixInstructions.length > 8000 || (componentTypes && (componentTypes.length > 8 || componentTypes.some(type => !["DIALOGUE","READING","QUIZ","DEMO_GUIDE","EXERCISE","VIDEO_THEORETICAL","VIDEO_DEMO","VIDEO_GUIDE"].includes(type))))) {
+  if (typeof fixInstructions !== "string" || fixInstructions.length > 8000 || (componentTypes !== undefined && (!Array.isArray(componentTypes) || componentTypes.length > 8 || componentTypes.some(type => !["DIALOGUE","READING","QUIZ","DEMO_GUIDE","EXERCISE","VIDEO_THEORETICAL","VIDEO_DEMO","VIDEO_GUIDE"].includes(type))))) {
     return createMaterialsActionError("Revisa las instrucciones y los tipos de componente del reintento.");
   }
   const context = await getAuthorizedLessonMaterialsContext(lessonId);
@@ -199,20 +200,15 @@ export async function runMaterialsFixIterationAction(
   }
 
   if (context.lesson.state === "GENERATING") return createMaterialsActionError("La lección ya está en generación.");
-  const { data: parent, error: parentError } = await context.admin.from("materials")
-    .select("version").eq("id", context.lesson.materials_id).single();
-  if (parentError) return createMaterialsActionError(materialGenerationError(parentError, "PREPARATION").message);
-
   const { data: nextIteration, error: updateError } = await context.admin.rpc("reserve_material_lesson_retry", {
-    p_materials_id: context.lesson.materials_id, p_version: parent.version,
+    p_materials_id: context.lesson.materials_id, p_version: context.lesson.materials_version,
     p_lesson: lessonId, p_iteration: context.lesson.iteration_count,
   });
 
   if (updateError) {
-    console.error("[MaterialsActions] No se pudo reservar la lección:", materialGenerationError(updateError, "PREPARATION"));
-    return createMaterialsActionError(updateError.message.includes("MATERIAL_RETRY_CAPACITY")
-      ? "Hay dos lecciones activas. Puedes reintentar en cuanto termine una, sin esperar al resto de la tanda."
-      : "No se pudo reservar el reintento. Actualiza el estado y verifica la migración 20261121010000_coordinated_material_retries.sql.");
+    const failure = materialRetryFailure(updateError);
+    console.error("[MaterialsActions] No se pudo reservar la lección:", { code: failure.code, lessonId });
+    return createMaterialsActionError(failure.message);
   }
   if (!nextIteration) return createMaterialsActionError("Otra solicitud ya modificó la lección.");
 
@@ -225,7 +221,7 @@ export async function runMaterialsFixIterationAction(
         lessonId,
         fixInstructions,
         iterationNumber: nextIteration,
-        version: parent.version,
+        version: context.lesson.materials_version,
         mode: componentTypes && componentTypes.length > 0 ? "single-component" : "single-lesson",
         ...(componentTypes && componentTypes.length > 0 ? { componentTypes } : {}),
       },
@@ -381,7 +377,8 @@ export async function markMaterialLessonForFixAction(lessonId: string) {
   try {
     await callMaterialsNetlifyFunction(
       "validate-materials-background",
-      { lessonId, markForFix: true },
+      { lessonId, markForFix: true, materialsId: context.lesson.materials_id,
+        version: context.lesson.materials_version, iterationNumber: context.lesson.iteration_count },
       "Error al marcar la leccion para correccion",
       () => import("../../../../netlify/functions/validate-materials-background"),
     );
@@ -421,6 +418,7 @@ export async function submitMaterialsToQaAction(materialsId: string) {
     context.admin,
     materialsId,
     "PHASE3_READY_FOR_QA",
+    context.materials,
   );
 
   if (updateError) {
@@ -477,6 +475,7 @@ export async function applyMaterialsQaDecisionAction(
     context.admin,
     materialsId,
     decision === "APPROVED" ? "PHASE3_APPROVED" : "PHASE3_REJECTED",
+    context.materials,
     qaDecision,
   );
 

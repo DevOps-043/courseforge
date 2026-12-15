@@ -21,6 +21,12 @@ entre Hub y Academy. La aprobación conjunta exige permiso de revisión y pasa p
 las validaciones existentes de ambos destinos; una generación completada no
 equivale a aprobación. Academy conserva envío a QA, notas, aprobación y rechazo
 en su apartado. Los pendientes de generación/validación bloquean la acción conjunta.
+La validación y la aprobación híbridas comprueban la distribución de la última
+iteración de cada tipo de componente de Academy. Si la aprobación encuentra un
+componente ausente, sin distribución registrada o de otra distribución, indica
+la lección y el tipo. El reintento de pendientes conserva los componentes
+vigentes que superan los controles. Para diagnosticar un rechazo, comprueba la
+condición indicada antes de regenerar materiales.
 
 La guía y el cuaderno son HTML imprimible, no archivos Word/PPTX ni un servicio nuevo de PDF. En Producción, cada sesión aprobada permite producir su deck visual HTML con el renderer y QA compartidos con Academy, verlo dentro del curso y descargarlo. La exportación imprimible del curso se conserva por separado. No se modifica HyperFrames, motion ni render audiovisual.
 
@@ -30,7 +36,7 @@ La paginación v2 busca una distribución completa de fragmentos que cumpla los 
 
 En híbridos, cubrir una lección en vivo no la vuelve exclusiva de Hub: si también figura en un tramo asíncrono, conserva su video de Academy. Producción muestra cantidades por destino y etiqueta los temas compartidos; Producción y Ensamble filtran los recursos históricos que no pertenecen al alcance asíncrono. La ruta de video final verifica el alcance antes del despacho. Cambiar la distribución requiere editar el recorrido en Temario y revalidar las dependencias, sin borrar recursos anteriores. Véase [corrección de alcance y QA](../../openspec/changes/fix-hybrid-production-scope/design.md).
 
-En Temario, «Destino de cada lección» reúne en una sola sección las opciones solo síncrona, solo asíncrona o compartida, sus sesiones de Hub y su tramo Academy. El resumen separa cantidades y pendientes antes de guardar. Los tramos conservan sus ajustes de orden, tiempos, objetivos y evidencia, con una lista de temas de solo lectura. Una elección modifica el borrador; el botón Guardar recorrido híbrido conserva la validación y concurrencia del servidor y deja los pasos dependientes pendientes de revisión. No se seleccionan lecciones de un taller de prueba como regla para nuevos cursos.
+En Temario, «Destino de cada lección» reúne en una sola sección las opciones solo síncrona, solo asíncrona o compartida, sus sesiones de Hub y su tramo Academy. El resumen separa cantidades y pendientes antes de guardar. Los tramos conservan sus ajustes de orden, tiempos, objetivos y evidencia, con una lista de temas de solo lectura. Una elección modifica el borrador. Al guardar el recorrido, Architect conserva los planes vigentes si la agenda de su sesión sigue igual y los vínculos de estudio son compatibles. Los materiales de esos planes se pueden volver a aprobar sin generarlos de nuevo. Los cambios de cobertura, agenda, plan o fuentes se comprueban antes de aprobar la preparación afectada. La huella de Academy se conserva si el temario y los módulos que recibe su generador siguen idénticos. Cambiar las lecciones asíncronas vuelve a exigir la validación de esa distribución. La entrega en otra aula de Academy admite reutilizar la misma preparación aprobada. No se seleccionan lecciones de un taller de prueba como regla para nuevos cursos.
 
 B-rolls de sesión: Producción permite cargar MP4/WebM como apoyos opcionales, independientes de avatar, locución y video final. Su ausencia no bloquea la sesión. Cada clip se verifica contra sus bytes reales, se revisa dentro del curso y un revisor puede aprobarlo por separado. Retirar conserva archivo y registro. Los cambios de materiales exigen validar otra vez; los clips no se publican o exportan automáticamente. Límites: 100 MiB, diez minutos y 1920 px en el lado mayor. La reproducción privada usa un enlace de cinco minutos y empieza silenciada. La carga manual no genera contenido con IA. Contrato, recuperación y límites: [apoyos opcionales](../../openspec/changes/optional-session-brolls/design.md).
 
@@ -181,3 +187,21 @@ Pruebas locales sin proveedores: `npm run test:production-asset-flow`. La vista
 aislada se inicia con `node scripts/qa-production-asset-flow.cjs` después de
 compilar la suite de impartición. Usa datos simulados; no acredita generación en
 Netlify. No iniciar HeyGen para verificar estos contratos.
+
+## Recuperar un diseño anterior sin generar contenido
+
+En el temario híbrido, un revisor puede abrir «Recuperar un diseño anterior
+aprobado», indicar una revisión histórica y previsualizar sus sesiones. Solo se
+admiten revisiones del mismo curso y organización, con el mismo temario aprobado
+y hashes coherentes de aprobación del plan y materiales.
+
+«Recuperar borrador sin regenerar» requiere confirmar la revisión consultada.
+Guarda una nueva revisión con `restoredFrom`, conserva la desplazada, cancela sus
+ejecuciones pendientes y retira ambas aprobaciones. Vuelve a comprobar fuentes,
+vínculos y dependencias antes de aprobar. No importa sobre aulas ya programadas.
+
+El historial de impartición conserva el plan y los materiales de Hub, pero solo
+la huella del plan asíncrono. Si Academy cambió, debe revisarse por separado:
+recuperar Hub no restaura ese texto ni permite sustituir marcas de generación.
+Una sesión QA se programa como otra edición de la plantilla aprobada en Academy;
+no se añade al recorrido curricular ni exige generar una plantilla distinta.

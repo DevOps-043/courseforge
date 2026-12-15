@@ -25,6 +25,19 @@ export class HybridPublicationHttpError extends Error {
   constructor(message: string, readonly status: number, readonly publicationMissing = false) { super(message); }
 }
 
+export function hybridCapabilityInput(tenant: {
+  userId: string;
+  organizationId: string;
+  organizationSlug: string;
+}, instructorEmail: string) {
+  return {
+    actor_id: tenant.userId,
+    organization_id: tenant.organizationId,
+    organization_slug: tenant.organizationSlug,
+    instructor_email: instructorEmail,
+  };
+}
+
 async function signedRequest<T extends { type: string }>(payload: T, options: TransportOptions): Promise<unknown> {
   const base = options.base ?? getOptionalServerEnvValue("SOFLIA_API_URL");
   const key = options.key ?? getOptionalServerEnvValue("SOFLIA_API_KEY");
@@ -48,9 +61,11 @@ async function signedRequest<T extends { type: string }>(payload: T, options: Tr
     const absent = response.status === 404 && response.headers.get("content-type")?.startsWith("application/json");
     const errorBody = absent ? await readResponse(response).catch(() => null) : null;
     await response.body?.cancel().catch(() => undefined);
-    if (response.status === 403) throw new Error("Academy no autorizó esta organización o la identidad del revisor.");
+    if (response.status === 403) {
+      throw new HybridPublicationHttpError("Academy rechazó el acceso. Verifica el vínculo entre organizaciones, que sus slugs coincidan y que tu cuenta tenga una membresía activa de administrador o propietario en Academy.", response.status);
+    }
     if (payload.type === "capabilities" && response.status === 409) {
-      throw new Error("El instructor seleccionado no está habilitado en Academy para esta organización.");
+      throw new HybridPublicationHttpError("El instructor seleccionado no está habilitado en Academy para esta organización.", response.status);
     }
     if (payload.type === "capabilities" && "large_video" in payload &&
         (response.status === 400 || response.status === 503)) {

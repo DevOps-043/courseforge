@@ -18,6 +18,7 @@
     "cross-spawn": "7.1.2"
   },
   "scripts": {
+    "test:video-integrity-dispatch": "tsc -p apps/web/tsconfig.video-integrity-dispatch-test.json && node --test apps/web/.tmp/video-integrity-dispatch-tests/apps/web/tests/video-integrity-dispatch.test.js scripts/test-video-integrity-packaging.mjs && npm run test:video-integrity-worker -w apps/api && npm run test:video-integrity -w apps/api",
     "test:tooling-security": "node --test scripts/test-netlify-tooling-security.mjs",
     "test:slide-worker-session": "tsc -p apps/web/tsconfig.remotion-test.json && node --test apps/web/.tmp/remotion-tests/domains/production/slides/__tests__/slide-worker-access.test.js",
     "test:session-decks": "npm run test:course-delivery -w apps/web && node scripts/test-session-decks.cjs && node scripts/test-production-review-ui.cjs",
@@ -29,6 +30,7 @@
     "test:production-asset-flow": "npm run test:course-delivery -w apps/web && tsc -p apps/web/tsconfig.remotion-test.json && node --test apps/web/.tmp/remotion-tests/lib/client/__tests__/slide-generation.test.js apps/web/.tmp/remotion-tests/domains/production/jobs/__tests__/production-jobs.service.test.js apps/web/.tmp/remotion-tests/domains/production/validation/__tests__/broll-output.test.js && node scripts/test-production-review-ui.cjs",
     "test:coordinated-materials": "npm run test:course-delivery && npm run test:materials-generation -w apps/web && node --test scripts/test-coordinated-material-retries.mjs",
     "qa:hybrid-materials": "node scripts/qa-hybrid-materials.cjs",
+    "qa:material-lesson-retry": "node scripts/qa-material-lesson-retry.cjs",
     "test:course-sources": "npm run test:course-sources --workspace=apps/web && node --test scripts/test-course-source-migration.mjs",
     "qa:course-sources": "node scripts/qa-course-source-library.cjs",
     "qa:course-source-policy": "node scripts/qa-course-source-policy.cjs",
@@ -111,7 +113,7 @@
     "test:composition-worker-runtime": "npm run build:composition-worker && node --test scripts/composition-worker-runtime.test.mjs apps/web/tools/controlled-hyperframes/materialized-producer-collector.test.mjs apps/web/tools/controlled-hyperframes/materialized-producer-bridge-configuration.test.mjs",
     "start:composition-conformance-worker": "npm run build -w apps/api && npm run build:composition-worker && node scripts/run-composition-conformance-worker.mjs",
     "qa:composition-final-video-gate": "npm run build -w apps/api && npm run build:composition-worker && node scripts/run-composition-final-video-gate.mjs",
-    "verify": "npm run lint && npm run typecheck && npm run architecture:cycles && npm run test:tooling-security && npm run db:migrations:check && npm run test:branding && npm run test:security-boundaries && npm run test:audio-processing && npm run test:coverage-gaps -w apps/web && npm run test:course-delivery",
+    "verify": "npm run lint && npm run typecheck && npm run architecture:cycles && npm run test:tooling-security && npm run db:migrations:check && npm run test:branding && npm run test:security-boundaries && npm run test:audio-processing && npm run test:coverage-gaps -w apps/web && npm run test:video-integrity-dispatch && npm run test:course-delivery",
     "docs:audit": "powershell -ExecutionPolicy Bypass -File scripts/audit-documentation.ps1",
     "compliance:sbom": "powershell -ExecutionPolicy Bypass -File scripts/generate-sbom.ps1",
     "compliance:check": "node scripts/check-third-party-compliance.mjs",
