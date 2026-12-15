@@ -1,6 +1,6 @@
-import { DocumentaryDraftEditor } from "@/domains/course-sources/DocumentaryDraftEditor";
 "use client";
 
+import { DocumentaryDraftEditor } from "@/domains/course-sources/DocumentaryDraftEditor";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import {
   AlertCircle,
