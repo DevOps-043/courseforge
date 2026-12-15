@@ -20,6 +20,7 @@ const plan: SessionPlan = {
   nexusLinks: [],
 };
 const material: SessionMaterials = {
+  quizzes: [{ id: "quiz-1", blockId: "case", question: "¿Qué evidencia permite revisar el caso?", options: ["Resultado justificado", "Opinión sin evidencia"], correct: 0, explanation: "EXPLICACION_PRIVADA", sourceRefs: ["source-1"] }],
   concepts: [{ title: "Concepto", explanation: "Explicación", example: "Ejemplo", misconceptions: ["Confusión"], sourceRefs: ["source-1"] }],
   activities: [{ id: "case", title: "Caso", instructions: "Resuelve", template: "Plantilla", answer: "RESPUESTA_PRIVADA", criteria: ["Criterio privado"], sourceRefs: ["source-1"] }],
   preparation: { understand: "PREPARACION_PRIVADA", explain: "Explicar", conduct: "Conducir", deepen: "Fuente aprobada", expand: "Ampliar" },

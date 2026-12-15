@@ -30,7 +30,7 @@ Las nuevas generaciones de materiales incluyen instrumentos por actividad, conti
 
 Los documentos participan en las huellas de contenido y fuentes. Cambiar material, plan o fuentes invalida su aprobación. Los cursos anteriores pueden leerse y exportarse; la generación vuelve a completar las sesiones cuyos documentos faltan. Una nueva aprobación de materiales exige completar los documentos.
 
-El prompt predeterminado de materiales usa la versión code-2. Los prompts configurados por organización conservan su versión y reciben el esquema ampliado y las reglas obligatorias de generación.
+El prompt predeterminado de materiales usa la versión code-3 e incluye quizzes interactivos de elección única. Los prompts configurados por organización conservan su versión y reciben el esquema ampliado y las reglas obligatorias de generación.
 
 La entrega firmada a Academy permite hasta 256 KiB de JSON. Los documentos separan secciones de participante y facilitador. Academy los conserva de forma privada hasta que el instructor publica las secciones permitidas. La carga de archivos y la emisión de video se implementan en entregas posteriores.
 
@@ -43,6 +43,16 @@ Academy valida la preparación y la devuelve exclusivamente al instructor autori
 Publicar Academy compatible antes de enviar manifiestos ampliados. Un servidor anterior rechaza el campo adicional. La activación sigue bajo SYNCHRONOUS_COURSES_ENABLED y conserva las aprobaciones vigentes.
 
 Las siguientes entregas completan la vinculación de archivos por bloque, los archivos privados, B-roll y videos demo/guía, las encuestas y el registro real de sesión. La ruta coordinada vive en el cambio extend-live-session-preparation de Hub.
+
+### Quizzes interactivos síncronos
+
+La generación de materiales exige entre 1 y 20 preguntas por sesión, con identidad propia, bloque, fuentes aprobadas, explicación reservada y respuesta correcta. El editor permite agregar y retirar preguntas y opciones y seleccionar la respuesta. La revisión de fuentes muestra títulos aprobados de las lecciones cubiertas por la sesión. Guardar cambios retira la aprobación anterior; un borrador puede quedar sin preguntas, pero aprobar y entregar exige completarlas.
+
+La entrega individual y la plantilla de publicación híbrida reutilizan el mismo constructor y proyectan preguntas al contrato existente de Academy: ID estable por sesión/pregunta, enunciado de hasta 300 caracteres, 2–6 opciones distintas de hasta 120 caracteres y respuesta correcta desde índice cero. La explicación y las referencias permanecen en autoría; las proyecciones del participante excluyen claves y explicación. El instructor publica cada pregunta en Hub cuando decide impartirla. Los instrumentos documentales de evaluación conservan su propósito y no se convierten automáticamente en preguntas interactivas.
+
+Los documentos históricos siguen leyéndose sin añadir defaults ni reescribir su contenido. La versión de entrada de Materiales cambia para seleccionar pendientes con el nuevo esquema; los planes conservan su vigencia. Antes de una nueva aprobación o entrega se deben agregar preguntas revisadas o regenerar los materiales de las sesiones pendientes. No se ejecuta backfill ni se sobrescribe contenido automáticamente. La persistencia JSON existente admite los campos nuevos sin migración SQL.
+
+El contraste contra la revisión publicada de Academy `6d036fa54` y el contrato del Hub 1.0.1 acepta los estados sin publicar, activo y cerrado: el participante recibe únicamente el quiz activo, sin claves. La ruta reconoce `X-Soflia-Studio-Quiz: 1`, que el cliente envía. La incompatibilidad inicial correspondía a una rama histórica del checkout y quedó descartada para esa revisión publicada. La aceptación con dos cuentas y cursos reales de QA sigue pendiente; evidencia y comando reproducible por revisión en el [contraste desplegado](../../openspec/changes/add-synchronous-session-quizzes/reports/deployed-contract-contrast.md).
 
 ## Distribución híbrida desde Plan hasta Publicar
 

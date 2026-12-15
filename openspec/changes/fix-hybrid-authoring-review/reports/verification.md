@@ -29,3 +29,7 @@ Sin despliegue, generación pagada, publicación, SQL remoto, build, QA visual n
 - Architect. Salida 0 en test:course-sources (88), test:course-delivery (126), test:syllabus-duration, test:hyperframes, typecheck y ESLint de las últimas ediciones. El comando adicional test:auth-bridge salió con 1. Se compararon los nombres de los quince fallos con una copia aislada de las fuentes de 16fe7018, con los mismos quince resultados fallidos. La prueba específica de automatización pasó en ejecución independiente.
 - No se usaron credenciales, documentos privados de producción, IA de pago, despliegues, ni una cuenta autenticada de Academy. No se hizo prueba física en un dispositivo táctil.
 - verify:pr salió inicialmente con 1 por ausencia de @netlify/zip-it-and-ship-it. Se instaló la versión 16.6.0 del lock en scripts/node_modules. Pasaron test:video-integrity-dispatch y la repetición completa de verify:pr con código 0. test:remotion salió con 1 por la instalación local 4.0.484 y pasó tras instalar la versión declarada 4.0.547 en apps/web/.tmp/remotion-tests. Sin cambios en los manifiestos o lockfiles. La copia de contraste de autenticación quedó en .tmp/qa-16fe7018-base al bloquearse su limpieza automática.
+
+## Integración con main 15628a7f
+
+Se conservan el editor documental, la actualización de estado, las reservas de iteración y las preguntas de sesión de main. La agenda se actualiza al guardar y revisar el temario. Pasaron verify:pr, las 134 pruebas de impartición, 89 de fuentes y 5 de duración del temario. No se realizó un despliegue.

@@ -58,7 +58,7 @@ class SyllabusService {
     promptOverride?: string;
     sourceDocuments?: SyllabusSourceDocument[];
   }): Promise<
-    TemarioEsp02 | { status: string; message: string; data?: TemarioEsp02 }
+    TemarioEsp02 | { status: string; message: string; iterationNumber?: number }
   > {
     console.log(
       `[SyllabusService] Iniciando generacion para ${params.artifactId} via ruta ${params.route}`,
@@ -80,13 +80,8 @@ class SyllabusService {
       });
 
       if (!response.ok) {
-        const errorPayload = await response.json().catch(() => null) as {
-          message?: string;
-          error?: string;
-        } | null;
-        throw new Error(
-          errorPayload?.message || errorPayload?.error || "Error al iniciar la generacion en el servidor",
-        );
+        const payload = await parseSyllabusApiPayload(response);
+        throw new Error(getSyllabusApiError(payload, "No se pudo iniciar la generación del temario."));
       }
 
       const result = (await response.json()) as unknown;
@@ -96,7 +91,7 @@ class SyllabusService {
         return temario;
       }
 
-      return result as { status: string; message: string; data?: TemarioEsp02 };
+      return result as { status: string; message: string; iterationNumber?: number };
     } catch (error) {
       throw normalizeSyllabusError(
         error,

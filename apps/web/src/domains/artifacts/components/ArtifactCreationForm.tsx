@@ -1,6 +1,5 @@
 'use client';
 
-import { useUnsavedWarning } from '@/hooks/useUnsavedWarning';
 import { useCallback, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
@@ -55,8 +54,8 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
     const [mode, setMode] = useState<'ai' | 'import'>('ai');
     const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
     const [deliveryConfig, setDeliveryConfig] = useState<DeliveryConfig>(() => deliveryConfigSchema.parse({}));
-    const [savingDraft, setSavingDraft] = useState(false);
     const [documentDraftId, setDocumentDraftId] = useState('');
+    const [savingDraft, setSavingDraft] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const submission = useRef({ pending: false, requestId: '' });
     const [cloudStorageProvider, setCloudStorageProvider] = useState<CloudStorageProvider | null>(null);
@@ -73,9 +72,6 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
         courseId: ''
     });
 
-    const [initialSettings] = useState(() => JSON.stringify([deliveryConfig, videoDurationPolicy]));
-    useUnsavedWarning(!documentDraftId && !isLoading && (Object.values(formData).some(Boolean) ||
-        initialSettings !== JSON.stringify([deliveryConfig, videoDurationPolicy])));
     const router = useRouter();
     const videoDurationValidation = videoDurationPolicySchema.safeParse(videoDurationPolicy);
     const live = deliveryConfig.mode !== 'NEXUS';
@@ -88,7 +84,7 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
 
     const handleGenerate = async () => {
         if (submission.current.pending) return;
-        if (documentDraftId || savingDraft) return;
+        if (documentDraftId) return;
         if (!deliveryValidation) { toast.error('Revisa los ajustes de las sesiones.'); return; }
         const validation = videoDurationPolicySchema.safeParse(videoDurationPolicy);
         if (deliveryConfig.mode !== 'SYNCHRONOUS' && !validation.success) {
@@ -339,9 +335,14 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
                                 </div>
 
                             </fieldset>
-                            <p className="text-sm text-[var(--engine-text-muted)]">{live ? 'La portada no se solicita al crear el taller ni forma parte del envío híbrido.' : 'Podrás subir la portada en Publicar, antes del envío al LMS.'}</p>
-                            <CourseSourceDraft fields={{ ...formData, videoDurationPolicy, cloudStorageProvider }} basePath={basePath} disabled={isLoading} onBusy={setSavingDraft} deliveryConfig={deliveryConfig} onCreated={setDocumentDraftId} />
-                            {documentDraftId && <p role="status" className="mt-4 text-sm text-[var(--engine-text-muted)]">Borrador guardado. Abriendo el curso…</p>}
+                            <CourseSourceDraft basePath={basePath} title={formData.title}
+                                fields={{
+                                    description: formData.description, targetAudience: formData.targetAudience,
+                                    expectedResults: formData.expectedResults, courseId: formData.courseId,
+                                    cloudStorageProvider, videoDurationPolicy: deliveryConfig.mode === 'SYNCHRONOUS' ? createDefaultVideoDurationPolicy() : videoDurationPolicy,
+                                }}
+                                disabled={isLoading} onBusy={setSavingDraft} deliveryConfig={deliveryConfig} onCreated={setDocumentDraftId} />
+
                           </>
                         ) : (
                             <ScormImportFlow

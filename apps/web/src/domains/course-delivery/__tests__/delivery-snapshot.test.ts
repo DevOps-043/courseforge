@@ -25,5 +25,6 @@ test("la lectura devuelve la versión confirmada si el worker guardó entre las 
   assert.equal(reads, 2);
   assert.equal(snapshot.run?.status, "COMPLETED");
   assert.equal(snapshot.workspace.revision, workspace.revision);
+  assert.deepEqual(JSON.parse(JSON.stringify(snapshot.sourceOptions)), [{ id: "source", title: "Fuente", lessonId: "lesson" }]);
   assert.ok(snapshot.workspace.document.materials[id]?.documents);
 });

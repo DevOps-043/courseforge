@@ -8,20 +8,25 @@ const safeFilename = z.string().trim().min(1).max(255)
   .refine((name) => !/[\\/\x00-\x1f\x7f]/.test(name), "Nombre de archivo inválido.");
 
 export const draftFieldsSchema = z.object({
-  title: z.string().trim().min(1).max(300),
   description: z.string().max(3000),
-  targetAudience: z.string().max(3000),
-  expectedResults: z.string().max(3000),
+  targetAudience: z.string().max(2000),
+  expectedResults: z.string().max(2000),
   courseId: z.string().max(300),
   cloudStorageProvider: z.enum(CLOUD_STORAGE_PROVIDERS).nullable(),
   videoDurationPolicy: videoDurationPolicySchema,
 }).strict();
-export type DraftFields = z.infer<typeof draftFieldsSchema>;
+
+export const draftEditSchema = z.object({
+  title: z.string().trim().min(1).max(300),
+  fields: draftFieldsSchema,
+  revision: z.uuid().nullable(),
+}).strict();
+export type DraftEdit = z.infer<typeof draftEditSchema>;
 
 export const createSourceDraftSchema = z.object({
+  fields: draftFieldsSchema.optional(),
   idempotencyKey: z.uuid(),
   title: z.string().trim().min(1).max(300),
-  fields: draftFieldsSchema.optional(),
   deliveryConfig: deliveryConfigSchema.optional(),
 }).strict();
 

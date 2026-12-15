@@ -2,6 +2,7 @@ import { RefreshCw } from "lucide-react";
 
 interface SyllabusGenerationHeaderProps {
   ideaCentral: string;
+  disabled?: boolean;
   canIterate?: boolean;
   isIterating?: boolean;
   iterationCount?: number;
@@ -18,6 +19,7 @@ function cleanCourseTitle(ideaCentral: string): string {
 
 export function SyllabusGenerationHeader({
   ideaCentral,
+  disabled,
   canIterate = true,
   isIterating = false,
   iterationCount = 0,
@@ -60,7 +62,7 @@ export function SyllabusGenerationHeader({
             <button
               type="button"
               onClick={onIterate}
-              disabled={isIterating || !canIterate}
+              disabled={disabled || isIterating || !canIterate}
               className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--engine-accent)] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-all hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <RefreshCw

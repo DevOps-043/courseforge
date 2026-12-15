@@ -32,10 +32,29 @@ function Configuration({ controller }: { controller: CourseDeliveryController })
     {config.mode === "HYBRID" && <HybridPublicationPreflight key={controller.artifactId} artifactId={controller.artifactId} />}
   </>;
 }
+function DeliveryRefresh({ controller }: { controller: CourseDeliveryController }) {
+  const { busy, refreshing, checkedAt, error, refresh } = controller;
+  return <div className="flex flex-wrap items-center gap-3">
+    <button type="button" disabled={busy || refreshing} aria-busy={refreshing}
+      onClick={() => void refresh()}>
+      {refreshing ? "Actualizando impartición…" : "Actualizar estado de impartición"}
+    </button>
+    <span role="status" aria-atomic="true" className="text-sm">
+      {refreshing ? "Consultando la impartición…" : checkedAt && !error ? "Impartición consultada a las " + checkedAt : ""}
+    </span>
+    {error && <p role="alert" className="w-full">{error}</p>}
+  </div>;
+}
+
 export function DeliveryStagePanel({ controller, stage, coordinatedReview = false }: { controller: CourseDeliveryController; stage: number; coordinatedReview?: boolean }) {
   const snapshot = controller.snapshot;
   const [localError, setLocalError] = useState("");
-  if (!snapshot) return stage === 1 ? <p role="status">{controller.error || "Cargando modalidad…"}</p> : null;
+  if (!snapshot) {
+    if (stage !== 1) return null;
+    return controller.error || controller.refreshing
+      ? <section className={styles.panel}><DeliveryRefresh controller={controller} /></section>
+      : <p role="status">Cargando modalidad…</p>;
+  }
   const document = snapshot.workspace.document;
   if (stage !== 1 && document.config.mode === "NEXUS") return null;
   if (!snapshot.enabled) return <p role="status" className="rounded border p-4">La autoría sincrónica no está habilitada en este entorno. Los datos existentes se conservan.</p>;
@@ -66,10 +85,9 @@ export function DeliveryStagePanel({ controller, stage, coordinatedReview = fals
     <header className={styles.panelHeader}><p className={styles.eyebrow}>Impartición · {document.config.mode === "HYBRID" ? "Curso híbrido" : document.config.mode === "NEXUS" ? "Modalidad del curso" : "Sesiones en vivo"}</p>
     <h2>{stage === 1 ? "Modalidad del curso" : stage === 2 ? "Agenda de sesiones" : stage === 3 ? "Planes de sesiones en vivo · Hub" : stage === 5 ? "Materiales para impartir · Hub" : stage === 6 ? "Presentación y documentos · Hub" : "Entrega del paquete sincrónico · Hub"}</h2></header>
     {document.config.mode === "HYBRID" && [3, 5].includes(stage) && <p>Este apartado genera únicamente la preparación de las sesiones en vivo. El estudio asíncrono se prepara en el apartado de Academy. La aprobación conjunta verifica ambas partes.</p>}
-    {controller.error && <p role="alert">{controller.error}</p>}{localError && <p role="alert">{localError}</p>}
+    {localError && <p role="alert">{localError}</p>}
     {materialRun && <DeliveryMaterialRunStatus status={run!.status} units={run!.units as DeliveryRunUnit[]} />}
-    <button type="button" className="block" disabled={controller.busy || controller.refreshStatus === "Actualizando…"} onClick={() => void controller.refreshManually()}>Actualizar estado</button>
-    <span role="status">{controller.refreshStatus}</span>
+    <DeliveryRefresh controller={controller} />
     {stage === 1 ? <Configuration key={snapshot.workspace.revision} controller={controller} /> : <>
       {snapshot.settings.length > 0 && <p className="text-sm">Configuración para nuevas ejecuciones: {snapshot.settings.filter(setting => setting.operation === operation).map(setting => `${setting.model}${setting.inherited ? " (heredado)" : ""} · prompt ${setting.version}`).join("")}. Modificable en Configuración.</p>}
       {[2, 3, 5].includes(stage) && <>

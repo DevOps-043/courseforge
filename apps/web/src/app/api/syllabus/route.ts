@@ -234,7 +234,7 @@ export async function PATCH(request: Request) {
             checks: ReturnType<typeof runAllValidations>["checks"];
           }
         | undefined;
-      if (parsedRequest.data.state === "STEP_APPROVED") {
+      if (parsedRequest.data.state === "STEP_APPROVED" || parsedRequest.data.state === "STEP_REJECTED") {
         if (
           !(await canReviewContent(
             authorization.tenant.userId,
@@ -245,8 +245,10 @@ export async function PATCH(request: Request) {
             requestId,
             status: 403,
             code: API_ERROR_CODE.roleForbidden,
-            message: "Tu rol no permite aprobar temarios.",
+            message: "Tu rol no permite revisar temarios.",
           });
+      }
+      if (parsedRequest.data.state === "STEP_APPROVED") {
         const [syllabusResult, artifactResult] = await Promise.all([
           readSyllabusWithOrigin(
             authorization.admin,
@@ -328,7 +330,19 @@ export async function PATCH(request: Request) {
         ...(validatedApproval ? { validation: validatedApproval } : {}),
         ...(qa ? { qa } : {}),
       };
-      if (approvalVersion !== undefined) {
+      if (parsedRequest.data.state === "STEP_REJECTED") {
+        const { data, error } = await authorization.admin.from("syllabus")
+          .update(payload)
+          .eq("artifact_id", parsedRequest.data.artifactId)
+          .in("state", ["STEP_READY_FOR_QA", "STEP_REVIEW", "STEP_ESCALATED"])
+          .select("id")
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) return apiErrorResponse({
+          requestId, status: 409, code: API_ERROR_CODE.conflict,
+          message: "El temario ya no está disponible para revisión. Actualiza la página.",
+        });
+      } else if (approvalVersion !== undefined) {
         const { data, error } = await authorization.admin
           .from("syllabus")
           .update(payload)
@@ -612,6 +626,7 @@ export async function POST(request: Request) {
         {
           status: "processing",
           message: "Generación de temario iniciada en background",
+          iterationNumber: reservedIteration,
           artifactId,
         },
         { requestId },

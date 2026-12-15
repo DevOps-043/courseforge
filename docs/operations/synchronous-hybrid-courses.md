@@ -6,6 +6,10 @@ La funcionalidad exige habilitación explícita. La [evidencia de ejecución](..
 
 El [análisis](../architecture/synchronous-hybrid-course-flow-analysis.md) conserva la intención y el [plan](../architecture/synchronous-hybrid-course-implementation-plan.md) las entregas. Este documento describe los contratos implementados y sus límites.
 
+## Actualizar estado de impartición
+
+El botón consulta la modalidad, las sesiones y el progreso de impartición del curso activo. La hora indica cuándo terminó la consulta manual, incluso si la revisión sigue igual. Si falla, el panel conserva los últimos datos disponibles y permite reintentar. Consultar el estado no guarda ajustes ni inicia la generación de Base.
+
 ## Alcance confirmado
 
 El usuario confirmó presentación web, guía y cuaderno imprimibles, descarga HTML desde Engine y acceso mediante usuarios internos existentes. Autorizó que el botón de generación completa coordine las ramas Nexus y sincrónica usando las APIs configuradas cuando un usuario autorizado lo pulse. Esa autorización no incluye pruebas con proveedores reales, publicación ni despliegue.
@@ -135,6 +139,16 @@ La conexión usa SOFLIA_API_URL HTTPS y SOFLIA_API_KEY exclusivamente en servido
 La entrega admite 256 KiB de JSON, hasta doce láminas con título de 160 y contenido de 500 caracteres y hasta veinte prácticas con instrucciones de 2000 caracteres. Si se excede un límite, se rechaza la entrega completa. El manifiesto incluye bloques, criterios y notas del ponente y admite documentos de sesión con secciones privadas para facilitación. [Contrato de entrega ampliado](../architecture/live-preparation-expansion.md).
 
 Learning debe publicar primero su endpoint interno live-engine-preparation. La migración de participación/guardas 20261103120000 ya se aplicó con aprobación a Learning principal, con versión remota 20261103184120; la de Video tiene versión 20261103184110. El reporte canónico está en docs/reports/live-activation-2026-11-03/ de Learning. La migración de autoría de Engine ya se ejecutó manualmente y su postflight fue aportado y verificado; sigue pendiente comprobar/reconciliar el historial remoto. La autoría y descarga HTML existentes conservan su comportamiento. No se publicaron cursos. Para comprobar la copia canónica: definir LEARNING_CHECKOUT y ejecutar node scripts/sync-live-preparation-contract.mjs --check.
+
+## Preparación de quizzes y recuperación histórica
+
+En Materiales de sesiones, revisa la sección **Quizzes de la sesión**, sus bloques, fuentes y respuestas antes de aprobar. El índice cero del contrato corresponde a la primera opción visible. La entrega individual y la publicación híbrida incluyen las mismas preguntas aprobadas; Hub las recibe preparadas y el instructor controla su publicación. El máximo del contrato es 20 preguntas por sesión, compartido con los quizzes adicionales creados en Hub.
+
+Una sesión histórica sin preguntas muestra **Quizzes pendientes**. Puedes agregar preguntas manualmente con fuentes aprobadas o marcar para regenerar conservando la versión y generar pendientes. La regeneración de materiales abarca la sesión elegida, incluidos sus otros materiales; revisa todo el resultado antes de aprobar. Guardar un borrador sin preguntas es válido, pero no permite aprobar ni enviar. La nueva versión de generación puede marcar otros materiales anteriores como pendientes; no los elimina.
+
+La entrega sustituye la preparación anterior, incluidos quizzes locales, si Academy permite reemplazarla. No reenvíes sobre trabajo iniciado: conserva las respuestas y usa los controles existentes del instructor. Para revertir la funcionalidad mantén el lector de `quizzes` y retira generación y entrega nuevas; volver íntegramente al esquema estricto anterior impediría leer materiales ya guardados con preguntas.
+
+Validación local reproducible: `npm run test:course-delivery`, `npm run typecheck` y `node scripts/qa-session-quizzes.cjs` (Chrome instalado, componentes reales y datos sintéticos; salidas en `.tmp/session-quizzes-qa`). El piloto exige cuentas de QA y versiones compatibles de Academy y Hub antes de afirmar aceptación de extremo a extremo.
 
 ## Revisión integrada de producción
 

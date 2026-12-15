@@ -11,7 +11,7 @@ export function sessionPlanInputHash(document: DeliveryDocument, session: Agenda
   return deliveryHash({ config: document.config, session, syllabus: context.syllabusHash, ...(document.hybridRoute ? { hybridRoute: document.hybridRoute } : {}) });
 }
 export function sessionMaterialInputHash(document: DeliveryDocument, session: AgendaSession, context: DeliveryContext) {
-  return deliveryHash({ plan: document.plans[session.id], sources: sessionSources(session, context.sources) });
+  return deliveryHash({ generationContract: "session-quizzes-v1", plan: document.plans[session.id], sources: sessionSources(session, context.sources) });
 }
 export function deliveryReadiness(document: DeliveryDocument, context: DeliveryContext) {
   const requirements = deliveryRequirements(document.config.mode);

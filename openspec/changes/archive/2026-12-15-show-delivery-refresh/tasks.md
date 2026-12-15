@@ -1,0 +1,3 @@
+- [x] Distinguir consultas manuales y automáticas.
+- [x] Mostrar progreso, resultado y reintento.
+- [x] Validar en navegador y con la suite de impartición.

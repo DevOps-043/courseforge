@@ -20,11 +20,12 @@ export function renderDeliveryExport(workspace: DeliveryWorkspace, context: Deli
     if (!material || !plan) return `<section>${heading(session.title)}${paragraph("Contenido pendiente de generar.")}</section>`;
     const publicContent = participantMaterials(material);
     const relevant = audience === "participant" ? publicContent : material;
-    [...relevant.concepts, ...relevant.activities, ...relevant.slides].forEach(item => item.sourceRefs.forEach(ref => usedRefs.add(ref)));
+    [...relevant.concepts, ...relevant.activities, ...relevant.slides, ...(relevant.quizzes || [])].forEach(item => item.sourceRefs.forEach(ref => usedRefs.add(ref)));
     const slides = publicContent.slides.map((slide, position) => `<article class="slide">${heading(slide.title)}${list(slide.points)}${audience === "presentation" ? `<details class="notes"><summary>Notas del facilitador</summary>${paragraph(material.slides[position].notes)}</details>` : ""}</article>`).join("");
     if (audience === "presentation") return `<section>${heading(`${index + 1}. ${session.title}`)}${slides}</section>`;
     const concepts = relevant.concepts.map(concept => `${heading(concept.title)}${paragraph(concept.explanation)}${paragraph(concept.example)}`).join("");
     const activities = material.activities.map(activity => `<article>${heading(activity.title)}${paragraph(activity.instructions)}${paragraph(activity.template)}${audience === "facilitator" ? `${heading("Respuesta razonada")}${paragraph(activity.answer)}${list(activity.criteria)}` : ""}</article>`).join("");
+    const quizzes = (material.quizzes || []).map((quiz, position) => `<article>${heading(`Quiz ${position + 1} · ${quiz.question}`)}${list(quiz.options)}${audience === "facilitator" ? paragraph(`Respuesta correcta: ${quiz.correct + 1}. ${quiz.options[quiz.correct]}`) + paragraph(quiz.explanation) : ""}</article>`).join("");
     const preparation = audience === "facilitator" ? [
       ["Qué comprender", material.preparation.understand], ["Qué explicar", material.preparation.explain],
       ["Qué conducir", material.preparation.conduct], ["Dónde profundizar", material.preparation.deepen], ["Cómo ampliar", material.preparation.expand],
@@ -35,7 +36,7 @@ export function renderDeliveryExport(workspace: DeliveryWorkspace, context: Deli
       if (!sections.length) return "";
       return `<article id="${escapeDeliveryHtml(item.id)}">${heading(item.title)}${sections.map(section => heading(section.heading) + paragraph(section.body)).join("")}</article>`;
     }).join("");
-    return `<section>${heading(`${index + 1}. ${session.title} · ${session.minutes} min`)}${list(session.objectives)}${preparation}${agenda}${concepts}${activities}${documents}</section>`;
+    return `<section>${heading(`${index + 1}. ${session.title} · ${session.minutes} min`)}${list(session.objectives)}${preparation}${agenda}${concepts}${activities}${quizzes}${documents}</section>`;
   }).join("");
   const sources = context.sources.filter(source => usedRefs.has(source.id)).map(source => {
     let link = "";

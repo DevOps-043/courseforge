@@ -14,7 +14,6 @@ import type {
   PublicationVideoLesson,
 } from "@/domains/publication/types/publication.types";
 import { ArtifactBaseStage } from "./ArtifactBaseStage";
-import { DocumentDraftEditor } from "@/domains/course-sources/DocumentDraftEditor";
 import { CourseSourceLibrary } from "@/domains/course-sources/CourseSourceLibrary";
 import { CourseSourceCuration } from "@/domains/course-sources/CourseSourceCuration";
 import type {
@@ -115,12 +114,6 @@ export function ArtifactStageContent({
   if ([6, 7].includes(currentStep) && !delivery.snapshot) return <p role="status">{delivery.error || "Verificando el recorrido antes de habilitar producción…"}</p>;
   if (sessions && [3, 5, 6, 8].includes(currentStep) && !nexus) return sessionPanel;
   if (sessions && currentStep === 7 && !nexus) return <div className={STAGE_WRAPPER}><p>Ensamble no requerido: este curso no necesita producción audiovisual.</p><button className="mt-4 rounded border px-4 py-2" onClick={() => setCurrentStep(8)}>Continuar a entrega</button></div>;
-  if (currentStep === 1 && artifact.state === "DRAFT" && artifact.course_id === `DOC-${artifact.id}`) {
-    return <><DocumentDraftEditor key={artifact.id} id={artifact.id} title={artifact.idea_central || ""}
-      initial={artifact.generation_metadata?.original_input} revision={artifact.generation_metadata?.draft_revision}
-      liveOnly={delivery.snapshot?.workspace.document.config.mode === "SYNCHRONOUS"}
-      onStarted={onDocumentaryBaseStarted} />{sessionPanel}</>;
-  }
   if (currentStep === 1) {
     return (
       <div><CourseSourceLibrary artifactId={artifact.id} />{sessionPanel}<ArtifactBaseStage

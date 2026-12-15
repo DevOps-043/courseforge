@@ -83,7 +83,7 @@ hacia adelante si ya existen materiales nuevos. Operación y evidencia en
 
 ## Inicio de Base y recuperación de extracción
 
-En un borrador documental, guarda la política, comprueba al menos un archivo con «Texto disponible» e indica el propósito del curso en «Generar Base». La acción autoriza la organización y reserva la ejecución sobre el mismo artefacto. Una solicitud concurrente no genera otro curso ni reserva un segundo job. Puedes retomar el borrador desde su detalle y reintentar un fallo de Base con el propósito guardado.
+«Crear borrador sin IA» abre la ficha. En «Borrador del curso» edita el título, el propósito, el público y los resultados. Pulsa «Guardar cambios sin IA» antes de recargar. Para generar Base, guarda la política y comprueba al menos un archivo con «Texto disponible». La acción autoriza la organización y reserva la ejecución sobre el mismo artefacto. Una solicitud concurrente no genera otro curso ni reserva un segundo job. Puedes retomar el borrador desde su detalle y reintentar un fallo de Base con el propósito guardado.
 
 El detalle del curso consulta la ejecución de Base mientras el artefacto está en generación. El worker publica en `generation_metadata.base_progress` la lectura de fuentes, la redacción y la verificación, junto con el contador de lotes confirmados cuando existe. La RPC de escritura exige la organización y ejecución vigentes. La pantalla se actualiza sin recargar y distingue una consulta fallida de una ejecución detenida. Si se detiene con lotes guardados, reintentar con el mismo propósito, revisión y modelo conserva los confirmados.
 
@@ -198,7 +198,7 @@ la eliminación. Véase el [contrato de eliminación](../../openspec/changes/fix
 
 `apps/web/src/domains/course-sources` separa schemas, reglas de recepción, repositorio, Storage, autorización y adaptación HTTP. Las rutas de recepción no disparan generación; la ruta de procesamiento solicita el job firmado de extracción, sin proveedores IA.
 
-La biblioteca es independiente de `syllabus_source_documents` y del flag `PROVIDED_SYLLABUS_ENABLED`. El cargador histórico de Temario y la acción PDF de curación conservan su contrato. El creador histórico `generateArtifactAction` sigue iniciando IA; no debe utilizarse para crear un borrador documental. La conexión entre el nuevo borrador y generación pertenece a una fase posterior.
+La biblioteca es independiente de `syllabus_source_documents` y del flag `PROVIDED_SYLLABUS_ENABLED`. El cargador histórico de Temario y la acción PDF de curación conservan su contrato. El creador histórico `generateArtifactAction` sigue iniciando IA; no debe utilizarse para crear un borrador documental. Base usa una reserva independiente sobre el mismo ID.
 
 ## API implementada
 
@@ -206,7 +206,8 @@ Todos los endpoints usan Auth Bridge y organización activa del servidor; acepta
 
 | Método/ruta | Entrada | Resultado |
 |---|---|---|
-| `POST /api/artifacts/drafts` | `idempotencyKey` UUID, `title` de 1..300 caracteres | `artifactId`, `state: DRAFT`; no inicia IA. |
+| `POST /api/artifacts/drafts` | `idempotencyKey` UUID, `title` de 1..300 caracteres, `deliveryConfig` y `fields` opcionales | Devuelve `artifactId` en DRAFT. Reintentar con la misma clave y los mismos datos si falla la inicialización. |
+| `PATCH /api/artifacts/:artifactId/draft` | Título, `fields` y `revision` UUID o null para el primer guardado histórico | Nueva revisión o 409 si cambió el borrador. Ambas rutas admiten hasta 64 KiB. |
 | `GET /api/artifacts/:artifactId/sources` | `offset` (0..100000), `limit` (1..50; predeterminado 20) | Documentos paginados, `nextOffset`; sin texto, hashes, actores ni rutas privadas. |
 | `POST /api/artifacts/:artifactId/sources/uploads` | `idempotencyKey` UUID, `filename`, `mimeType`, `sizeBytes`, `sha256` hexadecimal minúsculo | Documento y capacidad de upload privada, o `upload: null` si ya fue confirmado. |
 | `POST /api/artifacts/:artifactId/sources/uploads/confirm` | `documentId` UUID | Documento recibido con estado `UPLOADED`. |

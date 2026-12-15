@@ -1,5 +1,6 @@
 "use client";
 
+import { DocumentaryDraftEditor } from "@/domains/course-sources/DocumentaryDraftEditor";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import {
   AlertCircle,
@@ -77,6 +78,11 @@ export function ArtifactBaseStage({
   const initialDocumentaryBase = documentaryDraft &&
     ["DRAFT", "ESCALATED"].includes(artifact.state) && !hasReviewableContent;
   if (artifact.state === "GENERATING") return null;
+  if (initialDocumentaryBase && artifact.state === "DRAFT") {
+    return <DocumentaryDraftEditor key={artifact.id} artifactId={artifact.id}
+      title={artifact.idea_central || ""} metadata={artifact.generation_metadata}
+      onStarted={onDocumentaryBaseStarted} />;
+  }
   const billingBlocked = validation.diagnostics?.stage === "generation" && validation.diagnostics.status === 402;
   return (
     <>

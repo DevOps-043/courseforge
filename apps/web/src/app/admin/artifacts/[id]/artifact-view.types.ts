@@ -18,8 +18,7 @@ export interface ArtifactGenerationMetadata {
   base_progress?: DocumentaryBaseProgress | null;
   run_id?: string;
   search_queries?: string[];
-  draft_revision?: string;
-  original_input?: Partial<import("@/domains/course-sources/course-source.schema").DraftFields>;
+  original_input?: { description?: string };
   [key: string]: unknown;
 }
 

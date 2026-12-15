@@ -1,5 +1,5 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { draftFieldsSchema } from "./course-source.schema";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { resolveVideoDurationPolicy } from "../video-duration/video-duration-policy";
 import { CourseSourceError, sourcePersistenceError } from "./course-source-error";
@@ -9,6 +9,7 @@ import { BASE_CONTINUATION_LIFETIME_MS, canRetryUnclaimedDocumentaryBase } from 
 export const documentaryBaseSchema = z.object({
   artifactId: z.uuid(),
   runId: z.uuid(),
+  revision: z.uuid().nullable().optional(),
   description: z.string().trim().min(1).max(3000),
 }).strict();
 
@@ -35,6 +36,9 @@ export async function reserveDocumentaryBase(
     throw new CourseSourceError(409, "Este curso ya tiene una Base. Usa la revisión de Base para regenerarla.");
   }
 
+  if (state === "DRAFT" && (generation_metadata?.draft_revision ?? null) !== (input.revision ?? null)) {
+    throw new CourseSourceError(409, "El borrador cambió. Actualiza la ficha antes de generar Base.");
+  }
   const settings = await readCourseSourcePolicy(admin, artifactId);
   if (!settings?.policy || settings.policy === "WEB_ONLY") {
     throw new CourseSourceError(409, "Guarda una política que use tus archivos antes de generar Base.");
@@ -45,12 +49,9 @@ export async function reserveDocumentaryBase(
   if (ready.error) sourcePersistenceError(ready.error);
   if (!ready.data) throw new CourseSourceError(409, "Procesa al menos un documento hasta que muestre «Texto disponible».");
 
-  const saved = draftFieldsSchema.safeParse(generation_metadata?.original_input);
-  if (state === "DRAFT" && saved.success && saved.data.description.trim() !== description.trim()) {
-    throw new CourseSourceError(409, "El propósito cambió. Recarga el borrador antes de generar.");
-  }
-  const videoDurationPolicy = resolveVideoDurationPolicy(saved.data?.videoDurationPolicy);
-  const formData = { ...saved.data, title: idea_central as string, description, videoDurationPolicy };
+  const fields = draftFieldsSchema.optional().parse(generation_metadata?.draft_fields);
+  const videoDurationPolicy = resolveVideoDurationPolicy(fields?.videoDurationPolicy);
+  const formData = { ...fields, title: idea_central as string, description, videoDurationPolicy };
   const startedAt = Date.now();
   const originalMetadata = { ...generation_metadata };
   delete originalMetadata.base_queue;

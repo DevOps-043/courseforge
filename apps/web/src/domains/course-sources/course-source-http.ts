@@ -14,9 +14,11 @@ import { deliveryEnabled } from "../course-delivery/config/delivery-enabled";
 import { initializeArtifactDelivery } from "../course-delivery/services/delivery-initialization";
 import { CourseSourceService } from "./course-source.service";
 import { createSourceStorage } from "./course-source-storage";
-import { confirmSourceUploadSchema, createSourceDraftSchema, publicSourceDocument, reserveSourceUploadSchema, sourcePageSchema } from "./course-source.schema";
+import { draftEditSchema, confirmSourceUploadSchema, createSourceDraftSchema, publicSourceDocument, reserveSourceUploadSchema, sourcePageSchema } from "./course-source.schema";
 
-type Operation = "draft" | "reserve" | "confirm" | "list" | "legacy-list" | "legacy-import";
+const DRAFT_REQUEST_BYTES = 64 * 1024;
+
+type Operation = "edit-draft" | "draft" | "reserve" | "confirm" | "list" | "legacy-list" | "legacy-import";
 
 export async function courseSourceHttp(request: Request, operation: Operation, artifactId?: string) {
   const requestId = resolveCorrelationId(request.headers.get("x-request-id"));
@@ -45,8 +47,11 @@ export async function courseSourceHttp(request: Request, operation: Operation, a
       const page = sourcePageSchema.parse(parameters);
       const collection = await repository.list(artifactId!, page.offset, page.limit);
       result = { documents: collection.documents.map(publicSourceDocument), nextOffset: collection.nextOffset };
+    } else if (operation === "edit-draft") {
+      const input = await parseBody(request, draftEditSchema, DRAFT_REQUEST_BYTES);
+      result = { revision: await repository.saveDraft(artifactId!, input) };
     } else if (operation === "draft") {
-      const input = await parseBody(request, createSourceDraftSchema, 64 * 1024);
+      const input = await parseBody(request, createSourceDraftSchema, DRAFT_REQUEST_BYTES);
       const config = validateInitialDeliveryConfig(input.deliveryConfig, deliveryEnabled());
       const draftId = await repository.createDraft(input);
       await initializeArtifactDelivery(admin, draftId, tenant.organizationId, config);

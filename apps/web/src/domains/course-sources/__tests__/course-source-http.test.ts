@@ -36,6 +36,7 @@ function fixture(stage: "allowed" | "anonymous" | "role" | "foreign" | "unavaila
   });
   class Repository {
     constructor() { effects.push("repository"); }
+    async saveDraft() { effects.push("edit"); return course; }
     async createDraft() { effects.push("draft"); return course; }
     async list() { effects.push("list"); return { documents: [], nextOffset: null }; }
   }
@@ -65,7 +66,7 @@ const request = (body: unknown = { idempotencyKey: course, title: "Curso" }) => 
 
 test("sin sesión o rol permitido no hay cliente privilegiado, repositorio ni firma", async () => {
   for (const [stage, status] of [["anonymous", 401], ["role", 403]] as const) {
-    for (const operation of ["draft", "reserve", "confirm", "list"]) {
+    for (const operation of ["draft", "edit-draft", "reserve", "confirm", "list"]) {
       const f = fixture(stage); const result = await f.respond(request(), operation, operation === "draft" ? undefined : course);
       assert.equal(result.status, status); assert.deepEqual(f.effects, []);
       assert.equal(result.headers.get("cache-control"), "private, no-store");
@@ -146,4 +147,13 @@ test("un navegador del mismo origen llega a autorización cuando el proxy recons
     assert.deepEqual(f.effects, stage === "allowed" ? ["admin", "repository", "draft"] : []);
     if (stage === "role") assert.equal((await result.json()).code, "ROLE_FORBIDDEN");
   }
+});
+
+test("editar un borrador exige acceso al curso y no admite campos de autoridad", async () => {
+  const foreign = fixture("foreign");
+  assert.equal((await foreign.respond(request(), "edit-draft", course)).status, 404);
+  assert.deepEqual(foreign.effects, ["authorize"]);
+  const allowed = fixture();
+  assert.equal((await allowed.respond(request({ state: "APPROVED" }), "edit-draft", course)).status, 400);
+  assert.ok(!allowed.effects.includes("edit"));
 });

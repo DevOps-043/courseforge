@@ -4,6 +4,10 @@ interface SyllabusReviewPanelProps {
   status: Esp02StepState;
   reviewNotes: string;
   canReview: boolean;
+  generating: boolean;
+  reviewing: "approve" | "reject" | null;
+  error: string | null;
+  onIterate?: () => void;
   onReviewNotesChange: (value: string) => void;
   onApprove: () => Promise<void>;
   onReject: () => Promise<void>;
@@ -14,16 +18,17 @@ interface SyllabusReviewPanelProps {
 export function SyllabusReviewPanel({
   status,
   reviewNotes,
-  canReview,
+  canReview, generating, reviewing, error, onIterate,
   onReviewNotesChange,
   onApprove,
   onReject,
   onReset,
   onNext,
 }: SyllabusReviewPanelProps) {
+  const busy = generating || Boolean(reviewing);
   const isApproved = status === "STEP_APPROVED";
   const showReviewActions =
-    canReview && status !== "STEP_APPROVED" && status !== "STEP_REJECTED";
+    canReview && ["STEP_READY_FOR_QA", "STEP_REVIEW", "STEP_ESCALATED"].includes(status);
   const showResetActions =
     status === "STEP_REJECTED" || status === "STEP_READY_FOR_QA";
 
@@ -51,13 +56,24 @@ export function SyllabusReviewPanel({
         placeholder="Escribe tus comentarios o feedback sobre la estructura del temario..."
         value={reviewNotes}
         onChange={(event) => onReviewNotesChange(event.target.value)}
-        disabled={isApproved}
+        aria-label="Comentarios sobre el temario"
+        disabled={isApproved || busy}
       />
 
-      <div className="flex items-center gap-4 mt-4">
+      {error && <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
+      {generating && <p role="status">Generando una nueva versión. Se conserva el temario anterior.</p>}
+      {status === "STEP_REJECTED" && !generating && (
+        <div className="mt-4 space-y-3">
+          <p role="status">Temario rechazado. Se conservaron los módulos y los comentarios.</p>
+          {onIterate && <button type="button" className="rounded-lg border px-4 py-2 font-semibold"
+            disabled={busy} onClick={onIterate}>Iterar temario con los comentarios actuales</button>}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-4 mt-4">
         {showReviewActions && (
           <>
             <button
+              type="button" disabled={busy}
               onClick={onApprove}
               className="flex-1 bg-[var(--engine-accent)]/10 hover:bg-[var(--engine-accent)]/20 text-[var(--engine-accent)] border border-[var(--engine-accent)]/20 py-3 rounded-xl font-medium transition-all flex items-center justify-center gap-2"
             >
@@ -74,9 +90,10 @@ export function SyllabusReviewPanel({
                   d="M5 13l4 4L19 7"
                 />
               </svg>
-              Aprobar Fase 2
+              {reviewing === "approve" ? "Aprobando…" : "Aprobar Fase 2"}
             </button>
             <button
+              type="button" disabled={busy}
               onClick={onReject}
               className="flex-1 bg-[#EF4444]/10 hover:bg-[#EF4444]/20 text-[#EF4444] border border-[#EF4444]/20 py-3 rounded-xl font-medium transition-all flex items-center justify-center gap-2"
             >
@@ -93,7 +110,7 @@ export function SyllabusReviewPanel({
                   d="M6 18L18 6M6 6l12 12"
                 />
               </svg>
-              Rechazar Fase 2
+              {reviewing === "reject" ? "Rechazando…" : "Rechazar Fase 2"}
             </button>
           </>
         )}
@@ -118,7 +135,7 @@ export function SyllabusReviewPanel({
             </div>
             {onNext && (
               <button
-                type="button"
+                type="button" disabled={busy}
                 onClick={onNext}
                 className="flex-1 bg-[var(--engine-info)] hover:bg-[#1548c7] text-white py-3 rounded-xl font-bold transition-all flex items-center justify-center gap-2 shadow-lg shadow-[var(--engine-info)]/20"
               >
@@ -132,6 +149,7 @@ export function SyllabusReviewPanel({
       {showResetActions && (
         <div className="mt-6 pt-6 border-t border-gray-200 dark:border-white/5">
           <button
+            type="button" disabled={busy}
             onClick={onReset}
             className="w-full flex items-center justify-center gap-2 text-gray-500 hover:text-red-400 text-sm transition-colors py-2"
           >

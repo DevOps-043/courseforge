@@ -18,6 +18,7 @@ export function deliverySessionPreview(workspace: DeliveryWorkspace, sessionId: 
     { title: "Objetivos de la sesión", points: session.objectives },
     ...publicContent.concepts.map(item => ({ title: item.title, body: `${item.explanation}\n\n${item.example}` })),
     ...publicContent.activities.map(item => ({ title: item.title, body: `${item.instructions}\n\n${item.template}` })),
+    ...(publicContent.quizzes || []).map((quiz, index) => ({ title: `Quiz ${index + 1} · ${quiz.question}`, points: quiz.options })),
   ];
   if (audience === "facilitator") {
     const labels = { understand: "Qué comprender", explain: "Qué explicar", conduct: "Qué conducir", deepen: "Dónde profundizar", expand: "Cómo ampliar" };
@@ -25,6 +26,7 @@ export function deliverySessionPreview(workspace: DeliveryWorkspace, sessionId: 
     sections.push(...plan.blocks.map(item => ({ title: `${item.minutes} min · ${item.purpose}`, body: [item.explanation, item.activity, ...item.resources].join("\n\n"), points: item.criteria, reserved: true })));
     sections.push(...material.concepts.filter(item => item.misconceptions.length).map(item => ({ title: `Confusiones frecuentes · ${item.title}`, points: item.misconceptions, reserved: true })));
     sections.push(...material.activities.map(item => ({ title: `Respuesta razonada · ${item.title}`, body: item.answer, points: item.criteria, reserved: true })));
+    sections.push(...(material.quizzes || []).map((quiz, index) => ({ title: `Respuesta reservada · Quiz ${index + 1}`, body: `${quiz.correct + 1}. ${quiz.options[quiz.correct]}\n\n${quiz.explanation}`, reserved: true })));
     sections.push(...material.slides.filter(item => item.notes.trim()).map(item => ({ title: `Notas · ${item.title}`, body: item.notes, reserved: true })));
   }
   // El snapshot de autoría no contiene la bibliografía; se revisa en Fuentes.
