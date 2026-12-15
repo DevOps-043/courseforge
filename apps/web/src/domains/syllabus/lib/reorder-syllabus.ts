@@ -1,0 +1,23 @@
+import type { SyllabusModule } from "../types/syllabus.types";
+
+export type Position = { module: number; lesson?: number };
+
+export function reorderSyllabus(modules: SyllabusModule[], from: Position, to: Position) {
+  const next = modules.map(module => ({ ...module, lessons: [...module.lessons] }));
+  const source = next[from.module];
+  const target = next[to.module];
+  if (!source || !target) return modules;
+  if (from.lesson === undefined && to.lesson === undefined) {
+    if (from.module === to.module) return modules;
+    next.splice(to.module, 0, ...next.splice(from.module, 1));
+  } else {
+    if (from.lesson === undefined || to.lesson === undefined ||
+        !source.lessons[from.lesson] || !target.lessons[to.lesson] ||
+        (source === target && from.lesson === to.lesson)) return modules;
+    if (source !== target && (source.lessons.length === 1 || target.lessons.length >= 20)) {
+      throw new Error("Cada módulo debe conservar entre una y veinte lecciones.");
+    }
+    target.lessons.splice(to.lesson, 0, ...source.lessons.splice(from.lesson, 1));
+  }
+  return next;
+}

@@ -44,6 +44,7 @@ import type {
 const STATUS_STYLES: Record<string, string> = {
   READY_FOR_QA: "text-cyan-700 bg-cyan-50 border-cyan-200 dark:text-cyan-300 dark:bg-cyan-500/10 dark:border-cyan-500/20",
   ESCALATED: "text-orange-700 bg-orange-50 border-orange-200 dark:text-orange-300 dark:bg-orange-500/10 dark:border-orange-500/20",
+  DRAFT: "text-slate-700 bg-slate-100 border-slate-200",
   GENERATING: "text-blue-700 bg-blue-50 border-blue-200 animate-pulse dark:text-blue-300 dark:bg-blue-500/10 dark:border-blue-500/20",
   APPROVED: "text-green-700 bg-green-50 border-green-200 dark:text-green-300 dark:bg-green-500/10 dark:border-green-500/20",
 };
@@ -125,7 +126,7 @@ export default function ArtifactClientView({
     if (step === 5) return curationApproved;
     return materialsApproved;
   }, [baseDone, curationApproved, materialsApproved, planApproved, syllabusApproved]);
-  const { currentStep, setCurrentStep } = useArtifactWorkspacePreferences({
+  const { isRestored, currentStep, setCurrentStep } = useArtifactWorkspacePreferences({
     artifactId: artifact.id,
     canAccessStep,
     ready: Boolean(delivery.snapshot) || Boolean(delivery.error),
@@ -376,6 +377,7 @@ export default function ArtifactClientView({
   const canAccessPostproductionStep = materialsDone;
   const canAccessPublicationStep = materialsDone;
   const isAssemblyStudio = currentStep === 7;
+  if (!isRestored) return <p role="status" className="p-8">Recuperando el paso del curso…</p>;
 
   return (
     <div className={`relative ${isAssemblyStudio ? "flex h-full min-h-0 flex-col gap-2 overflow-hidden" : "space-y-8"}`}>

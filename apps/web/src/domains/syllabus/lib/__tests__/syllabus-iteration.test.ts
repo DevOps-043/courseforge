@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { reorderSyllabus } from "../reorder-syllabus";
 import {
   canIterateSyllabus,
   getNextSyllabusIteration,
@@ -22,4 +23,18 @@ test("permite generar hasta cinco iteraciones", () => {
 test("bloquea una sexta iteracion", () => {
   assert.equal(canIterateSyllabus(5), false);
   assert.throws(() => getNextSyllabusIteration(5), /limite de 5 iteraciones/);
+});
+
+test("reordenar mantiene identidades, protege el original y evita módulos vacíos", () => {
+  const modules = [["a", "b"], ["c"]].map((ids, i) => ({
+    id: String(i), title: String(i), objective_general_ref: "Objetivo",
+    lessons: ids.map(id => ({ id, title: id, objective_specific: "Practicar" })),
+  }));
+  const from = { module: 0, lesson: 0 };
+  const to = { module: 1, lesson: 0 };
+  assert.equal(reorderSyllabus(modules, { module: 0 }, { module: 1 })[1].id, "0");
+  assert.equal(reorderSyllabus(modules, from, { ...from, lesson: 1 })[0].lessons[1].id, "a");
+  assert.equal(reorderSyllabus(modules, from, to)[1].lessons[0].id, "a");
+  assert.throws(() => reorderSyllabus(modules, to, from), /conservar/);
+  assert.equal(modules[0].lessons[0].id, "a");
 });

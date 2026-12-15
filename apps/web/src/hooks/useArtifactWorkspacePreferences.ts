@@ -24,6 +24,7 @@ interface UseArtifactWorkspacePreferencesParams {
 }
 
 interface UseArtifactWorkspacePreferencesResult {
+  isRestored: boolean;
   currentStep: ArtifactWorkflowStep;
   setCurrentStep: (step: number) => void;
 }
@@ -151,5 +152,5 @@ export function useArtifactWorkspacePreferences({
     setCurrentStepState(step);
   }, [captureCurrentScroll, persistPreferences]);
 
-  return { currentStep, setCurrentStep };
+  return { isRestored, currentStep, setCurrentStep };
 }

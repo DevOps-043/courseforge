@@ -173,3 +173,11 @@ Pruebas locales sin proveedores: `npm run test:production-asset-flow`. La vista
 aislada se inicia con `node scripts/qa-production-asset-flow.cjs` después de
 compilar la suite de impartición. Usa datos simulados; no acredita generación en
 Netlify. No iniciar HeyGen para verificar estos contratos.
+
+## Retomar y revisar un taller híbrido
+
+En creación, guarda un borrador sin IA para conservar los datos y cargar documentos. Desde la lista vuelve al mismo curso, guarda los cambios y procesa las fuentes antes de generar Base. El identificador de referencia del formulario se conserva aparte del identificador documental. La portada se carga en Publicar para el flujo asíncrono convencional. El envío híbrido no incluye ese campo.
+
+En Temario, arrastra los módulos y lecciones o usa las flechas. Los cambios de orden se guardan al moverlos. Si rechazas una propuesta generada, puedes regenerarla con las notas de revisión dentro del límite de iteraciones. Aprueba el temario antes de preparar la agenda. Crea los tramos de Hub y Academy, asigna las lecciones por módulo y guarda el recorrido.
+
+En Publicar indica el correo del instructor. Un borrador no aparece en Academy. Comprueba organización, envío, aprobación y activación antes de buscar el curso en Mis cursos. Desde Talleres híbridos se programan las ediciones y se consultan los documentos prioritarios. En Estadísticas se revisa a los alumnos asignados. La administración de la organización gestiona las asignaciones.

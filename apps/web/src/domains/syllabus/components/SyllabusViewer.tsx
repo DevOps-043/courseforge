@@ -1,3 +1,5 @@
+import { useUnsavedWarning } from "@/hooks/useUnsavedWarning";
+import { reorderSyllabus, type Position } from "../lib/reorder-syllabus";
 import { useRef, useState } from "react";
 import {
   SyllabusGenerationMetadata,
@@ -65,6 +67,8 @@ export function SyllabusViewer({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const saveInFlight = useRef(false);
+  const dragging = useRef<Position | null>(null);
+  useUnsavedWarning(editingModuleIdx !== null || isSaving);
   const visibleModules = editingModuleIdx === null ? modules : editedModules;
 
   const totalLessons = visibleModules.reduce(
@@ -122,6 +126,18 @@ export function SyllabusViewer({
       setIsSaving(false);
     }
   };
+
+  async function move(from: Position, to: Position) {
+    if (saveInFlight.current || editingModuleIdx !== null || !isEditable) return;
+    try {
+      const next = reorderSyllabus(modules, from, to);
+      if (next !== modules && await saveModules(next) && from.lesson === undefined) {
+        setExpandedModules([to.module]);
+      }
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "No se pudo cambiar el orden.");
+    }
+  }
 
   const handleSaveEdit = async () => {
     if (await saveModules(editedModules)) {
@@ -328,6 +344,7 @@ export function SyllabusViewer({
             aria-busy={isSaving}
             className="min-w-0 space-y-4"
           >
+            {isEditable && onSave && editingModuleIdx === null && !isSaving && <p className="text-sm">Arrastra módulos o lecciones para reordenarlos. También puedes usar las flechas. El orden se guarda al moverlos.</p>}
             {visibleModules.map((module, moduleIndex) => {
               const isEditing = editingModuleIdx === moduleIndex;
               const isExpanded =
@@ -337,9 +354,16 @@ export function SyllabusViewer({
                 <SyllabusModuleCard
                   key={module.id || moduleIndex}
                   module={module}
+                  moduleCount={modules.length}
+                  onDragPosition={position => { dragging.current = position; }}
+                  onDropPosition={position => {
+                    if (dragging.current) void move(dragging.current, position);
+                    dragging.current = null;
+                  }}
+                  onMove={move}
                   index={moduleIndex}
                   isEditable={
-                    isEditable && !!onSave && editingModuleIdx === null
+                    isEditable && !!onSave && !isSaving && editingModuleIdx === null
                   }
                   isExpanded={isExpanded}
                   isEditing={isEditing}

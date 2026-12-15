@@ -1,7 +1,13 @@
 import { SyllabusLesson, SyllabusModule } from "../types/syllabus.types";
 import { getModuleTitle } from "../lib/module-title";
 
+import type { Position } from "../lib/reorder-syllabus";
+
 interface SyllabusModuleCardProps {
+  moduleCount: number;
+  onDragPosition: (position: Position | null) => void;
+  onDropPosition: (position: Position) => void;
+  onMove: (from: Position, to: Position) => void;
   module: SyllabusModule;
   index: number;
   isEditable: boolean;
@@ -24,7 +30,7 @@ interface SyllabusModuleCardProps {
 }
 
 export function SyllabusModuleCard({
-  module,
+  module, moduleCount, onDragPosition, onDropPosition, onMove,
   index,
   isEditable,
   isExpanded,
@@ -40,11 +46,48 @@ export function SyllabusModuleCard({
   onDeleteLesson,
   onAddLesson,
 }: SyllabusModuleCardProps) {
+  function dragProps(lesson?: number) {
+    if (!isEditable) return {};
+    const position = { module: index, lesson };
+    return {
+      draggable: true,
+      onDragStart(event: React.DragEvent) {
+        event.stopPropagation();
+        event.dataTransfer.setData("text/plain", lesson === undefined ? "Módulo" : "Lección");
+        event.dataTransfer.effectAllowed = "move";
+        onDragPosition(position);
+      },
+      onDragEnd: () => onDragPosition(null),
+      onDragOver: (event: React.DragEvent) => event.preventDefault(),
+      onDrop(event: React.DragEvent) {
+        event.preventDefault();
+        event.stopPropagation();
+        onDropPosition(position);
+      },
+    };
+  }
+  function arrows(lesson?: number) {
+    if (!isEditable) return null;
+    const name = lesson === undefined ? `módulo ${index + 1}` : `lección ${index + 1}.${lesson + 1}`;
+    return <div className="flex cursor-grab items-center gap-1 text-sm">
+      <span aria-hidden="true">⠿</span>
+      {[-1, 1].map(delta => {
+        const target = (lesson ?? index) + delta;
+        return <button type="button" key={delta} className="rounded border px-2 py-1 disabled:opacity-30"
+          aria-label={`${delta < 0 ? "Subir" : "Bajar"} ${name}`}
+          disabled={target < 0 || target >= (lesson === undefined ? moduleCount : module.lessons.length)}
+          onClick={() => onMove({ module: index, lesson }, lesson === undefined ? { module: target } : { module: index, lesson: target })}>
+          {delta < 0 ? "↑" : "↓"}
+        </button>;
+      })}
+    </div>;
+  }
   return (
     <div
       className={`group bg-white dark:bg-[var(--engine-surface-solid)] rounded-2xl border ${isEditing ? "border-[var(--engine-accent)] ring-1 ring-[var(--engine-accent)]/30" : "border-gray-200 dark:border-white/5"} overflow-hidden transition-all duration-300`}
     >
-      <div className="w-full px-6 py-5 flex justify-between items-start">
+      <div {...dragProps()} className="w-full px-6 py-5 flex gap-3 justify-between items-start">
+        {arrows()}
         <div
           onClick={() => !isEditing && onToggle()}
           className={`flex-1 ${!isEditing ? "cursor-pointer" : ""}`}
@@ -201,9 +244,11 @@ export function SyllabusModuleCard({
           <div className="p-4 space-y-2">
             {module.lessons.map((lesson, lessonIndex) => (
               <div
+                {...dragProps(lessonIndex)}
                 key={lesson.id || lessonIndex}
                 className="p-4 rounded-xl hover:bg-gray-100 dark:hover:bg-white/5 transition-colors group/item border border-transparent hover:border-gray-200 dark:hover:border-white/5"
               >
+                {arrows(lessonIndex)}
                 <div className="flex gap-4">
                   <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-[var(--engine-info)]/10 text-[var(--engine-info)] flex items-center justify-center text-xs font-bold font-mono border border-[var(--engine-info)]/20 mt-0.5">
                     {index + 1}.{lessonIndex + 1}

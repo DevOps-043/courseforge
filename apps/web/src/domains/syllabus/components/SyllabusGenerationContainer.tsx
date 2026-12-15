@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { UpstreamChangeAlert } from "@/shared/components/UpstreamChangeAlert";
@@ -73,6 +73,8 @@ export function SyllabusGenerationContainer({
   const [status, setStatus] = useState<Esp02StepState>("STEP_DRAFT");
   const [temario, setTemario] = useState<TemarioEsp02 | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
   const [reviewNotes, setReviewNotes] = useState("");
   const [loading, setLoading] = useState(false);
   const [isObjectivesOpen, setIsObjectivesOpen] = useState(false);
@@ -115,12 +117,14 @@ export function SyllabusGenerationContainer({
         normalizeSyllabusIterationCount(generatedTemario.iteration_count),
       );
     }
-    setError(null);
+    if (generatedTemario.state !== "STEP_ESCALATED") setError(null);
   };
+
+  const applyFetchedTemario = useEffectEvent(applyTemario);
 
   const handleIterate = async () => {
     if (temario?.input_mode === "PROVIDED_SYLLABUS") { setUseProvidedSyllabus(true); return; }
-    if (!route || status === "STEP_GENERATING") {
+    if (!route || status === "STEP_GENERATING" || rejecting) {
       return;
     }
 
@@ -132,11 +136,12 @@ export function SyllabusGenerationContainer({
     }
 
     const previousStatus = status;
+    setStarting(true);
     setStatus("STEP_GENERATING");
     setError(null);
 
     try {
-      await syllabusService.startGeneration({
+      const result = await syllabusService.startGeneration({
         artifactId,
         route,
         objetivos: initialObjetivos,
@@ -145,7 +150,9 @@ export function SyllabusGenerationContainer({
         promptOverride: getPromptOverride(),
         sourceDocuments: route === "A_WITH_SOURCE" ? sourceDocuments : undefined,
       });
-      await markDownstreamDirtyAction(artifactId, 2, "Temario");
+      if ("modules" in result) applyTemario(result);
+      try { await markDownstreamDirtyAction(artifactId, 2, "Temario"); }
+      catch { setError("Iteración iniciada. Revisa la vigencia de las fases posteriores."); }
     } catch (iterationError) {
       setError(
         iterationError instanceof Error
@@ -153,7 +160,7 @@ export function SyllabusGenerationContainer({
           : "No se pudo iterar el temario.",
       );
       setStatus(previousStatus);
-    }
+    } finally { setStarting(false); }
   };
 
   const handleGenerate = async () => {
@@ -166,6 +173,7 @@ export function SyllabusGenerationContainer({
       return;
     }
 
+    setStarting(true);
     setStatus("STEP_GENERATING");
     setError(null);
 
@@ -189,7 +197,7 @@ export function SyllabusGenerationContainer({
           : "No se pudo generar el temario.",
       );
       setStatus("STEP_ESCALATED");
-    }
+    } finally { setStarting(false); }
   };
 
   const handleDismissAlert = async () => {
@@ -247,6 +255,9 @@ export function SyllabusGenerationContainer({
   };
 
   const handleReject = async () => {
+    if (rejecting) return;
+    setError(null);
+    setRejecting(true);
     try {
       await syllabusService.updateStatus(
         artifactId,
@@ -261,7 +272,7 @@ export function SyllabusGenerationContainer({
           ? rejectError.message
           : "No se pudo rechazar el temario.",
       );
-    }
+    } finally { setRejecting(false); }
   };
 
   const handleReset = async () => {
@@ -294,16 +305,19 @@ export function SyllabusGenerationContainer({
   };
 
   useEffect(() => {
+    let cancelled = false;
     const checkExisting = async () => {
       setLoading(true);
 
       try {
         const data = await syllabusService.getSyllabus(artifactId);
+        if (cancelled) return;
         if (data) {
           setHasExistingSyllabus(true);
           setIterationCount(
             normalizeSyllabusIterationCount(data.iteration_count),
           );
+          if (data.state === "STEP_REJECTED") setReviewNotes(data.qa?.notes || "");
           setRoute(data.route || "B_NO_SOURCE");
           setUseProvidedSyllabus(data.input_mode === "PROVIDED_SYLLABUS");
           setSourceDocuments(data.source_summary?.source_documents || []);
@@ -315,7 +329,7 @@ export function SyllabusGenerationContainer({
           }
         }
         if (data?.modules?.length) {
-          applyTemario(data);
+          applyFetchedTemario(data);
         } else if (data?.state === SYLLABUS_STATES.GENERATING) {
           setStatus(SYLLABUS_STATES.GENERATING);
         } else if (data?.state) {
@@ -324,11 +338,12 @@ export function SyllabusGenerationContainer({
       } catch {
         // Ignorar error si el syllabus aún no existe.
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     void checkExisting();
+    return () => { cancelled = true; };
   }, [artifactId]);
 
   useEffect(() => {
@@ -383,7 +398,7 @@ export function SyllabusGenerationContainer({
   }, [artifactId, promptReloadKey]);
 
   useEffect(() => {
-    if (status !== "STEP_GENERATING") {
+    if (starting || status !== "STEP_GENERATING") {
       return undefined;
     }
 
@@ -408,7 +423,7 @@ export function SyllabusGenerationContainer({
           }
         }
         if (data?.modules?.length) {
-          applyTemario(data);
+          applyFetchedTemario(data);
         } else if (data?.state && data.state !== SYLLABUS_STATES.GENERATING) {
           setStatus(data.state);
         }
@@ -427,7 +442,7 @@ export function SyllabusGenerationContainer({
       disposed = true;
       clearInterval(interval);
     };
-  }, [artifactId, status]);
+  }, [artifactId, status, starting]);
 
   if (loading) {
     return (
@@ -531,7 +546,7 @@ export function SyllabusGenerationContainer({
           </div>
         )}
 
-      {temario && (
+      {temario && status !== "STEP_GENERATING" && (
         <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
           <div className="mb-6">
             <div>
@@ -562,10 +577,18 @@ export function SyllabusGenerationContainer({
             isEditable={temario.input_mode !== "PROVIDED_SYLLABUS"}
           />
 
+          {rejecting && <p role="status">Guardando rechazo…</p>}
+          {error && <p role="alert" className="mt-4 text-red-600">{error}</p>}
+          {status === "STEP_REJECTED" && <div role="status" className="mt-4 rounded-xl border p-4">
+            <p>Temario rechazado. Se conserva la versión anterior para revisión.</p>
+            {temario.input_mode !== "PROVIDED_SYLLABUS" && (canIterateSyllabus(iterationCount)
+              ? <button type="button" className="mt-2 rounded-lg border px-4 py-2" onClick={handleIterate}>Regenerar con los comentarios de revisión</button>
+              : <p>Se alcanzó el límite de iteraciones. Edita el contenido manualmente o reinicia el temario.</p>)}
+          </div>}
           <SyllabusReviewPanel
             status={status}
             reviewNotes={reviewNotes}
-            canReview={REVIEWER_ROLE_SET.has(profile?.platform_role || "")}
+            canReview={!rejecting && REVIEWER_ROLE_SET.has(profile?.platform_role || "")}
             onReviewNotesChange={setReviewNotes}
             onApprove={handleApprove}
             onReject={handleReject}

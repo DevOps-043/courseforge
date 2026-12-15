@@ -1,5 +1,6 @@
 "use client";
 
+import { useUnsavedWarning } from "@/hooks/useUnsavedWarning";
 import { useState } from "react";
 import type { CourseDeliveryController } from "../hooks/useCourseDelivery";
 import { DeliveryAgendaEditor } from "./DeliveryAgendaEditor";
@@ -19,6 +20,7 @@ const RUN_LABELS: Record<string, string> = { QUEUED: "En cola", RUNNING: "Genera
 
 function Configuration({ controller }: { controller: CourseDeliveryController }) {
   const [config, setConfig] = useState<DeliveryConfig>(controller.snapshot!.workspace.document.config);
+  useUnsavedWarning(JSON.stringify(config) !== JSON.stringify(controller.snapshot!.workspace.document.config));
   return <>
     <details className={styles.configurationSummary}>
       <summary>Modalidad actual: {config.mode === "NEXUS" ? "Asíncrono" : config.mode === "SYNCHRONOUS" ? "Síncrono" : "Híbrido"}<span>Editar ajustes</span></summary>
@@ -65,11 +67,12 @@ export function DeliveryStagePanel({ controller, stage, coordinatedReview = fals
     {document.config.mode === "HYBRID" && [3, 5].includes(stage) && <p>Este apartado genera únicamente la preparación de las sesiones en vivo. El estudio asíncrono se prepara en el apartado de Academy. La aprobación conjunta verifica ambas partes.</p>}
     {controller.error && <p role="alert">{controller.error}</p>}{localError && <p role="alert">{localError}</p>}
     {materialRun && <DeliveryMaterialRunStatus status={run!.status} units={run!.units as DeliveryRunUnit[]} />}
-    <button type="button" className="block" disabled={controller.busy} onClick={() => void controller.refresh()}>Actualizar estado</button>
+    <button type="button" className="block" disabled={controller.busy || controller.refreshStatus === "Actualizando…"} onClick={() => void controller.refreshManually()}>Actualizar estado</button>
+    <span role="status">{controller.refreshStatus}</span>
     {stage === 1 ? <Configuration key={snapshot.workspace.revision} controller={controller} /> : <>
       {snapshot.settings.length > 0 && <p className="text-sm">Configuración para nuevas ejecuciones: {snapshot.settings.filter(setting => setting.operation === operation).map(setting => `${setting.model}${setting.inherited ? " (heredado)" : ""} · prompt ${setting.version}`).join("")}. Modificable en Configuración.</p>}
       {[2, 3, 5].includes(stage) && <>
-        {blockers.length > 0 && <ul aria-label="Requisitos pendientes">{blockers.map(message => <li key={message}>{message}</li>)}</ul>}
+        {blockers.length > 0 && <ul role="status" className="rounded-xl border-l-4 border-amber-500 bg-amber-500/10 p-4 text-base font-semibold" aria-label="Requisitos pendientes">{blockers.map(message => <li key={message}>{message}</li>)}</ul>}
         {stage === 2 && document.config.mode === "HYBRID" && document.hybridRoute
           ? <p role="status">Agenda definida por el recorrido guardado. Puedes editar su distribución abajo.</p>
           : <button disabled={blockers.length > 0} onClick={generate} className={styles.primary}>{controller.busy ? "Procesando…" : stage === 2 ? "Proponer agenda" : stage === 3 ? "Generar planes de sesiones en vivo" : "Generar materiales de sesiones en vivo"}</button>}

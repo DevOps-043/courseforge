@@ -81,10 +81,11 @@ class SyllabusService {
 
       if (!response.ok) {
         const errorPayload = await response.json().catch(() => null) as {
+          message?: string;
           error?: string;
         } | null;
         throw new Error(
-          errorPayload?.error || "Error al iniciar la generacion en el servidor",
+          errorPayload?.message || errorPayload?.error || "Error al iniciar la generacion en el servidor",
         );
       }
 

@@ -46,7 +46,7 @@ export async function courseSourceHttp(request: Request, operation: Operation, a
       const collection = await repository.list(artifactId!, page.offset, page.limit);
       result = { documents: collection.documents.map(publicSourceDocument), nextOffset: collection.nextOffset };
     } else if (operation === "draft") {
-      const input = await parseBody(request, createSourceDraftSchema);
+      const input = await parseBody(request, createSourceDraftSchema, 64 * 1024);
       const config = validateInitialDeliveryConfig(input.deliveryConfig, deliveryEnabled());
       const draftId = await repository.createDraft(input);
       await initializeArtifactDelivery(admin, draftId, tenant.organizationId, config);
@@ -77,8 +77,8 @@ export async function courseSourceHttp(request: Request, operation: Operation, a
   }
 }
 
-async function parseBody<T>(request: Request, schema: z.ZodType<T>) {
-  const parsed = await parseJsonRequest(request, schema, COURSE_SOURCE_LIMITS.requestBytes);
+async function parseBody<T>(request: Request, schema: z.ZodType<T>, limit: number = COURSE_SOURCE_LIMITS.requestBytes) {
+  const parsed = await parseJsonRequest(request, schema, limit);
   if (!parsed.success) throw new CourseSourceError(parsed.reason === "too_large" ? 413 : 400, "Solicitud documental inválida o demasiado grande.");
   return parsed.data;
 }

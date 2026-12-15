@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { draftFieldsSchema } from "./course-source.schema";
 import { z } from "zod";
 import { resolveVideoDurationPolicy } from "../video-duration/video-duration-policy";
 import { CourseSourceError, sourcePersistenceError } from "./course-source-error";
@@ -44,8 +45,12 @@ export async function reserveDocumentaryBase(
   if (ready.error) sourcePersistenceError(ready.error);
   if (!ready.data) throw new CourseSourceError(409, "Procesa al menos un documento hasta que muestre «Texto disponible».");
 
-  const videoDurationPolicy = resolveVideoDurationPolicy(undefined);
-  const formData = { title: idea_central as string, description, videoDurationPolicy };
+  const saved = draftFieldsSchema.safeParse(generation_metadata?.original_input);
+  if (state === "DRAFT" && saved.success && saved.data.description.trim() !== description.trim()) {
+    throw new CourseSourceError(409, "El propósito cambió. Recarga el borrador antes de generar.");
+  }
+  const videoDurationPolicy = resolveVideoDurationPolicy(saved.data?.videoDurationPolicy);
+  const formData = { ...saved.data, title: idea_central as string, description, videoDurationPolicy };
   const startedAt = Date.now();
   const originalMetadata = { ...generation_metadata };
   delete originalMetadata.base_queue;

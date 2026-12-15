@@ -3,9 +3,10 @@
 import { useRef, useState } from "react";
 import { startDocumentaryBaseAction } from "./course-source-base.action";
 
-export function CourseSourceBaseStart({ artifactId, initialDescription = "", retry = false, onStarted }: {
+export function CourseSourceBaseStart({ artifactId, initialDescription = "", readOnly = false, retry = false, onStarted }: {
   artifactId: string;
   initialDescription?: string;
+  readOnly?: boolean;
   retry?: boolean;
   onStarted: () => void;
 }) {
@@ -40,15 +41,16 @@ export function CourseSourceBaseStart({ artifactId, initialDescription = "", ret
     <p className="text-sm">{retry
       ? "Mantén el propósito y las fuentes para reutilizar los lotes que ya se guardaron."
       : "Guarda la política de fuentes y comprueba que al menos un archivo muestre «Texto disponible»."}</p>
-    <label className="block text-sm">
+    {readOnly && !description.trim() && <p>Completa y guarda el propósito del curso arriba.</p>}
+    {!readOnly && <label className="block text-sm">
       Propósito del curso
       <textarea className="mt-1 block w-full rounded-md border bg-transparent p-2" rows={3} maxLength={3000}
         placeholder="¿A quién va dirigido y qué debe aprender?"
         disabled={busy} value={description} onChange={event => setDescription(event.target.value)} />
-    </label>
+    </label>}
     <button type="button" className="rounded-md border px-4 py-2 disabled:opacity-50"
       disabled={busy || !description.trim()} onClick={() => void start()}>
-      {busy ? "Iniciando Base…" : retry ? "Reintentar Base" : "Generar Base"}
+      {busy ? "Iniciando Base…" : retry ? "Reintentar Base" : "Generar Base con IA"}
     </button>
     {error && <p role="alert" className="text-sm">{error}</p>}
   </div>;

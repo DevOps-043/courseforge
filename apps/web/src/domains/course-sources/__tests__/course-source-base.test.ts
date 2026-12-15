@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { CourseSourceRepository } from "../course-source.repository";
+import { draftFieldsSchema } from "../course-source.schema";
+import { DEFAULT_VIDEO_DURATION_POLICY } from "../../video-duration/video-duration-policy";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { reserveDocumentaryBase, retryUnclaimedDocumentaryBase } from "../course-source-base.service";
 
@@ -93,4 +96,28 @@ test("Base permite un solo reintento de la reserva sin tomar en el mismo borrado
   artifact.generation_metadata.started_at = new Date(Date.now() - 61_000).toISOString();
   assert.equal(await retryUnclaimedDocumentaryBase(admin, organizationId, artifactId, runId, "otro-despliegue"), false);
   assert.equal(writes(), 2);
+});
+
+test("el borrador conserva la captura sin generar y protege revisiones y organización", async () => {
+  const { admin, artifact, writes } = fixture();
+  const fields = draftFieldsSchema.parse({
+    title: "Taller", description: input.description, targetAudience: "Equipo",
+    expectedResults: "Practicar", courseId: "Curso-1", cloudStorageProvider: "onedrive",
+    videoDurationPolicy: DEFAULT_VIDEO_DURATION_POLICY,
+  });
+  assert.equal(draftFieldsSchema.safeParse({ ...fields, state: "APPROVED" }).success, false);
+  const repository = new CourseSourceRepository(admin, { organizationId, userId: runId });
+  const other = new CourseSourceRepository(admin, { organizationId: artifactId, userId: runId });
+  await assert.rejects(other.saveDraft(artifactId, fields, null), /cambió/);
+  const revision = await repository.saveDraft(artifactId, fields, null);
+  assert.equal(artifact.state, "DRAFT");
+  assert.deepEqual(artifact.generation_metadata.original_input, fields);
+  const updated = { ...fields, targetAudience: "Ventas" };
+  await repository.saveDraft(artifactId, updated, revision);
+  await assert.rejects(repository.saveDraft(artifactId, fields, revision), /cambió/);
+  await repository.saveDraft(artifactId, fields, null, true);
+  assert.equal(writes(), 2);
+  await assert.rejects(reserveDocumentaryBase(admin, organizationId, { ...input, description: "Captura obsoleta" }), /propósito cambió/);
+  assert.deepEqual(await reserveDocumentaryBase(admin, organizationId, input), updated);
+  await assert.rejects(repository.saveDraft(artifactId, fields, null), /cambió/);
 });

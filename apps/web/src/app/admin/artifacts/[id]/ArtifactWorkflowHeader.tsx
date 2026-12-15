@@ -47,7 +47,7 @@ export function ArtifactWorkflowHeader({
             ) : (
               <AlertCircle size={10} />
             )}
-            {displayState.replaceAll("_", " ")}
+            {displayState === "DRAFT" ? "Borrador" : displayState.replaceAll("_", " ")}
           </div>
         </div>
         {!compact && <p className="font-sans text-xs text-white/65">
