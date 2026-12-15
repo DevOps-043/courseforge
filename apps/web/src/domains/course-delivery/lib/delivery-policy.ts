@@ -10,7 +10,7 @@ export function curriculumLessons(modules: unknown): CurriculumLesson[] {
   return modules.flatMap((module, mi) => {
     if (!module || !Array.isArray(module.lessons)) throw new Error("El módulo no contiene lecciones válidas.");
     return module.lessons.map((lesson: { id?: string; title: string; objective_specific?: string }, li: number) => ({
-      id: lesson.id || `lesson-${mi + 1}-${li + 1}`, title: lesson.title, module: module.title, objective: lesson.objective_specific || lesson.title,
+      id: lesson.id || `lesson-${mi + 1}-${li + 1}`, title: lesson.title, module: module.title, moduleIndex: mi, objective: lesson.objective_specific || lesson.title,
     }));
   });
 }

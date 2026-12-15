@@ -316,9 +316,10 @@ export async function attestCourseGeneration(
           "revision_contenido_rechazada", sourceGroundingFailure(error),
           { artifactId: context.artifactId, stage: context.stage, model, sourceCount: context.sources.length },
         );
-        if (context.stage === "MATERIALS" && !citationFailure && error.groundingReason && error.groundingReason !== "UNSUPPORTED_OUTPUT") {
+        if (!citationFailure && error.groundingReason && error.groundingReason !== "UNSUPPORTED_OUTPUT") {
           citationFailure = error.groundingReason;
-          reviewers.splice(index + 1, 0, model);
+          if (deadlineMs - Date.now() < 1000) throw error;
+          reviewers.splice(index + 1, reviewers.length, model);
           continue;
         }
         throw error;

@@ -64,6 +64,8 @@ const BLOOM_VERBS = [
 
 
 interface GenerateArtifactFormData {
+  targetAudience?: string;
+  expectedResults?: string;
   description?: string;
   title?: string;
 }
@@ -351,7 +353,19 @@ export const handler: Handler = async (event) => {
       hardcodedSystemPrompt,
       organizationId || null,
     );
-    const systemPrompt = renderPromptTemplate(systemPromptResolution.content, {
+    const targetAudience = formData.targetAudience ?? "";
+    const expectedResults = formData.expectedResults ?? "";
+    const template = systemPromptResolution.content;
+    // Completar las plantillas antiguas sin repetir variables ya presentes.
+    const authorContext = [
+      targetAudience && !template.includes("{{targetAudience}}") && !template.includes("${targetAudience}")
+        ? "\nPúblico objetivo: " + targetAudience : "",
+      expectedResults && !template.includes("{{expectedResults}}") && !template.includes("${expectedResults}")
+        ? "\nResultados esperados: " + expectedResults : "",
+    ].join("");
+    const systemPrompt = renderPromptTemplate(template, {
+      targetAudience,
+      expectedResults,
       bloomVerbs: BLOOM_VERBS.join(", "),
       courseTitle: formData.title || "",
       courseDescription: formData.description || "",
@@ -359,7 +373,7 @@ export const handler: Handler = async (event) => {
         ? `FEEDBACK PREVIO (Corrigiendo version anterior): ${feedback}`
         : "",
       researchContext,
-    }) + courseSourcePrompt(sourceContext);
+    }) + authorContext + courseSourcePrompt(sourceContext);
 
     const promptResolution = {
       generation: {
@@ -389,77 +403,99 @@ export const handler: Handler = async (event) => {
         .eq("generation_metadata->>run_id", runId);
       if (diagnosticsError) throw diagnosticsError;
     }
-    if (sourceContext) await publishBaseProgress({
-      phase: "writing", confirmed: baseProgress?.confirmed ?? null, total: baseProgress?.total ?? null,
-    });
-
-    let content: GeneratedArtifactContent | null = null;
     let genModelUsed = "";
-    let lastGenerationError: unknown;
+    const generateBase = async (correction = ""): Promise<GeneratedArtifactContent> => {
+      if (sourceContext) await publishBaseProgress({
+        phase: "writing", confirmed: baseProgress?.confirmed ?? null, total: baseProgress?.total ?? null,
+      });
 
-    for (const modelName of genModels) {
-      const startedAt = Date.now();
-      try {
-        stage = "generation";
-        activeModel = modelName;
-        console.log(`[Background Job] Generating Phase 1 with ${modelName}...`);
-        const result = await generateObject({
-          model: resolveAiModel(modelName),
-          schema: ArtifactBaseGenerationSchema,
-          prompt: systemPrompt,
-          providerOptions: { openai: { store: false } },
-          abortSignal: AbortSignal.timeout(Math.max(1, Math.min(PIPELINE_GENERATION_LIMITS.requestTimeoutMs, jobDeadline - startedAt))),
-          maxRetries: 0,
-        });
-        await recordAiSdkUsage({
-          context: {
-            artifactId,
-            operation: "generate_artifact_base",
-            organizationId,
-            pipelineStep: "BASE",
-            runId,
-            userId,
-          },
-          model: modelName,
-          startedAt,
-          supabase: serviceSupabase,
-          usage: result.usage,
-        });
-        content = result.object;
-        genModelUsed = modelName;
-        console.log(
-          `[Background Job] Phase 1 Generation success using ${modelName}.`,
-        );
-        break;
-      } catch (failure: unknown) {
-        const error = sourceContext ? redactDocumentaryProviderError(failure) : failure;
-        await recordAiFailure({
-          context: {
-            artifactId,
-            operation: "generate_artifact_base",
-            organizationId,
-            pipelineStep: "BASE",
-            runId,
-            userId,
-          },
-          error,
-          model: modelName,
-          provider: "openai",
-          startedAt,
-          supabase: serviceSupabase,
-        });
-        lastGenerationError = error;
-        console.warn(
-          `[Background Job] Generation failed with ${modelName}:`,
-          getErrorMessage(error),
-        );
+      let lastGenerationError: unknown;
+
+      for (const modelName of correction ? [genModelUsed] : genModels) {
+        const startedAt = Date.now();
+        const timeoutMs = Math.min(PIPELINE_GENERATION_LIMITS.requestTimeoutMs, jobDeadline - startedAt);
+        if (timeoutMs < 1000) break;
+        try {
+          stage = "generation";
+          activeModel = modelName;
+          console.log(`[Background Job] Generating Phase 1 with ${modelName}...`);
+          const result = await generateObject({
+            model: resolveAiModel(modelName),
+            schema: ArtifactBaseGenerationSchema,
+            prompt: systemPrompt + correction,
+            providerOptions: { openai: { store: false } },
+            abortSignal: AbortSignal.timeout(timeoutMs),
+            maxRetries: 0,
+          });
+          await recordAiSdkUsage({
+            context: {
+              artifactId,
+              operation: "generate_artifact_base",
+              organizationId,
+              pipelineStep: "BASE",
+              runId,
+              userId,
+            },
+            model: modelName,
+            startedAt,
+            supabase: serviceSupabase,
+            usage: result.usage,
+          });
+          genModelUsed = modelName;
+          console.log(
+            `[Background Job] Phase 1 Generation success using ${modelName}.`,
+          );
+          return result.object;
+        } catch (failure: unknown) {
+          const error = sourceContext ? redactDocumentaryProviderError(failure) : failure;
+          await recordAiFailure({
+            context: {
+              artifactId,
+              operation: "generate_artifact_base",
+              organizationId,
+              pipelineStep: "BASE",
+              runId,
+              userId,
+            },
+            error,
+            model: modelName,
+            provider: "openai",
+            startedAt,
+            supabase: serviceSupabase,
+          });
+          lastGenerationError = error;
+          console.warn(
+            `[Background Job] Generation failed with ${modelName}:`,
+            getErrorMessage(error),
+          );
+        }
       }
-    }
+      throw lastGenerationError ?? new Error("Se agotó el tiempo para generar Base.");
+    };
 
-    if (!content) {
-      throw lastGenerationError || new Error(
-        `Generation failed on all models (${genModels.join(", ")}).`,
+    const verifyBase = async (content: GeneratedArtifactContent) => {
+      if (sourceContext) {
+        stage = "verification";
+        await publishBaseProgress({
+          phase: "verifying", confirmed: baseProgress?.confirmed ?? null, total: baseProgress?.total ?? null,
+        });
+      }
+      return attestCourseGeneration(serviceSupabase, sourceContext, {
+        nombres: content.nombres, objetivos: content.objetivos, descripcion: content.descripcion,
+      }, [genModelUsed, ...genModels], jobDeadline);
+    };
+
+    let content = await generateBase();
+    let sourceEvidenceId;
+    try {
+      sourceEvidenceId = await verifyBase(content);
+    } catch (error) {
+      if (!sourceContext || !(error instanceof CourseSourceError) ||
+          error.groundingReason !== "UNSUPPORTED_OUTPUT" || jobDeadline - Date.now() < 1000) throw error;
+      content = await generateBase(
+        "\nReescribe la Base usando solo afirmaciones respaldadas por las fuentes proporcionadas. Omite detalles sin respaldo.",
       );
+      sourceEvidenceId = await verifyBase(content);
     }
 
     const objectives = content.objetivos || [];
@@ -510,15 +546,6 @@ export const handler: Handler = async (event) => {
 
     const allPassed = validationReport.every((result) => result.passed);
 
-    if (sourceContext) {
-      stage = "verification";
-      await publishBaseProgress({
-        phase: "verifying", confirmed: baseProgress?.confirmed ?? null, total: baseProgress?.total ?? null,
-      });
-    }
-    const sourceEvidenceId = await attestCourseGeneration(serviceSupabase, sourceContext, {
-      nombres: content.nombres, objetivos: content.objetivos, descripcion: content.descripcion,
-    }, [genModelUsed, ...genModels], jobDeadline);
     stage = "persistence";
     let updateArtifactQuery = serviceSupabase
       .from("artifacts")

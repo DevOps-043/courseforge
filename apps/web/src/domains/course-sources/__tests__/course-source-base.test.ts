@@ -125,3 +125,19 @@ test("el alta y la edición conservan el borrador hasta iniciar Base con la revi
   assert.deepEqual(result, { ...edit.fields, title: edit.title });
   await assert.rejects(repository.saveDraft(artifactId, { ...edit, revision: latest }), /cambió/);
 });
+
+test("Base fallida admite editar y exige la nueva revisión para reintentar", async () => {
+  const { admin, artifact } = fixture();
+  artifact.state = "ESCALATED";
+  const repo = new CourseSourceRepository(admin, { organizationId, userId: runId });
+  const fields = {
+    description: input.description, targetAudience: "Equipo", expectedResults: "Aplicar el manual",
+    courseId: "", cloudStorageProvider: null, videoDurationPolicy: DEFAULT_VIDEO_DURATION_POLICY,
+  };
+  const edit = { title: "Manual actualizado", revision: null, fields };
+  const revision = await repo.saveDraft(artifactId, edit);
+  assert.equal(artifact.state, "ESCALATED");
+  await assert.rejects(repo.saveDraft(artifactId, edit), /cambió/);
+  await assert.rejects(reserveDocumentaryBase(admin, organizationId, input), /cambió/);
+  assert.deepEqual(await reserveDocumentaryBase(admin, organizationId, { ...input, revision }), { ...fields, title: edit.title });
+});

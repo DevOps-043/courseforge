@@ -61,7 +61,7 @@ test("guardar el recorrido valida antes de persistir y conserva revisión y cont
   document.materialsApproval = { revision: 3, syllabus: syllabusHash, nexus: "nexus", sources: "sources", content: "content", userId: "reviewer" };
   const workspace = { artifact_id: id, organization_id: second, revision: 3, document };
   const writes: typeof document[] = [];
-  const service = load<{ editDelivery: (admin: object, current: typeof workspace, kind: string, value: unknown) => Promise<number> }>("src/domains/course-delivery/services/delivery-commands.ts", {
+  const service = load<{ editDelivery: (admin: object, current: typeof workspace, kind: string, value: unknown, session?: string, hash?: string) => Promise<number> }>("src/domains/course-delivery/services/delivery-commands.ts", {
     "../../course-sources/course-source-settings": {}, "../config/delivery.config": {},
     "../types/delivery.schemas": schemas, "../lib/delivery-policy": deliveryPolicy,
     "../lib/delivery-hash": { deliveryHash }, "./delivery-settings": {},
@@ -126,4 +126,12 @@ test("guardar el recorrido valida antes de persistir y conserva revisión y cont
   assert.notEqual(academyPolicy.academyScope(redistributed, modules).routeHash, academyBefore.routeHash);
   assert.equal(redistributed.academyDistribution, undefined);
   assert.deepEqual(Array.from(redistributed.stalePlans), [id]);
+
+  const outdated = { ...workspace, document: { ...draft, syllabusHash: "anterior" } };
+  await assert.rejects(service.editDelivery({}, outdated, "HYBRID_ROUTE", { agenda, route }), /temario/);
+  await assert.rejects(service.editDelivery({}, outdated, "HYBRID_ROUTE", { agenda, route }, undefined, "anterior"), /temario/);
+  await service.editDelivery({}, outdated, "HYBRID_ROUTE", { agenda, route }, undefined, syllabusHash);
+  assert.equal(writes[6].syllabusHash, syllabusHash);
+  assert.deepEqual(Array.from(writes[6].stalePlans), [id]);
+  assert.deepEqual(Array.from(writes[6].staleMaterials), [id]);
 });

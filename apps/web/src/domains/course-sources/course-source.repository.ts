@@ -24,12 +24,14 @@ export class CourseSourceRepository {
   }
 
   async saveDraft(id: string, input: DraftEdit, creationHash?: string) {
-    const { data, error } = await this.database.from("artifacts").select("generation_metadata,updated_at")
+    const { data, error } = await this.database.from("artifacts").select("generation_metadata,updated_at,state,source_evidence_id,nombres,objetivos,descripcion")
       .eq("id", id).eq("organization_id", this.actor.organizationId)
-      .eq("course_id", "DOC-" + id).eq("state", "DRAFT").maybeSingle();
+      .eq("course_id", "DOC-" + id).maybeSingle();
     if (error) sourcePersistenceError(error);
     const conflict = new CourseSourceError(409, "El borrador cambió. Vuelve a abrir la ficha antes de guardar.");
-    if (!data) throw conflict;
+    const failedBase = !creationHash && data?.state === "ESCALATED" && !data.source_evidence_id &&
+      !(data.nombres?.length && data.objetivos?.length && data.descripcion?.texto?.trim());
+    if (!data || (data.state !== "DRAFT" && !failedBase)) throw conflict;
     const metadata = data.generation_metadata ?? {};
     // Una repetición del alta nunca debe deshacer una edición posterior.
     if (creationHash && metadata.draft_creation_hash === creationHash) return metadata.draft_revision as string;
@@ -43,7 +45,7 @@ export class CourseSourceRepository {
         ...(creationHash ? { draft_creation_hash: creationHash } : {}),
       },
     }).eq("id", id).eq("organization_id", this.actor.organizationId)
-      .eq("course_id", "DOC-" + id).eq("state", "DRAFT").eq("updated_at", data.updated_at)
+      .eq("course_id", "DOC-" + id).eq("state", data.state).eq("updated_at", data.updated_at)
       .select("id").maybeSingle();
     if (result.error) sourcePersistenceError(result.error);
     if (!result.data) throw conflict;

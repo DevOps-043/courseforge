@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useUnsavedWarning } from "../../hooks/useUnsavedWarning";
 import { useRouter } from "next/navigation";
 import { VideoDurationPolicyFields } from "../artifacts/components/VideoDurationPolicyFields";
 import { DEFAULT_VIDEO_DURATION_POLICY } from "../video-duration/video-duration-policy";
@@ -10,17 +11,20 @@ import { draftEditSchema, draftFieldsSchema, type DraftEdit } from "./course-sou
 interface Props {
   artifactId: string;
   title: string;
+  retry?: boolean;
   metadata?: Record<string, unknown> | null;
   onStarted: () => void;
 }
 
-export function DocumentaryDraftEditor({ artifactId, title, metadata, onStarted }: Props) {
+export function DocumentaryDraftEditor({ artifactId, title, metadata, retry, onStarted }: Props) {
   const router = useRouter();
+  const previous = metadata?.original_input as Record<string, unknown> | undefined;
   const [saved, setSaved] = useState<DraftEdit>(() => ({
     title,
     revision: typeof metadata?.draft_revision === "string" ? metadata.draft_revision : null,
     fields: draftFieldsSchema.parse(metadata?.draft_fields ?? {
-      description: "", targetAudience: "", expectedResults: "", courseId: "",
+      description: typeof previous?.description === "string" ? previous.description : "",
+      targetAudience: "", expectedResults: "", courseId: "",
       cloudStorageProvider: null, videoDurationPolicy: DEFAULT_VIDEO_DURATION_POLICY,
     }),
   }));
@@ -28,7 +32,8 @@ export function DocumentaryDraftEditor({ artifactId, title, metadata, onStarted 
   const [starting, setStarting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const dirty = draft !== saved;
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+  useUnsavedWarning(dirty);
 
   function change(fields: Partial<DraftEdit["fields"]>) {
     setDraft(current => ({ ...current, fields: { ...current.fields, ...fields } }));
@@ -102,7 +107,7 @@ export function DocumentaryDraftEditor({ artifactId, title, metadata, onStarted 
     {error && <p role="alert">{error}</p>}
     <p role="status" className="text-sm">{dirty ? "Guarda tus cambios antes de generar Base." : "Borrador guardado. Puedes retomarlo desde la lista de cursos."}</p>
     {!dirty && !saved.fields.description.trim() && <p>Escribe y guarda el propósito del curso para habilitar la generación de Base.</p>}
-    {!dirty && <CourseSourceBaseStart artifactId={artifactId} onStarted={onStarted}
+    {!dirty && <CourseSourceBaseStart retry={retry} artifactId={artifactId} onStarted={onStarted}
       draft={{ onBusy: setStarting, revision: saved.revision, description: saved.fields.description }} />}
   </section>;
 }

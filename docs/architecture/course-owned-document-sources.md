@@ -83,7 +83,7 @@ hacia adelante si ya existen materiales nuevos. Operación y evidencia en
 
 ## Inicio de Base y recuperación de extracción
 
-«Crear borrador sin IA» abre la ficha. En «Borrador del curso» edita el título, el propósito, el público y los resultados. Pulsa «Guardar cambios sin IA» antes de recargar. Para generar Base, guarda la política y comprueba al menos un archivo con «Texto disponible». La acción autoriza la organización y reserva la ejecución sobre el mismo artefacto. Una solicitud concurrente no genera otro curso ni reserva un segundo job. Puedes retomar el borrador desde su detalle y reintentar un fallo de Base con el propósito guardado.
+«Guardar borrador» está visible en el formulario y abre la ficha. En creación y en el editor documental se solicita confirmación al recargar, cerrar, usar enlaces de la barra lateral o cambiar de etapa con cambios pendientes. El navegador controla el aviso nativo y puede omitirlo sin interacción previa o al cerrar una aplicación móvil. El historial interno (Atrás y Adelante) y otras navegaciones programáticas no se interceptan. La protección no guarda automáticamente ni conserva datos del curso en el almacenamiento del navegador. En «Borrador del curso» edita el título, el propósito, el público y los resultados. Pulsa «Guardar cambios sin IA» antes de recargar. Para generar Base, guarda la política y comprueba al menos un archivo con «Texto disponible». La acción autoriza la organización y reserva la ejecución sobre el mismo artefacto. Una solicitud concurrente no genera otro curso ni reserva un segundo job. Puedes retomar el borrador desde su detalle y reintentar un fallo de Base con el propósito guardado.
 
 El detalle del curso consulta la ejecución de Base mientras el artefacto está en generación. El worker publica en `generation_metadata.base_progress` la lectura de fuentes, la redacción y la verificación, junto con el contador de lotes confirmados cuando existe. La RPC de escritura exige la organización y ejecución vigentes. La pantalla se actualiza sin recargar y distingue una consulta fallida de una ejecución detenida. Si se detiene con lotes guardados, reintentar con el mismo propósito, revisión y modelo conserva los confirmados.
 
@@ -131,6 +131,12 @@ Materiales obtiene el conjunto ALL_VALIDATED de la lección o ámbito desde Post
 | Publicación | Guardas SQL, comprobación antes de encolar y antes de enviar el outbox; revisión/token del paquete y rechazo de referencias privadas. |
 
 Presupuestos: 120.000 caracteres de evidencia en estructura y 60.000 por lección/sesión; máximo 1.000 fragmentos. La salida sometida a comprobación admite 180.000 caracteres. El exceso es un error explícito: retirar fuentes sin uso, reducir alcance o dividir el curso; no se recortan fragmentos. La revisión de respaldo tiene hasta 120 segundos, comparte el tiempo restante de Materiales y respeta modelos alternativos configurados ante errores técnicos. Una decisión semántica desfavorable bloquea el resultado, sin buscar otro juez que lo apruebe.
+
+### Recuperación de Base documental
+
+Ante un error de citas, incluida la ausencia de citas (MISSING_CITATIONS), Base, Temario, Plan y Materiales permiten una segunda revisión de la misma salida. Si falta respaldo (UNSUPPORTED_OUTPUT), Base admite una sola reescritura y exige una nueva revisión. Cada llamada requiere al menos un segundo de plazo restante. La ficha muestra el motivo conocido y recomienda reintentar sin cambiar las fuentes cuando el problema es de citas.
+
+Tras un fallo sin Base revisable ni recibo, el borrador documental sigue en ESCALATED. Guardar y reintentar requieren la revisión vigente. Mantener título, propósito y fuentes permite reutilizar lotes compatibles. La plantilla de Base recibe {{targetAudience}} y {{expectedResults}}. Si falta alguna variable, se agrega su valor al final de la plantilla cuando esté disponible.
 
 ### Snapshots, citas y concurrencia
 

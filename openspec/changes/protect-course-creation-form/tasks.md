@@ -1,0 +1,3 @@
+- [x] Comprobar la rama y reproducir la pérdida de protección.
+- [x] Integrar avisos y guardado visible.
+- [x] Validar y documentar los límites.

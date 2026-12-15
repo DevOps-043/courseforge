@@ -3,13 +3,12 @@ import { DeliveryRestorePanel } from "./DeliveryRestorePanel";
 
 import { useState } from "react";
 import type { CourseDeliveryController } from "../hooks/useCourseDelivery";
-import { DeliveryAgendaEditor } from "./DeliveryAgendaEditor";
+import { AgendaEditor } from "./AgendaEditor";
 import { DeliveryContentEditor } from "./DeliveryContentEditor";
 import type { DeliveryConfig } from "../types/delivery.schemas";
 import { DeliveryConfigurationFields } from "./DeliveryConfigurationFields";
 import { DeliveryLivePanel } from "./DeliveryLivePanel";
 import styles from "./delivery-ui.module.css";
-import { HybridRouteEditor } from "./HybridRouteEditor";
 import { routeIssues } from "../lib/hybrid-route";
 import type { DeliveryRunUnit } from "../services/delivery-commands";
 import { DELIVERY_LIMITS } from "../config/delivery.config";
@@ -44,7 +43,7 @@ function DeliveryRefresh({ controller }: { controller: CourseDeliveryController 
   </div>;
 }
 
-export function DeliveryStagePanel({ controller, stage, coordinatedReview = false }: { controller: CourseDeliveryController; stage: number; coordinatedReview?: boolean }) {
+export function DeliveryStagePanel({ controller, stage, coordinatedReview = false, onBase }: { onBase?: () => void; controller: CourseDeliveryController; stage: number; coordinatedReview?: boolean }) {
   const snapshot = controller.snapshot;
   const [localError, setLocalError] = useState("");
   if (!snapshot) {
@@ -66,8 +65,8 @@ export function DeliveryStagePanel({ controller, stage, coordinatedReview = fals
   const blockers = [
     controller.busy ? "Hay una operación en curso." : "",
     active ? run?.status === "FAILED" ? "La ejecución terminó con errores. Revisa el diagnóstico; cancela esta ejecución si necesitas iniciar una nueva con entradas corregidas." : "Reanuda o cancela la ejecución pendiente antes de iniciar otra." : "",
-    !snapshot.syllabusApproved ? "Aprueba el temario y actualiza el estado antes de generar la agenda." : "",
-    settingError || "",
+    stage !== 2 && !snapshot.syllabusApproved ? "Aprueba el temario y actualiza el estado antes de generar la agenda." : "",
+    stage === 2 ? "" : settingError || "",
     stage === 3 && !document.agenda.length ? "Guarda primero la agenda de sesiones." : "",
     stage === 3 && routeIssues(document, snapshot.lessons).length ? "Completa y guarda el recorrido híbrido en Temario." : "",
     stage === 5 && !snapshot.readiness.planReady ? "Aprueba el plan completo y vigente antes de generar materiales." : "",
@@ -87,12 +86,10 @@ export function DeliveryStagePanel({ controller, stage, coordinatedReview = fals
     {materialRun && <DeliveryMaterialRunStatus status={run!.status} units={run!.units as DeliveryRunUnit[]} />}
     <DeliveryRefresh controller={controller} />
     {stage === 1 ? <Configuration key={snapshot.workspace.revision} controller={controller} /> : <>
-      {snapshot.settings.length > 0 && <p className="text-sm">Configuración para nuevas ejecuciones: {snapshot.settings.filter(setting => setting.operation === operation).map(setting => `${setting.model}${setting.inherited ? " (heredado)" : ""} · prompt ${setting.version}`).join("")}. Modificable en Configuración.</p>}
+      {stage !== 2 && snapshot.settings.length > 0 && <p className="text-sm">Configuración para nuevas ejecuciones: {snapshot.settings.filter(setting => setting.operation === operation).map(setting => `${setting.model}${setting.inherited ? " (heredado)" : ""} · prompt ${setting.version}`).join("")}. Modificable en Configuración.</p>}
       {[2, 3, 5].includes(stage) && <>
         {blockers.length > 0 && <ul aria-label="Requisitos pendientes">{blockers.map(message => <li key={message}>{message}</li>)}</ul>}
-        {stage === 2 && document.config.mode === "HYBRID" && document.hybridRoute
-          ? <p role="status">Agenda definida por el recorrido guardado. Puedes editar su distribución abajo.</p>
-          : <button disabled={blockers.length > 0} onClick={generate} className={styles.primary}>{controller.busy ? "Procesando…" : stage === 2 ? "Proponer agenda" : stage === 3 ? "Generar planes de sesiones en vivo" : "Generar materiales de sesiones en vivo"}</button>}
+        {stage !== 2 && <button disabled={blockers.length > 0} onClick={generate} className={styles.primary}>{controller.busy ? "Procesando…" : stage === 3 ? "Generar planes de sesiones en vivo" : "Generar materiales de sesiones en vivo"}</button>}
         {active && run && <div role="status" className="space-y-2">
           <p>{RUN_LABELS[run.operation]} · {RUN_LABELS[run.status]} · {run.units.filter((unit: { ready: boolean }) => unit.ready).length}/{run.units.length} unidades guardadas.</p>
           {run.last_error && <p>{run.last_error}</p>}
@@ -112,9 +109,7 @@ export function DeliveryStagePanel({ controller, stage, coordinatedReview = fals
           <p className="text-sm">Los reintentos se atienden después de la sesión en curso, antes de la siguiente pendiente. No detienen Academy.</p>
         </div>}
       </>}
-      {stage === 2 && (document.config.mode === "HYBRID"
-        ? <HybridRouteEditor key={snapshot.workspace.revision} controller={controller} />
-        : <DeliveryAgendaEditor key={snapshot.workspace.revision} controller={controller} />)}
+      {stage === 2 && onBase && <AgendaEditor key={controller.artifactId} controller={controller} active={active} onBase={onBase} />}
       {stage === 2 && <DeliveryRestorePanel key={`restore:${controller.artifactId}:${snapshot.workspace.revision}`} controller={controller} />}
       {(stage === 3 || stage === 5) && <><DeliveryContentEditor controller={controller} kind={stage === 3 ? "PLAN" : "MATERIALS"} />
         {!(coordinatedReview && stage === 5) && <><p>La aprobación confirma todas las partes requeridas por la modalidad y sus versiones actuales.</p>

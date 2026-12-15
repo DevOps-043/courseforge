@@ -15,7 +15,7 @@ import type {
 } from "@/domains/production/cloud-storage/types";
 
 interface CloudStorageProviderSelectorProps {
-  onProviderChange: (provider: CloudStorageProvider | null) => void;
+  onProviderChange: (provider: CloudStorageProvider | null, changed: boolean) => void;
 }
 
 const PROVIDER_LABELS: Record<CloudStorageProvider, string> = {
@@ -53,8 +53,9 @@ export function CloudStorageProviderSelector({
   }, []);
 
   useEffect(() => {
-    onProviderChange(selectedProvider);
-  }, [onProviderChange, selectedProvider]);
+    const automatic = connections.find((connection) => connection.connected)?.provider || null;
+    onProviderChange(selectedProvider, selectedProvider !== automatic);
+  }, [connections, onProviderChange, selectedProvider]);
 
   const connectedProviders = useMemo(
     () => connections.filter((connection) => connection.connected),

@@ -1,5 +1,7 @@
 "use client";
 
+import { confirmCourseNavigation } from "@/hooks/useUnsavedWarning";
+
 import { useCallback, useEffect, useState } from "react";
 import { useCourseDelivery } from "@/domains/course-delivery/hooks/useCourseDelivery";
 import { retryUnclaimedDocumentaryBaseAction } from "@/domains/course-sources/course-source-base.action";
@@ -403,7 +405,9 @@ export default function ArtifactClientView({
           canAccessSourcesStep={canAccessSourcesStep}
           currentStep={currentStep}
           compact={isAssemblyStudio}
-          onStepChange={setCurrentStep}
+          onStepChange={(step) => {
+            if (step !== currentStep && confirmCourseNavigation()) setCurrentStep(step);
+          }}
           stepStatus={{
             baseDone,
             syllabusDone,
