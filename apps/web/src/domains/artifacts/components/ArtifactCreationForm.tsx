@@ -55,6 +55,7 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
     const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
     const [deliveryConfig, setDeliveryConfig] = useState<DeliveryConfig>(() => deliveryConfigSchema.parse({}));
     const [documentDraftId, setDocumentDraftId] = useState('');
+    const [savingDraft, setSavingDraft] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const submission = useRef({ pending: false, requestId: '' });
     const [cloudStorageProvider, setCloudStorageProvider] = useState<CloudStorageProvider | null>(null);
@@ -75,7 +76,7 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
     const videoDurationValidation = videoDurationPolicySchema.safeParse(videoDurationPolicy);
     const live = deliveryConfig.mode !== 'NEXUS';
     const deliveryValidation = !live || deliveryConfigSchema.safeParse(deliveryConfig).success;
-    const isGenerateDisabled = isLoading || Boolean(documentDraftId) || !formData.description.trim() || !deliveryValidation || (deliveryConfig.mode !== 'SYNCHRONOUS' && !videoDurationValidation.success);
+    const isGenerateDisabled = isLoading || savingDraft || Boolean(documentDraftId) || !formData.description.trim() || !deliveryValidation || (deliveryConfig.mode !== 'SYNCHRONOUS' && !videoDurationValidation.success);
 
     const handleCloudStorageProviderChange = useCallback((provider: CloudStorageProvider | null) => {
         setCloudStorageProvider(provider);
@@ -148,7 +149,7 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
                     {/* Form Container */}
                     <div className="bg-white dark:bg-[var(--engine-surface-solid)] border border-gray-200 dark:border-[var(--engine-muted)]/10 rounded-2xl p-6 md:p-8 shadow-xl">
                     <section className="mb-6">
-                        <DeliveryConfigurationFields value={deliveryConfig} onChange={setDeliveryConfig} sessionsEnabled={sessionsEnabled} disabled={isLoading || Boolean(documentDraftId)} />
+                        <DeliveryConfigurationFields value={deliveryConfig} onChange={setDeliveryConfig} sessionsEnabled={sessionsEnabled} disabled={isLoading || savingDraft || Boolean(documentDraftId)} />
                     </section>
 
                     {/* Mode Selection */}
@@ -158,7 +159,7 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
                     </div>
                     <div className="mb-6 grid grid-cols-1 gap-3 border-b border-[var(--engine-border)] pb-6 md:grid-cols-2">
                         <ModeCard
-                            disabled={isLoading || Boolean(documentDraftId)}
+                            disabled={isLoading || savingDraft || Boolean(documentDraftId)}
                             active={mode === 'ai'}
                             onClick={() => setMode('ai')}
                             icon={<Sparkles className="text-[var(--engine-accent)]" size={24} />}
@@ -166,7 +167,7 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
                             description="Desarrolla tu idea desde cero."
                         />
                         <ModeCard
-                            disabled={isLoading || Boolean(documentDraftId)}
+                            disabled={isLoading || savingDraft || Boolean(documentDraftId)}
                             active={mode === 'import'}
                             onClick={() => setMode('import')}
                             icon={<Upload className="text-[var(--engine-info)]" size={24} />}
@@ -178,7 +179,7 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
 
                         {mode === 'ai' ? (
                           <>
-                            <fieldset disabled={isLoading || Boolean(documentDraftId)} className="min-w-0 space-y-6 border-0 p-0">
+                            <fieldset disabled={isLoading || savingDraft || Boolean(documentDraftId)} className="min-w-0 space-y-6 border-0 p-0">
 
                                 {/* Title Input */}
                                 <div className="space-y-2">
@@ -334,8 +335,14 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
                                 </div>
 
                             </fieldset>
-                            <CourseSourceDraft basePath={basePath} title={formData.title} deliveryConfig={deliveryConfig} onCreated={setDocumentDraftId} />
-                            {documentDraftId && <p role="status" className="mt-4 text-sm text-[var(--engine-text-muted)]">La modalidad y el título quedaron guardados. Continúa desde tus documentos para trabajar sobre este mismo curso.</p>}
+                            <CourseSourceDraft basePath={basePath} title={formData.title}
+                                fields={{
+                                    description: formData.description, targetAudience: formData.targetAudience,
+                                    expectedResults: formData.expectedResults, courseId: formData.courseId,
+                                    cloudStorageProvider, videoDurationPolicy: deliveryConfig.mode === 'SYNCHRONOUS' ? createDefaultVideoDurationPolicy() : videoDurationPolicy,
+                                }}
+                                disabled={isLoading} onBusy={setSavingDraft} deliveryConfig={deliveryConfig} onCreated={setDocumentDraftId} />
+
                           </>
                         ) : (
                             <ScormImportFlow
@@ -366,7 +373,7 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
 
                         <div className="space-y-4">
                             <TemplateCard
-                                disabled={isLoading || Boolean(documentDraftId)}
+                                disabled={isLoading || savingDraft || Boolean(documentDraftId)}
                                 title="Liderazgo Moderno"
                                 description="Liderazgo transformacional para gerentes."
                                 onClick={() => setFormData(prev => ({
@@ -378,7 +385,7 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
                                 }))}
                             />
                             <TemplateCard
-                                disabled={isLoading || Boolean(documentDraftId)}
+                                disabled={isLoading || savingDraft || Boolean(documentDraftId)}
                                 title="Comunicación Remota"
                                 description="Comunicación efectiva en equipos distribuidos."
                                 onClick={() => setFormData(prev => ({
@@ -390,7 +397,7 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
                                 }))}
                             />
                             <TemplateCard
-                                disabled={isLoading || Boolean(documentDraftId)}
+                                disabled={isLoading || savingDraft || Boolean(documentDraftId)}
                                 title="Productividad Personal"
                                 description="Gestión de tiempo y energía."
                                 onClick={() => setFormData(prev => ({

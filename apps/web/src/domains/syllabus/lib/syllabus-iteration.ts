@@ -1,3 +1,5 @@
+import type { TemarioEsp02 } from "../types/syllabus.types";
+
 export const SYLLABUS_MAX_ITERATIONS = 5;
 
 export function normalizeSyllabusIterationCount(value: unknown) {
@@ -19,4 +21,14 @@ export function getNextSyllabusIteration(value: unknown) {
   }
 
   return currentIteration + 1;
+}
+
+export function syllabusGenerationError(row: TemarioEsp02) {
+  return row.state === "STEP_ESCALATED"
+    ? row.source_summary?.error || "La iteración del temario terminó con un error."
+    : null;
+}
+
+export function matchesSyllabusReservation(row: TemarioEsp02 | null, expected: number) {
+  return Boolean(row && normalizeSyllabusIterationCount(row.iteration_count) >= expected);
 }

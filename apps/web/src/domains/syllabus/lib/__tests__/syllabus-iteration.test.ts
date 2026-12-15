@@ -1,6 +1,9 @@
+import type { TemarioEsp02 } from "../../types/syllabus.types";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  matchesSyllabusReservation,
+  syllabusGenerationError,
   canIterateSyllabus,
   getNextSyllabusIteration,
   normalizeSyllabusIterationCount,
@@ -22,4 +25,18 @@ test("permite generar hasta cinco iteraciones", () => {
 test("bloquea una sexta iteracion", () => {
   assert.equal(canIterateSyllabus(5), false);
   assert.throws(() => getNextSyllabusIteration(5), /limite de 5 iteraciones/);
+});
+
+test("una versión anterior no completa la reserva aunque conserve los módulos", () => {
+  const row: TemarioEsp02 = {
+    modules: [{ title: "Anterior", lessons: [], objective_general_ref: "Objetivo" }],
+    route: "B_NO_SOURCE", state: "STEP_READY_FOR_QA", iteration_count: 1,
+    qa: { status: "PENDING" }, validation: { automatic_pass: false, checks: [] },
+  };
+  assert.equal(matchesSyllabusReservation(row, 2), false);
+  assert.equal(matchesSyllabusReservation(null, 2), false);
+  const failed = { ...row, state: "STEP_ESCALATED" as const, iteration_count: 2, source_summary: { error: "Tiempo agotado" } };
+  assert.equal(matchesSyllabusReservation(failed, 2), true);
+  assert.equal(syllabusGenerationError(failed), "Tiempo agotado");
+  assert.equal(syllabusGenerationError({ ...failed, state: "STEP_READY_FOR_QA" }), null);
 });

@@ -42,6 +42,7 @@ import type {
 } from "./artifact-view.types";
 
 const STATUS_STYLES: Record<string, string> = {
+  DRAFT: "text-slate-700 bg-slate-100 border-slate-200 dark:text-slate-200 dark:bg-white/10",
   READY_FOR_QA: "text-cyan-700 bg-cyan-50 border-cyan-200 dark:text-cyan-300 dark:bg-cyan-500/10 dark:border-cyan-500/20",
   ESCALATED: "text-orange-700 bg-orange-50 border-orange-200 dark:text-orange-300 dark:bg-orange-500/10 dark:border-orange-500/20",
   GENERATING: "text-blue-700 bg-blue-50 border-blue-200 animate-pulse dark:text-blue-300 dark:bg-blue-500/10 dark:border-blue-500/20",

@@ -24,15 +24,15 @@ const routes = [
   ...["GET", "POST"].map(method => ({ file: "src/app/api/syllabus/imports/route.ts", method, body: { action: "start", artifactId: id, primaryDocumentId: id, supportDocumentIds: [], idempotencyKey: id } })),
   { file: "src/app/api/storage/signed-upload-url/route.ts", method: "POST", body: { bucket: "thumbnails", purpose: "thumbnail", filePath: "imagen.png" } },
 ];
-function fixture(file: string, stage: string, failure: unknown) {
+function fixture(file: string, stage: string, failure: unknown, review?: { allowed: boolean; from: () => unknown }) {
   let effects = 0;
   const downstream = () => { effects++; throw new Error("Efecto posterior no permitido"); };
   const fail = (point: string) => { if (stage === point) throw failure; };
   const tenant = { organizationId: id, userId: id, platformRole: "ADMIN" };
   const auth = {
     getAuthenticatedUser: async () => { fail("identity"); return { userId: id }; },
-    getAuthorizedArtifactAdminForTenant: async () => { fail("artifact"); return { admin: { from: downstream }, artifact: { id } }; },
-    getServiceRoleClient: downstream, canReviewContent: downstream,
+    getAuthorizedArtifactAdminForTenant: async () => { fail("artifact"); return { admin: { from: review?.from ?? downstream }, artifact: { id } }; },
+    getServiceRoleClient: downstream, canReviewContent: review ? async () => review.allowed : downstream,
   };
   const tenantModule = { resolveActiveTenantContext: async () => { fail("tenant"); return stage === "missing-tenant" ? null : tenant; } };
   const repository = { SyllabusImportError: ImportError, isSyllabusImportEnabled: () => true, SyllabusImportRepository: downstream };
@@ -93,4 +93,46 @@ describe("autoridad HTTP de syllabus, documentos e upload", () => {
     assert.equal((await f.handlers.POST(new Request("https://example.invalid", { method: "POST", headers: { "content-length": String(50 * 1024 * 1024) } }))).status, 413);
     assert.equal(f.effects(), 0);
   });
+});
+
+describe("rechazo del temario", () => {
+  for (const [allowed, state, expected] of [
+    [false, "STEP_READY_FOR_QA", 403],
+    [true, "STEP_GENERATING", 409],
+    [true, "STEP_READY_FOR_QA", 200],
+  ] as const) {
+    it("responde " + expected + " ante " + state, async () => {
+      let writes = 0;
+      let matches = false;
+      const query = {
+        update(payload: { state: string; qa: { notes: string } }) {
+          assert.equal(payload.state, "STEP_REJECTED");
+          assert.equal(payload.qa.notes, "Revisar cobertura");
+          return query;
+        },
+        eq(column: string, value: string) {
+          assert.equal(column, "artifact_id");
+          assert.equal(value, id);
+          return query;
+        },
+        in(column: string, states: string[]) {
+          assert.equal(column, "state");
+          matches = states.includes(state);
+          return query;
+        },
+        select: () => query,
+        maybeSingle: async () => {
+          if (matches) writes++;
+          return { data: matches ? { id } : null, error: null };
+        },
+      };
+      const f = fixture("src/app/api/syllabus/route.ts", "review", null, { allowed, from: () => query });
+      const response = await f.handlers.PATCH(new Request("https://example.invalid/api/syllabus", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ artifactId: id, action: "status", state: "STEP_REJECTED", notes: "Revisar cobertura" }),
+      }));
+      assert.equal(response.status, expected);
+      assert.equal(writes, expected === 200 ? 1 : 0);
+    });
+  }
 });

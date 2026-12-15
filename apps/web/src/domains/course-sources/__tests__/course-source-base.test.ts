@@ -1,3 +1,5 @@
+import { CourseSourceRepository } from "../course-source.repository";
+import { DEFAULT_VIDEO_DURATION_POLICY } from "../../video-duration/video-duration-policy";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -22,6 +24,7 @@ function fixture({ ready = true, policy = "DOCUMENTS_ONLY" as string | null } = 
   };
   let writes = 0;
   const admin = {
+    rpc: async () => ({ data: artifactId, error: null }),
     from(table: string) {
       const filters: [string, unknown][] = [];
       let update: Record<string, unknown> | undefined;
@@ -93,4 +96,32 @@ test("Base permite un solo reintento de la reserva sin tomar en el mismo borrado
   artifact.generation_metadata.started_at = new Date(Date.now() - 61_000).toISOString();
   assert.equal(await retryUnclaimedDocumentaryBase(admin, organizationId, artifactId, runId, "otro-despliegue"), false);
   assert.equal(writes(), 2);
+});
+
+test("el alta y la edición conservan el borrador hasta iniciar Base con la revisión vigente", async () => {
+  const { admin, artifact, writes } = fixture();
+  const repository = new CourseSourceRepository(admin, { organizationId, userId: runId });
+  const fields = {
+    description: "Preparar la sesión", targetAudience: "Instructores", expectedResults: "Organizar grupos",
+    courseId: "ABC", cloudStorageProvider: null, videoDurationPolicy: DEFAULT_VIDEO_DURATION_POLICY,
+  };
+  const creation = { idempotencyKey: runId, title: artifact.idea_central, fields };
+  assert.equal(await repository.createDraft(creation), artifactId);
+  assert.deepEqual(artifact.generation_metadata.draft_fields, fields);
+  const revision = artifact.generation_metadata.draft_revision as string;
+  const edit = { title: "Curso actualizado", fields: { ...fields, description: "Nuevo propósito" }, revision };
+  const latest = await repository.saveDraft(artifactId, edit);
+  await repository.createDraft(creation);
+  await assert.rejects(repository.createDraft({ ...creation, fields: edit.fields }), /cambió/);
+  await assert.rejects(repository.saveDraft(artifactId, edit), /cambió/);
+  await assert.rejects(reserveDocumentaryBase(admin, organizationId, { ...input, revision }), /cambió/);
+  const foreign = new CourseSourceRepository(admin, { organizationId: runId, userId: runId });
+  await assert.rejects(foreign.saveDraft(artifactId, { ...edit, revision: latest }), /cambió/);
+  assert.equal(writes(), 2);
+  assert.equal(artifact.state, "DRAFT");
+  assert.equal(artifact.idea_central, edit.title);
+  assert.deepEqual(artifact.generation_metadata.draft_fields, edit.fields);
+  const result = await reserveDocumentaryBase(admin, organizationId, { ...input, description: edit.fields.description, revision: latest });
+  assert.deepEqual(result, { ...edit.fields, title: edit.title });
+  await assert.rejects(repository.saveDraft(artifactId, { ...edit, revision: latest }), /cambió/);
 });

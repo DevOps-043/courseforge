@@ -6,6 +6,10 @@ La funcionalidad exige habilitación explícita. La [evidencia de ejecución](..
 
 El [análisis](../architecture/synchronous-hybrid-course-flow-analysis.md) conserva la intención y el [plan](../architecture/synchronous-hybrid-course-implementation-plan.md) las entregas. Este documento describe los contratos implementados y sus límites.
 
+## Actualizar estado de impartición
+
+El botón consulta la modalidad, las sesiones y el progreso de impartición del curso activo. La hora indica cuándo terminó la consulta manual, incluso si la revisión sigue igual. Si falla, el panel conserva los últimos datos disponibles y permite reintentar. Consultar el estado no guarda ajustes ni inicia la generación de Base.
+
 ## Alcance confirmado
 
 El usuario confirmó presentación web, guía y cuaderno imprimibles, descarga HTML desde Engine y acceso mediante usuarios internos existentes. Autorizó que el botón de generación completa coordine las ramas Nexus y sincrónica usando las APIs configuradas cuando un usuario autorizado lo pulse. Esa autorización no incluye pruebas con proveedores reales, publicación ni despliegue.

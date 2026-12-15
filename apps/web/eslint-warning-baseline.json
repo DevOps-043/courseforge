@@ -1082,12 +1082,6 @@
         "19dc16bf46d29be7cd6b4230db733c066a2069c2155ee9449823bb7f9227951f": 1
       }
     },
-    "src/domains/syllabus/components/SyllabusGenerationContainer.tsx": {
-      "react-hooks/exhaustive-deps": {
-        "61227cef9df983cfaba163e6d234e9389c57b626c1be6e81b953288f1d80d546": 1,
-        "df8b47393344d3975d05ed52d66909da7e8974f1b0c9978c350ec67e00a3a0ef": 1
-      }
-    },
     "src/domains/syllabus/components/SyllabusGenerationHeader.tsx": {
       "react/no-unescaped-entities": {
         "31fe5cfa7bcd6073a085d6d3162f0089eaf3ae036b78ba87ea3d58bcd3aadd92": 2

@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { courseSourceDocumentSchema, type CreateSourceDraft, type ReserveSourceUpload } from "./course-source.schema";
-import { sourcePersistenceError } from "./course-source-error";
+import { courseSourceDocumentSchema, type CreateSourceDraft, type DraftEdit, type ReserveSourceUpload } from "./course-source.schema";
+import { CourseSourceError, sourcePersistenceError } from "./course-source-error";
 
 export interface SourceActor { organizationId: string; userId: string }
 const DOCUMENT_COLUMNS = "id,artifact_id,organization_id,created_by,request_key,filename,mime_type,size_bytes,expected_sha256,content_sha256,storage_path,status,expires_at,created_at,uploaded_at,supersedes_id,diagnostic_code,extraction_attempts,extraction_text_limit";
@@ -15,7 +16,38 @@ export class CourseSourceRepository {
     });
     if (error) sourcePersistenceError(error);
     if (typeof data !== "string") sourcePersistenceError({ message: "Respuesta inválida" });
+    if (input.fields) {
+      const fingerprint = createHash("sha256").update(JSON.stringify(input)).digest("hex");
+      await this.saveDraft(data, { title: input.title, fields: input.fields, revision: null }, fingerprint);
+    }
     return data;
+  }
+
+  async saveDraft(id: string, input: DraftEdit, creationHash?: string) {
+    const { data, error } = await this.database.from("artifacts").select("generation_metadata,updated_at")
+      .eq("id", id).eq("organization_id", this.actor.organizationId)
+      .eq("course_id", "DOC-" + id).eq("state", "DRAFT").maybeSingle();
+    if (error) sourcePersistenceError(error);
+    const conflict = new CourseSourceError(409, "El borrador cambió. Vuelve a abrir la ficha antes de guardar.");
+    if (!data) throw conflict;
+    const metadata = data.generation_metadata ?? {};
+    // Una repetición del alta nunca debe deshacer una edición posterior.
+    if (creationHash && metadata.draft_creation_hash === creationHash) return metadata.draft_revision as string;
+    if ((metadata.draft_revision ?? null) !== input.revision) throw conflict;
+    const revision = crypto.randomUUID();
+    const result = await this.database.from("artifacts").update({
+      idea_central: input.title,
+      updated_at: new Date().toISOString(),
+      generation_metadata: {
+        ...metadata, draft_revision: revision, draft_fields: input.fields,
+        ...(creationHash ? { draft_creation_hash: creationHash } : {}),
+      },
+    }).eq("id", id).eq("organization_id", this.actor.organizationId)
+      .eq("course_id", "DOC-" + id).eq("state", "DRAFT").eq("updated_at", data.updated_at)
+      .select("id").maybeSingle();
+    if (result.error) sourcePersistenceError(result.error);
+    if (!result.data) throw conflict;
+    return revision;
   }
 
   async reserve(artifactId: string, input: ReserveSourceUpload) {
