@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "allowJs": false,
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "noEmit": false,
+    "incremental": false,
+    "rootDir": "../..",
+    "outDir": ".tmp/video-integrity-dispatch-tests",
+    "types": ["node"]
+  },
+  "include": ["tests/video-integrity-dispatch.test.ts"]
+}

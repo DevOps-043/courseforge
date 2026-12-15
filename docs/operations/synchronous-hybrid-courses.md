@@ -181,3 +181,21 @@ En creación, guarda un borrador sin IA para conservar los datos y cargar docume
 En Temario, arrastra los módulos y lecciones o usa las flechas. Los cambios de orden se guardan al moverlos. Si rechazas una propuesta generada, puedes regenerarla con las notas de revisión dentro del límite de iteraciones. Aprueba el temario antes de preparar la agenda. Crea los tramos de Hub y Academy, asigna las lecciones por módulo y guarda el recorrido.
 
 En Publicar indica el correo del instructor. Un borrador no aparece en Academy. Comprueba organización, envío, aprobación y activación antes de buscar el curso en Mis cursos. Desde Talleres híbridos se programan las ediciones y se consultan los documentos prioritarios. En Estadísticas se revisa a los alumnos asignados. La administración de la organización gestiona las asignaciones.
+
+## Recuperar un diseño anterior sin generar contenido
+
+En el temario híbrido, un revisor puede abrir «Recuperar un diseño anterior
+aprobado», indicar una revisión histórica y previsualizar sus sesiones. Solo se
+admiten revisiones del mismo curso y organización, con el mismo temario aprobado
+y hashes coherentes de aprobación del plan y materiales.
+
+«Recuperar borrador sin regenerar» requiere confirmar la revisión consultada.
+Guarda una nueva revisión con `restoredFrom`, conserva la desplazada, cancela sus
+ejecuciones pendientes y retira ambas aprobaciones. Vuelve a comprobar fuentes,
+vínculos y dependencias antes de aprobar. No importa sobre aulas ya programadas.
+
+El historial de impartición conserva el plan y los materiales de Hub, pero solo
+la huella del plan asíncrono. Si Academy cambió, debe revisarse por separado:
+recuperar Hub no restaura ese texto ni permite sustituir marcas de generación.
+Una sesión QA se programa como otra edición de la plantilla aprobada en Academy;
+no se añade al recorrido curricular ni exige generar una plantilla distinta.

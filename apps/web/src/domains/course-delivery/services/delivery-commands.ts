@@ -2,7 +2,7 @@ import { readCourseSourcePolicy } from "../../course-sources/course-source-setti
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 import { DELIVERY_LIMITS } from "../config/delivery.config";
-import { agendaSchema, deliveryConfigSchema, sessionPlanSchema, sessionMaterialsSchema, type DeliveryWorkspace, type DeliveryOperation } from "../types/delivery.schemas";
+import { agendaSchema, deliveryConfigSchema, deliveryDocumentSchema, sessionPlanSchema, sessionMaterialsSchema, type DeliveryWorkspace, type DeliveryOperation } from "../types/delivery.schemas";
 import { agendaIssues, completeSessionPlan, materialIssues, planIssues, sessionSources } from "../lib/delivery-policy";
 import { deliveryHash } from "../lib/delivery-hash";
 import { readDeliveryContext, saveDeliveryWorkspace, type DeliveryContext } from "./delivery-repository";
@@ -17,6 +17,51 @@ import { updateInstructionalPlanStatusAction } from "../../plan/actions/plan.act
 import { applyMaterialsQaDecisionAction, submitMaterialsToQaAction } from "../../materials/actions/materials.actions";
 
 function requireValid(issues: string[]) { if (issues.length) throw new Error(issues.join(" ")); }
+
+/** Recupera autoría conservada; las aprobaciones y el plan de Academy se revisan por separado. */
+export async function previewDeliveryRestore(admin: SupabaseClient, workspace: DeliveryWorkspace, sourceRevision: number) {
+  if (!Number.isSafeInteger(sourceRevision) || sourceRevision < 1 || sourceRevision >= workspace.revision) {
+    throw new Error("Elige una revisión anterior del taller.");
+  }
+  const { data, error } = await admin.from("course_delivery_versions").select("document")
+    .eq("artifact_id", workspace.artifact_id).eq("organization_id", workspace.organization_id)
+    .eq("revision", sourceRevision).maybeSingle();
+  if (error || !data) throw new Error("La revisión no está disponible en este curso y organización.");
+  const document = deliveryDocumentSchema.parse(data.document);
+  const context = await readDeliveryContext(admin, workspace.artifact_id, workspace.organization_id);
+  if (workspace.document.config.mode !== "HYBRID" || document.config.mode !== "HYBRID" ||
+      !context.syllabusApproved || document.syllabusHash !== context.syllabusHash) {
+    throw new Error("La revisión requiere el mismo temario híbrido aprobado.");
+  }
+  if (!document.planApproval || !document.materialsApproval ||
+      document.planApproval.syllabus !== document.syllabusHash ||
+      document.materialsApproval.syllabus !== document.syllabusHash ||
+      document.planApproval.nexus !== document.materialsApproval.nexus ||
+      document.planApproval.content !== planContentHash(document) ||
+      document.materialsApproval.content !== deliveryHash(document.materials)) {
+    throw new Error("La revisión no conserva un plan y materiales aprobados coherentes.");
+  }
+  requireValid(routeIssues(document, context.lessons));
+  requireValid(completeSessionPlan(document, context.lessons));
+  const sourceHash = deliveryHash(document);
+  document.planApproval = null;
+  document.materialsApproval = null;
+  document.restoredFrom = { revision: sourceRevision, documentHash: sourceHash };
+  document.stalePlans = document.agenda.filter(session => document.stalePlans.includes(session.id) ||
+    document.planInputHashes[session.id] !== sessionPlanInputHash(document, session, context)).map(session => session.id);
+  document.staleMaterials = document.agenda.filter(session => document.staleMaterials.includes(session.id) ||
+    document.materialInputHashes[session.id] !== sessionMaterialInputHash(document, session, context) ||
+    !document.materials[session.id] || materialIssues(document.plans[session.id], document.materials[session.id],
+      sessionSources(session, context.sources).map(source => source.id)).length > 0).map(session => session.id);
+  return { document, sourceHash, sourceRevision, academyPlanMatches: data.document.planApproval.nexus === context.nexusHash };
+}
+
+export async function restoreDeliveryDraft(admin: SupabaseClient, workspace: DeliveryWorkspace, sourceRevision: number, sourceHash: string) {
+  const preview = await previewDeliveryRestore(admin, workspace, sourceRevision);
+  if (preview.sourceHash !== sourceHash) throw new Error("La revisión consultada cambió. Vuelve a previsualizarla.");
+  return saveDeliveryWorkspace(admin, workspace, preview.document);
+}
+
 export async function editDelivery(admin: SupabaseClient, workspace: DeliveryWorkspace, kind: "CONFIG" | "AGENDA" | "HYBRID_ROUTE" | "PLAN" | "MATERIALS", value: unknown, sessionId?: string) {
   const document = structuredClone(workspace.document);
   const context = await readDeliveryContext(admin, workspace.artifact_id, workspace.organization_id);

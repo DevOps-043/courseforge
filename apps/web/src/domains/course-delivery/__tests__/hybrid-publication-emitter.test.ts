@@ -289,6 +289,7 @@ test("envía a revisión el MP4 final de HyperFrames con integridad verificada y
   await assert.rejects(createHybridPublicationFileResolver(db, scope, new Map([[lesson.id, [id(94)]]]))(reference), /aprobada/);
   for (const change of [
     { metadata: { render_request_id: renderId } }, { qa_status: "REJECTED" },
+    { checksum: null },
     { provider: "manual" }, { asset_type: "SOURCE_VIDEO" }, { organization_id: id(95) },
     { storage_path: path.replace(component, id(94)) },
   ]) {
@@ -300,6 +301,35 @@ test("envía a revisión el MP4 final de HyperFrames con integridad verificada y
   const changedBytes = sharedVideoDb(row, new Uint8Array([1, 2, 4]));
   const corrupted = await openHybridPublicationAsset(changedBytes, publication.source, asset, signal, true);
   await assert.rejects(corrupted.next(), /cambió/);
+});
+
+test("el MP4 cloud importado espera integridad y se publica después del worker sin cambiar su aprobación", async () => {
+  const source = input();
+  const scope = { artifact_id: source.workspace.artifact_id, organization_id: source.workspace.organization_id };
+  const component = id(91), renderId = id(92);
+  const content = new Uint8Array([1, 2, 3]);
+  const path = `organizations/${scope.organization_id}/artifacts/${scope.artifact_id}/components/${component}/renders/${renderId}/final.mp4`;
+  const row = {
+    ...scope, id: id(93), provider: "hyperframes", asset_type: "FINAL_VIDEO", material_component_id: component,
+    mime_type: "video/mp4", file_size_bytes: content.length, checksum: null as string | null, qa_status: "READY_FOR_QA",
+    storage_bucket: "production-videos", storage_path: path, public_url: `https://storage.example.test/${path}`,
+    metadata: { render_request_id: renderId } as Record<string, unknown>,
+  };
+  const db = sharedVideoDb(row, content);
+  const lesson = source.publication.lessons[0];
+  lesson.auto_video_url = row.public_url;
+  const resolveFile = createHybridPublicationFileResolver(db, scope, new Map([[lesson.id, [component]]]));
+  await assert.rejects(buildHybridPublicationPackage({ ...source, resolveFile }), /integridad verificada/);
+  // Representa las dos evidencias persistidas por el RPC del worker, sin aprobar QA.
+  row.checksum = createHash("sha256").update(content).digest("hex");
+  row.metadata.integrity_method = "storage-stream-sha256-v1";
+  const payload = await buildHybridPublicationPackage({ ...source, resolveFile });
+  assert.equal(row.qa_status, "READY_FOR_QA");
+  assert.deepEqual(payload.lessons[0].video, { provider: "file", asset_id: row.id });
+  const stream = await openHybridPublicationAsset(db, payload.source, payload.assets[0], AbortSignal.timeout(1_000), true);
+  const bytes: number[] = [];
+  for await (const part of stream) bytes.push(...part);
+  assert.deepEqual(bytes, Array.from(content));
 });
 
 test("veinte lecciones comparten un MP4 aprobado una sola vez, con permiso vigente en el outbox", async t => {

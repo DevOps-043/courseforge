@@ -26,3 +26,25 @@ aprobación explícita de la nueva revisión.
 - **WHEN** el temario y los módulos filtrados que consume Academy siguen idénticos
 - **THEN** Architect valida los planes y componentes de Academy contra la misma huella.
 - **AND** Si cambia la selección de lecciones asíncronas, se exige validar la nueva distribución.
+
+### Requirement: Recuperación revisable del diseño histórico
+
+Architect SHALL permitir a un revisor recuperar como borrador una revisión
+anterior coherente del mismo curso, organización y temario aprobado, conservando
+el historial y retirando aprobaciones sin generar materiales.
+
+#### Scenario: Recuperación confirmada tras previsualizar
+
+- **WHEN** el revisor confirma el hash histórico consultado y la revisión actual no cambió
+- **THEN** se recuperan recorrido, plan y materiales de Hub sin modificar Academy ni ediciones programadas
+- **AND** se registran el origen y sus dependencias pendientes, retirando las aprobaciones.
+
+#### Scenario: Historial ajeno o dependencias distintas
+
+- **WHEN** el historial es ajeno, cambió el temario, faltan aprobaciones coherentes o cambió el contenido consultado
+- **THEN** la recuperación se deniega sin escrituras ni generación.
+
+#### Scenario: Plan asíncrono posterior
+
+- **WHEN** el plan actual de Academy no coincide con el de la revisión histórica
+- **THEN** la previsualización exige reconciliar y validar esa parte por separado, sin reemplazar sus marcas de vigencia.

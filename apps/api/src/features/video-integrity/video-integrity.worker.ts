@@ -25,6 +25,7 @@ export function classifyVideoIntegrityFailure(error: unknown) {
 export async function processVideoIntegrityJob(
   supabase: SupabaseClient<any, any, any>, supabaseUrl: string,
   verify: typeof verifyImportedHyperframesVideo = verifyImportedHyperframesVideo,
+  signal?: AbortSignal,
 ) {
   const { data, error } = await supabase.rpc("claim_hyperframes_video_integrity_job");
   if (error) throw new Error("VIDEO_INTEGRITY_CLAIM_FAILED");
@@ -36,6 +37,7 @@ export async function processVideoIntegrityJob(
   try {
     result = resultSchema.parse(await verify({
       organizationId: claim.organization_id, requestId: claim.request_id, supabase, supabaseUrl,
+      signal,
     }));
   } catch (error) { failure = classifyVideoIntegrityFailure(error); }
   // A lost acknowledgement is not rewritten as an execution failure: the lease can safely expire.

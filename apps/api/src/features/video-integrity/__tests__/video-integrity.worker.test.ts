@@ -63,6 +63,20 @@ test("stale lease cannot declare success", async () => {
   assert.equal(result.status, "LEASE_LOST");
 });
 
+test("el límite de background cancela la lectura y libera el lease como intento recuperable", async () => {
+  const fixture = database();
+  const controller = new AbortController();
+  const result = await processVideoIntegrityJob(fixture.supabase, "https://example.supabase.co", async input => {
+    assert.equal(input.signal, controller.signal);
+    controller.abort();
+    throw new Error("VIDEO_INTEGRITY_CANCELLED");
+  }, controller.signal);
+  assert.equal(result.status, "FAILED_ATTEMPT");
+  assert.equal(fixture.calls[1]?.parameters?.p_retryable, true);
+  assert.equal(fixture.calls[1]?.parameters?.p_result, null);
+  assert.equal(fixture.calls[1]?.parameters?.p_error_code, "VIDEO_INTEGRITY_CANCELLED");
+});
+
 test("lost finish acknowledgement never causes a second finish rewriting success as failure", async () => {
   const fixture = database({ finishError: new Error("private backend detail") });
   await assert.rejects(processVideoIntegrityJob(fixture.supabase, "https://example.supabase.co", async () => verified), /VIDEO_INTEGRITY_FINISH_FAILED/);
