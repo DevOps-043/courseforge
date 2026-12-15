@@ -1,15 +1,20 @@
 "use client";
 
+import { initialAgenda } from "../lib/initial-agenda";
+import { useUnsavedWarning } from "@/hooks/useUnsavedWarning";
 import { useState } from "react";
 import type { CourseDeliveryController } from "../hooks/useCourseDelivery";
 import type { AgendaSession } from "../types/delivery.schemas";
 
 export function DeliveryAgendaEditor({ controller }: { controller: CourseDeliveryController }) {
   const snapshot = controller.snapshot!;
-  const [agenda, setAgenda] = useState(snapshot.workspace.document.agenda);
+  const [initial] = useState(() => initialAgenda(snapshot.workspace.document, snapshot.lessons, snapshot.syllabusApproved));
+  const [agenda, setAgenda] = useState(initial.agenda);
+  useUnsavedWarning(agenda !== initial.agenda);
   const update = (id: string, patch: Partial<AgendaSession>) => setAgenda(current => current.map(session => session.id === id ? { ...session, ...patch } : session));
-  if (!agenda.length) return <p>Genera la propuesta inicial para distribuir el temario.</p>;
+  if (!agenda.length) return <p>La propuesta aparecerá al aprobar el temario.</p>;
   return <div className="space-y-3">
+    {initial.proposed && <p role="status">Propuesta de Base · {agenda.length} sesiones. Revisa y guarda la distribución.</p>}
     {agenda.map((session, index) => <details key={session.id} className="rounded-lg border p-3">
       <summary className="cursor-pointer font-semibold">{index + 1}. {session.title} · {session.minutes} min</summary>
       <label className="mt-3 block">Título<input className="block w-full rounded border bg-transparent p-2" value={session.title} onChange={event => update(session.id, { title: event.target.value })} /></label>

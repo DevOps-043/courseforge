@@ -31,7 +31,7 @@ export interface ArtifactValidationResultItem {
 
 export interface ArtifactValidationReport {
   all_passed?: boolean;
-  diagnostics?: { stage?: string; status?: number };
+  diagnostics?: { groundingReason?: string; stage?: string; status?: number };
   results: ArtifactValidationResultItem[];
 }
 

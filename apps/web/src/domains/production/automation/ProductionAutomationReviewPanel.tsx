@@ -39,6 +39,24 @@ const emptyProfile: Profile = {
   slides: { appearance: "light", generateVisuals: true, locale: "es", template: "concept-lesson" },
 };
 
+function serializeProfile({ avatar, nativeCaptions, slides }: Profile) {
+  if (Boolean(avatar.avatarPresetId) !== Boolean(avatar.voicePresetId)) {
+    throw new Error("Selecciona tanto el avatar como la voz antes de guardar.");
+  }
+  return { nativeCaptions, slides, ...(avatar.avatarPresetId ? { avatar } : {}) };
+}
+
+function configurationBody(run: Run, profile: Profile, overrides: Record<string, Profile>, approve: boolean) {
+  const items = [];
+  for (const { material_component_id: componentId, configuration } of run.items) {
+    if (overrides[componentId]) items.push({ componentId, ...serializeProfile(overrides[componentId]) });
+    else if (configuration?.avatar || configuration?.slides || configuration?.nativeCaptions !== undefined) {
+      items.push({ componentId, inherit: true });
+    }
+  }
+  return JSON.stringify({ approve, defaults: serializeProfile(profile), items });
+}
+
 export function ProductionAutomationReviewPanel({ artifactId }: { artifactId: string }) {
   const [run, setRun] = useState<Run | null>(null);
   const [profile, setProfile] = useState<Profile>(emptyProfile);
@@ -140,13 +158,12 @@ export function ProductionAutomationReviewPanel({ artifactId }: { artifactId: st
     if (!run) return;
     setSaving(true);
     try {
-      const items = Object.entries(overrides).map(([componentId, value]) => ({ componentId, ...value }));
       const configResponse = await fetch(`/api/production/automation/runs/${run.id}/configuration`, {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ approve: true, defaults: profile, items }),
+        body: configurationBody(run, profile, overrides, true),
       });
       const configPayload = await configResponse.json();
-      if (!configResponse.ok) throw new Error(configPayload.error || "Revisa la configuracion requerida.");
+      if (!configResponse.ok) throw new Error(configPayload.message || configPayload.error || "Revisa la configuracion requerida.");
       const dispatchResponse = await fetch(`/api/production/automation/runs/${run.id}/dispatch`, { method: "POST" });
       const dispatchPayload = await dispatchResponse.json();
       if (!dispatchResponse.ok) throw new Error(dispatchPayload.error || "No se pudo iniciar la produccion.");
@@ -161,13 +178,12 @@ export function ProductionAutomationReviewPanel({ artifactId }: { artifactId: st
     if (!run) return;
     setSavingDraft(true);
     try {
-      const items = Object.entries(overrides).map(([componentId, value]) => ({ componentId, ...value }));
       const response = await fetch(`/api/production/automation/runs/${run.id}/configuration`, {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ approve: false, defaults: profile, items }),
+        body: configurationBody(run, profile, overrides, false),
       });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "No se pudo guardar el borrador.");
+      if (!response.ok) throw new Error(payload.message || payload.error || "No se pudo guardar el borrador.");
       await loadRun(run.id);
       toast.success("Configuración guardada. Aún no se generó ningún asset.");
     } catch (error) {

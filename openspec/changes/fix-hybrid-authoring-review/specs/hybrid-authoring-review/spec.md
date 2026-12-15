@@ -14,3 +14,18 @@ El sistema SHALL conservar los campos del borrador documental, controlar cambios
 #### Scenario: Preparar la entrega
 - **WHEN** el autor organiza la agenda
 - **THEN** identifica destinos por módulo y distingue la programación posterior en Academy
+
+### Requirement: Propuesta, revisión y perfiles
+El sistema SHALL preparar una distribución editable desde Base y verificar al guardar la revisión del temario y el ámbito de los componentes.
+
+#### Scenario: Nueva distribución tras reordenar
+- **WHEN** el autor guarda una distribución válida contra el temario aprobado vigente
+- **THEN** se conservan los identificadores y se invalidan las dependencias obsoletas
+
+#### Scenario: Cita no literal
+- **WHEN** una verificación de Base devuelve una cita inexacta
+- **THEN** cabe una corrección acotada y el rechazo no aplica contenido ni emite recibos
+
+#### Scenario: Perfil general
+- **WHEN** un revisor restaura la herencia de un componente autorizado
+- **THEN** el perfil personalizado se retira sin borrar los demás datos y se mantienen los requisitos de aprobación

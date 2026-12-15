@@ -316,7 +316,7 @@ export async function attestCourseGeneration(
           "revision_contenido_rechazada", sourceGroundingFailure(error),
           { artifactId: context.artifactId, stage: context.stage, model, sourceCount: context.sources.length },
         );
-        if (context.stage === "MATERIALS" && !citationFailure && error.groundingReason && error.groundingReason !== "UNSUPPORTED_OUTPUT") {
+        if ((context.stage === "BASE" || context.stage === "MATERIALS") && !citationFailure && error.groundingReason && error.groundingReason !== "UNSUPPORTED_OUTPUT") {
           citationFailure = error.groundingReason;
           reviewers.splice(index + 1, 0, model);
           continue;

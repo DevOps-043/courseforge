@@ -26,8 +26,11 @@ export function HybridLessonAssignments({ agenda, route, lessons, disabled, onCh
   }
   return <fieldset disabled={disabled} className={styles.assignmentList}>
     <legend className="text-lg font-semibold">2. Destino de cada lección</legend>
-    <p>Por ejemplo, envía la teoría a Academy y la práctica a Hub. Si una lección tiene video y práctica en vivo, marca Compartida y elige ambos tramos.</p>
-    <p>Elige dónde se estudia cada tema. Solo Hub prepara materiales de la sesión y no exige video final. Academy prepara estudio con video. Compartida habilita ambos destinos de forma explícita.</p>
+    <ul className="grid gap-2 text-sm md:grid-cols-3">
+      <li><strong>Solo Hub</strong><br />Práctica en vivo sin video final.</li>
+      <li><strong>Solo Academy</strong><br />Estudio autónomo con video.</li>
+      <li><strong>Compartida</strong><br />Video previo y práctica en vivo sobre el mismo tema.</li>
+    </ul>
     <p role="status">Solo Hub: {counts.filter(item => item === "SYNCHRONOUS").length} · Solo Academy: {counts.filter(item => item === "ASYNCHRONOUS").length} · Compartidas: {counts.filter(item => item === "SHARED").length} · Sin asignar: {counts.filter(item => item === "PENDING").length}</p>
     <label className={styles.field}>Buscar lección<input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label>
     <label className={styles.field}>Filtrar por destino<select value={filter} onChange={event => setFilter(event.target.value as LessonDestination | "ALL")}>
@@ -35,13 +38,13 @@ export function HybridLessonAssignments({ agenda, route, lessons, disabled, onCh
     </select></label>
     {!visible.length && <p role="status">No hay lecciones que coincidan con estos filtros.</p>}
     {Array.from(groups, ([moduleTitle, group]) =>
-      <details key={moduleTitle} className={styles.session} open={Boolean(search || filter !== "ALL")}>
+      <details key={moduleTitle} className={styles.session} open={Boolean(search || filter !== "ALL" || moduleTitle === visible[0]?.module)}>
         <summary><span className={styles.sessionTitle}>{moduleTitle} · {group.length} lecciones</span></summary>
         {group.map(lesson => {
             const assignment = lessonAssignment(agenda, route, lesson.id);
             return <div key={lesson.id} className={styles.assignmentRow}>
               <strong>{lesson.title}</strong>
-              <label className={styles.field}>Destino de {lesson.title}
+              <label className={styles.field}><span className="sr-only">Destino de {lesson.title}</span>
                 <select value={assignment.destination} onChange={event => assign(lesson, event.target.value as Exclude<LessonDestination, "PENDING">)}>
                   <option value="PENDING" disabled>Sin asignar</option>
                   <option value="SYNCHRONOUS">Solo síncrona · Hub · sin video final</option>
@@ -49,13 +52,13 @@ export function HybridLessonAssignments({ agenda, route, lessons, disabled, onCh
                   <option value="SHARED">Compartida · Hub y Academy</option>
                 </select>
               </label>
-              {assignment.sessionIds.length > 0 && <fieldset><legend>Sesiones de Hub · {lesson.title}</legend>
+              {assignment.sessionIds.length > 0 && agenda.length > 1 && <fieldset><legend>Sesiones de Hub</legend>
                 {agenda.map(session => <label key={session.id} className={styles.field}><span><input type="checkbox"
                   checked={assignment.sessionIds.includes(session.id)} onChange={event => assign(lesson, assignment.destination as "SYNCHRONOUS" | "SHARED", {
                     sessionIds: event.target.checked ? [...assignment.sessionIds, session.id] : assignment.sessionIds.filter(id => id !== session.id),
                   })} /> {session.title}</span></label>)}
               </fieldset>}
-              {assignment.blockIds.length > 0 && <label className={styles.field}>Tramo de Academy · {lesson.title}
+              {assignment.blockIds.length > 0 && route.filter(item => item.kind === "ASYNCHRONOUS").length > 1 && <label className={styles.field}>Tramo de Academy
                 <select value={assignment.blockIds[0]} onChange={event => assign(lesson, assignment.destination as "ASYNCHRONOUS" | "SHARED", { blockId: event.target.value })}>
                   {route.flatMap(item => item.kind === "ASYNCHRONOUS" ? [<option key={item.id} value={item.id}>{item.title}</option>] : [])}
                 </select>

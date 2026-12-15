@@ -428,3 +428,18 @@ test("cursos históricos no reciben snapshots; política vacía y revisión pend
     false,
   );
 });
+
+test("Base corrige una cita literal una sola vez y nunca acepta contenido sin respaldo", async () => {
+  const base = { ...context, stage: "BASE" as const };
+  const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number, prompt: string) => {
+    if (attempt === 2) assert.match(prompt, /QUOTE_NOT_IN_SOURCE/);
+    return attempt === 1 ? { ...grounding, citations: [{ ...grounding.citations[0], quote: "Una cita sin coincidencia literal." }] } : grounding;
+  });
+  await current.service.attestCourseGeneration(current.database, base, output, "modelo");
+  assert.equal(current.calls(), 2);
+  assert.equal(current.effects.filter(item => item.name === "attest_course_source_generation").length, 1);
+  const rejected = fixture("DOCUMENTS_ONLY", true, [], undefined, { ...grounding, supported: false, citations: [] });
+  await assert.rejects(rejected.service.attestCourseGeneration(rejected.database, base, output, "modelo"), { groundingReason: "UNSUPPORTED_OUTPUT" });
+  assert.equal(rejected.calls(), 1);
+  assert.equal(rejected.effects.some(item => item.name === "attest_course_source_generation"), false);
+});

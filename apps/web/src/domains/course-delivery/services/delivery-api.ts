@@ -37,7 +37,7 @@ export async function deliverySnapshot(artifactId: string, includeSettings = tru
     organizationSlug:tenant.organizationSlug, enabled: deliveryEnabled(), workspace,
     readiness: { planReady: true, materialsReady: true, documentsReady: true, nexus: true, sessions: false, assembly: true },
     lessons: [] as Awaited<ReturnType<typeof readDeliveryContext>>["lessons"],
-    syllabusApproved: false, nexusPlanState: null, nexusMaterialsState: null,
+    syllabusHash: null, syllabusApproved: false, nexusPlanState: null, nexusMaterialsState: null,
     sourceCount: 0, run: null, settings: [], canReview,
   };
   const context = await readDeliveryContext(admin, artifactId, tenant.organizationId);
@@ -53,7 +53,7 @@ export async function deliverySnapshot(artifactId: string, includeSettings = tru
     }),
   ) : [];
   return { organizationSlug:tenant.organizationSlug, enabled: deliveryEnabled(), workspace, readiness: deliveryReadiness(workspace.document, context), lessons: context.lessons,
-    syllabusApproved: context.syllabusApproved, nexusPlanState: context.nexusState || null, nexusMaterialsState: context.materials?.state || null, sourceCount: context.sources.length, run, settings,
+    syllabusHash: context.syllabusHash, syllabusApproved: context.syllabusApproved, nexusPlanState: context.nexusState || null, nexusMaterialsState: context.materials?.state || null, sourceCount: context.sources.length, run, settings,
     canReview };
 }
 async function dispatch(runId: string) {

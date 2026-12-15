@@ -357,7 +357,7 @@ export function SyllabusViewer({
                   moduleCount={modules.length}
                   onDragPosition={position => { dragging.current = position; }}
                   onDropPosition={position => {
-                    if (dragging.current) void move(dragging.current, position);
+                    if (dragging.current) void move(dragging.current, dragging.current.lesson === undefined ? { module: position.module } : position);
                     dragging.current = null;
                   }}
                   onMove={move}

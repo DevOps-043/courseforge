@@ -76,7 +76,7 @@ export function DeliveryStagePanel({ controller, stage, coordinatedReview = fals
         {blockers.length > 0 && <ul role="status" className="rounded-xl border-l-4 border-amber-500 bg-amber-500/10 p-4 text-base font-semibold" aria-label="Requisitos pendientes">{blockers.map(message => <li key={message}>{message}</li>)}</ul>}
         {stage === 2 && document.config.mode === "HYBRID" && document.hybridRoute
           ? <p role="status">Agenda definida por el recorrido guardado. Puedes editar su distribución abajo.</p>
-          : <button disabled={blockers.length > 0} onClick={generate} className={styles.primary}>{controller.busy ? "Procesando…" : stage === 2 ? "Proponer agenda" : stage === 3 ? "Generar planes de sesiones en vivo" : "Generar materiales de sesiones en vivo"}</button>}
+          : <button disabled={blockers.length > 0} onClick={generate} className={styles.primary}>{controller.busy ? "Procesando…" : stage === 2 ? "Generar otra propuesta con IA" : stage === 3 ? "Generar planes de sesiones en vivo" : "Generar materiales de sesiones en vivo"}</button>}
         {active && run && <div role="status" className="space-y-2">
           <p>{RUN_LABELS[run.operation]} · {RUN_LABELS[run.status]} · {run.units.filter((unit: { ready: boolean }) => unit.ready).length}/{run.units.length} unidades guardadas.</p>
           {run.last_error && <p>{run.last_error}</p>}
@@ -97,8 +97,8 @@ export function DeliveryStagePanel({ controller, stage, coordinatedReview = fals
         </div>}
       </>}
       {stage === 2 && (document.config.mode === "HYBRID"
-        ? <HybridRouteEditor key={snapshot.workspace.revision} controller={controller} />
-        : <DeliveryAgendaEditor key={snapshot.workspace.revision} controller={controller} />)}
+        ? <HybridRouteEditor key={`${controller.artifactId}-${snapshot.workspace.revision}-${snapshot.syllabusApproved}-${snapshot.syllabusHash}`} controller={controller} />
+        : <DeliveryAgendaEditor key={`${controller.artifactId}-${snapshot.workspace.revision}-${snapshot.syllabusApproved}-${snapshot.syllabusHash}`} controller={controller} />)}
       {stage === 2 && <DeliveryRestorePanel key={`restore:${controller.artifactId}:${snapshot.workspace.revision}`} controller={controller} />}
       {(stage === 3 || stage === 5) && <><DeliveryContentEditor controller={controller} kind={stage === 3 ? "PLAN" : "MATERIALS"} />
         {!(coordinatedReview && stage === 5) && <><p>La aprobación confirma todas las partes requeridas por la modalidad y sus versiones actuales.</p>

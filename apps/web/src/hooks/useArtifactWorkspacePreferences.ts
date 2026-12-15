@@ -12,6 +12,11 @@ import {
   saveArtifactWorkspacePreferences,
 } from "@/lib/client/artifact-workspace-preferences";
 
+const storage = {
+  getItem: (key: string) => window.localStorage.getItem(key),
+  setItem: (key: string, value: string) => window.localStorage.setItem(key, value),
+};
+
 const SCROLL_SAVE_DEBOUNCE_MS = 200;
 const SCROLL_RESTORE_RETRY_MS = 100;
 const SCROLL_RESTORE_TIMEOUT_MS = 2_000;
@@ -37,7 +42,8 @@ export function useArtifactWorkspacePreferences({
   const [currentStep, setCurrentStepState] = useState<ArtifactWorkflowStep>(
     ARTIFACT_WORKFLOW_FIRST_STEP,
   );
-  const [isRestored, setIsRestored] = useState(false);
+  const [restoredId, setRestoredId] = useState<string | null>(null);
+  const isRestored = ready && restoredId === artifactId;
   const preferencesRef = useRef<ArtifactWorkspacePreferences>(
     createDefaultArtifactWorkspacePreferences(),
   );
@@ -47,7 +53,7 @@ export function useArtifactWorkspacePreferences({
   canAccessStepRef.current = canAccessStep;
 
   const persistPreferences = useCallback(() => {
-    saveArtifactWorkspacePreferences(window.localStorage, artifactId, preferencesRef.current);
+    saveArtifactWorkspacePreferences(storage, artifactId, preferencesRef.current);
   }, [artifactId]);
 
   const captureCurrentScroll = useCallback(() => {
@@ -57,7 +63,7 @@ export function useArtifactWorkspacePreferences({
 
   useEffect(() => {
     if (!ready) return;
-    const preferences = loadArtifactWorkspacePreferences(window.localStorage, artifactId);
+    const preferences = loadArtifactWorkspacePreferences(storage, artifactId);
     const restoredStep = resolveRestoredArtifactWorkflowStep(
       preferences,
       canAccessStepRef.current,
@@ -67,7 +73,7 @@ export function useArtifactWorkspacePreferences({
     preferencesRef.current = preferences;
     currentStepRef.current = restoredStep;
     setCurrentStepState(restoredStep);
-    setIsRestored(true);
+    setRestoredId(artifactId);
   }, [artifactId, ready]);
 
   useEffect(() => {

@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { REVIEWER_ROLE_SET } from "@/lib/pipeline-constants";
+import { baseGroundingMessage } from "@/lib/grounding-rejection-diagnostic";
 import { generationFailureMessage } from "@/lib/pipeline-generation-policy";
 import { CourseSourceBaseStart } from "@/domains/course-sources/CourseSourceBaseStart";
 import type {
@@ -81,7 +82,7 @@ export function ArtifactBaseStage({
     <>
       {validation.results.filter((result) => result.code === "GENERATION_FAILED").map((result) => (
         <div key={result.code} role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 text-red-800 dark:bg-red-950 dark:text-red-200">
-          {billingBlocked ? generationFailureMessage({ status: 402 }) : result.message}
+          {billingBlocked ? generationFailureMessage({ status: 402 }) : baseGroundingMessage(validation.diagnostics?.groundingReason) ?? result.message}
         </div>
       ))}
       {initialDocumentaryBase && <CourseSourceBaseStart artifactId={artifact.id}

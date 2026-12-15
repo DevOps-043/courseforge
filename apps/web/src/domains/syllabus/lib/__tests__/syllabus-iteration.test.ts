@@ -38,3 +38,10 @@ test("reordenar mantiene identidades, protege el original y evita módulos vací
   assert.throws(() => reorderSyllabus(modules, to, from), /conservar/);
   assert.equal(modules[0].lessons[0].id, "a");
 });
+
+test("mover lecciones históricas conserva la identidad original del recorrido", () => {
+  const modules = [{ title: "Ventas", objective_general_ref: "Practicar", lessons:
+    ["A", "B"].map(title => ({ title, objective_specific: "Aplicar" })) }];
+  const next = reorderSyllabus(modules, { module: 0, lesson: 0 }, { module: 0, lesson: 1 });
+  assert.deepEqual(next[0].lessons.map(lesson => lesson.id), ["lesson-1-2", "lesson-1-1"]);
+});

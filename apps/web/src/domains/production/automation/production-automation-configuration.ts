@@ -43,5 +43,17 @@ export const productionAutomationConfigurationSchema = z.object({
   defaults: itemConfigurationSchema.optional(),
   items: z.array(z.object({
     componentId: z.string().uuid(),
-  }).merge(itemConfigurationSchema).strict()).default([]),
+    inherit: z.literal(true).optional(),
+  }).merge(itemConfigurationSchema).strict().refine(item => !item.inherit ||
+    (item.avatar === undefined && item.slides === undefined && item.nativeCaptions === undefined))).default([])
+    .refine(items => new Set(items.map(item => item.componentId)).size === items.length),
 }).strict();
+
+export function mergeItemProfile(existing: Record<string, unknown>, patch: z.infer<typeof productionAutomationConfigurationSchema>["items"][number]) {
+  const next = { ...existing };
+  for (const field of ["avatar", "slides", "nativeCaptions"] as const) {
+    if (patch.inherit) delete next[field];
+    else if (patch[field] !== undefined) next[field] = patch[field];
+  }
+  return next;
+}

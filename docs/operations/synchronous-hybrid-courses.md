@@ -199,3 +199,9 @@ la huella del plan asíncrono. Si Academy cambió, debe revisarse por separado:
 recuperar Hub no restaura ese texto ni permite sustituir marcas de generación.
 Una sesión QA se programa como otra edición de la plantilla aprobada en Academy;
 no se añade al recorrido curricular ni exige generar una plantilla distinta.
+
+## Propuesta inicial de agenda
+
+Al aprobar el temario se propone una agenda editable sin iniciar IA. Se usa el número de sesiones elegido o una por módulo hasta el límite de 24. Se conservan los minutos de Base y el enfoque del taller. En el taller complementario se propone preparación previa en Academy y práctica en Hub. La versión en vivo comparte los temas. El tiempo de Academy suma estimaciones por lección y usa diez minutos cuando falta una duración. Revisa la propuesta antes de guardar. Los recorridos ya guardados prevalecen.
+
+Al cambiar el temario, vuelve a aprobarlo y revisa los destinos antes de guardar el recorrido actualizado. Si el servidor detecta otra revisión, actualiza el estado. La distribución vigente puede requerir volver a validar planes y materiales.

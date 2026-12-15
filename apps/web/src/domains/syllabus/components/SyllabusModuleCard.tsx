@@ -50,6 +50,9 @@ export function SyllabusModuleCard({
     if (!isEditable) return {};
     const position = { module: index, lesson };
     return {
+      "data-syllabus-target": lesson === undefined ? "module" : "lesson",
+      "data-module": index,
+      "data-lesson": lesson,
       draggable: true,
       onDragStart(event: React.DragEvent) {
         event.stopPropagation();
@@ -70,7 +73,29 @@ export function SyllabusModuleCard({
     if (!isEditable) return null;
     const name = lesson === undefined ? `módulo ${index + 1}` : `lección ${index + 1}.${lesson + 1}`;
     return <div className="flex cursor-grab items-center gap-1 text-sm">
-      <span aria-hidden="true">⠿</span>
+      <span aria-hidden="true" title={`Arrastrar ${name}`} className="touch-none select-none rounded border px-3 py-2 text-lg"
+        onPointerDown={event => {
+          if (event.pointerType === "mouse" || !event.isPrimary) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          onDragPosition({ module: index, lesson });
+        }}
+        onPointerMove={event => {
+          if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+          event.currentTarget.style.opacity = "0.5";
+          if (event.clientY < 64 || event.clientY > window.innerHeight - 64) window.scrollBy(0, event.clientY < 64 ? -24 : 24);
+        }}
+        onLostPointerCapture={event => { event.currentTarget.style.opacity = ""; onDragPosition(null); }}
+        onPointerUp={event => {
+          const handle = event.currentTarget;
+          if (!handle.hasPointerCapture(event.pointerId)) return;
+          event.stopPropagation();
+          handle.releasePointerCapture(event.pointerId);
+          const kind = lesson === undefined ? "module" : "lesson";
+          const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>(`[data-syllabus-target="${kind}"]`);
+          if (target) onDropPosition({ module: Number(target.dataset.module),
+            lesson: target.dataset.lesson === undefined ? undefined : Number(target.dataset.lesson) });
+          else onDragPosition(null);
+        }}>⠿</span>
       {[-1, 1].map(delta => {
         const target = (lesson ?? index) + delta;
         return <button type="button" key={delta} className="rounded border px-2 py-1 disabled:opacity-30"
@@ -83,10 +108,10 @@ export function SyllabusModuleCard({
     </div>;
   }
   return (
-    <div
+    <div {...dragProps()}
       className={`group bg-white dark:bg-[var(--engine-surface-solid)] rounded-2xl border ${isEditing ? "border-[var(--engine-accent)] ring-1 ring-[var(--engine-accent)]/30" : "border-gray-200 dark:border-white/5"} overflow-hidden transition-all duration-300`}
     >
-      <div {...dragProps()} className="w-full px-6 py-5 flex gap-3 justify-between items-start">
+      <div className="w-full px-6 py-5 flex gap-3 justify-between items-start">
         {arrows()}
         <div
           onClick={() => !isEditing && onToggle()}

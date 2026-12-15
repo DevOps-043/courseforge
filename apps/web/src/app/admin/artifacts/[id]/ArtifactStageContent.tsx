@@ -156,6 +156,7 @@ export function ArtifactStageContent({
           artifactId={artifact.id}
           initialObjetivos={artifact.objetivos || []}
           initialIdeaCentral={artifact.idea_central || ""}
+          onSyllabusSaved={sessions ? () => { void delivery.refresh(); } : undefined}
           onNext={() => setCurrentStep(3)}
           profile={profile}
         />

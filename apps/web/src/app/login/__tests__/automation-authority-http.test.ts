@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { mergeItemProfile } from "../../../domains/production/automation/production-automation-configuration";
 import { cases, fixture, identityErrors, tenantErrors, runErrors, runId, componentId, artifactId, presetId, avatar, type Gate } from "./automation-authority-http.fixture";
 
 for (const operation of cases) {
@@ -165,4 +166,16 @@ test("despacho: fallo de worker conserva respuesta de dependencia", async () => 
 test("consulta: fallo de DB conserva 500 y no se convierte en lista vacía", async () => {
   const response = await fixture(cases[0], { queryFailure: true }).request();
   assert.equal(response.status, 500); assert.equal((await response.json()).success, false);
+});
+
+test("volver al perfil general retira solo las excepciones de la lección", async () => {
+  const existing = { avatar, nativeCaptions: true, slides: {}, clips: ["clip"] };
+  assert.deepEqual(mergeItemProfile(existing, { componentId, inherit: true }), { clips: ["clip"] });
+  assert.equal(existing.nativeCaptions, true);
+  const context = fixture(cases[4]);
+  const items = [{ componentId, inherit: true }];
+  assert.equal((await context.request({ body: { approve: true, items } })).status, 400);
+  assert.equal(context.effects.filter(effect => effect.kind === "update").length, 0);
+  assert.equal((await context.request({ body: { approve: false, items } })).status, 200);
+  assert.equal(context.effects.filter(effect => effect.kind === "update").length, 2);
 });

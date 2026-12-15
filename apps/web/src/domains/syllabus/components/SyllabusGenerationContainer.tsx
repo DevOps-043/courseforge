@@ -38,6 +38,7 @@ interface SyllabusGenerationContainerProps {
   initialObjetivos: string[];
   initialIdeaCentral: string;
   onNext?: () => void;
+  onSyllabusSaved?: () => void;
   profile?: SyllabusProfile | null;
   className?: string;
 }
@@ -65,6 +66,7 @@ export function SyllabusGenerationContainer({
   initialObjetivos,
   initialIdeaCentral,
   onNext,
+  onSyllabusSaved,
   profile,
   className = "",
 }: SyllabusGenerationContainerProps) {
@@ -225,6 +227,7 @@ export function SyllabusGenerationContainer({
     // Keep the saved view intact on failure; the viewer retains the editable draft.
     setError(null);
     await syllabusService.updateModules(artifactId, modules);
+    onSyllabusSaved?.();
     setTemario(buildTemarioForReview({ ...temario, modules }, route, initialObjetivos));
 
     try {
@@ -244,6 +247,7 @@ export function SyllabusGenerationContainer({
         reviewNotes,
       );
       setStatus("STEP_APPROVED");
+      onSyllabusSaved?.();
       router.refresh();
     } catch (approveError) {
       setError(

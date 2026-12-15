@@ -1,3 +1,5 @@
+import { initialAgenda } from "../lib/initial-agenda";
+import { assignLessonDestination, lessonAssignment } from "../lib/hybrid-lesson-assignment";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as hybridPolicy from "../lib/hybrid-route";
@@ -126,4 +128,28 @@ test("guardar el recorrido valida antes de persistir y conserva revisión y cont
   assert.notEqual(academyPolicy.academyScope(redistributed, modules).routeHash, academyBefore.routeHash);
   assert.equal(redistributed.academyDistribution, undefined);
   assert.deepEqual(Array.from(redistributed.stalePlans), [id]);
+  const outdated = { ...workspace, document: { ...draft, syllabusHash: "anterior" } };
+  await assert.rejects(service.editDelivery({}, outdated, "HYBRID_ROUTE", { agenda, route }), /temario cambió/);
+  await service.editDelivery({}, outdated, "HYBRID_ROUTE", { agenda, route, syllabusHash });
+  assert.equal(writes[6].syllabusHash, syllabusHash);
+  assert.deepEqual(Array.from(writes[6].stalePlans), [id]);
+  assert.deepEqual(Array.from(writes[6].staleMaterials), [id]);
+});
+
+test("la propuesta nace de Base, permite destinos independientes y respeta el recorrido guardado", () => {
+  const document = emptyDeliveryDocument();
+  document.config = { mode: "HYBRID", sessionCount: 2, sessionMinutes: 45, balance: "PRACTICE", approach: "CLASS_VERSION" };
+  assert.equal(initialAgenda(document, lessons, false).agenda.length, 0);
+  const initial = initialAgenda(document, lessons, true);
+  assert.deepEqual(initial.agenda.map(item => item.minutes), [45, 45]);
+  assert.match(initial.agenda[0].title, /Práctica/);
+  assert.deepEqual(hybridRouteIssues(initial.route, initial.agenda, lessons), []);
+  const edited = assignLessonDestination(initial.agenda, initial.route, lessons[0], "SYNCHRONOUS");
+  const saved = deliveryDocumentSchema.parse({ ...document, agenda: edited.agenda, hybridRoute: edited.route });
+  const current = initialAgenda(saved, lessons, true);
+  assert.equal(current.proposed, false);
+  assert.equal(lessonAssignment(current.agenda, current.route, "live").destination, "SYNCHRONOUS");
+  assert.equal(lessonAssignment(current.agenda, current.route, "study").destination, "SHARED");
+  document.config.mode = "SYNCHRONOUS";
+  assert.deepEqual(agendaIssues(initialAgenda(document, lessons, true).agenda, lessons, 2), []);
 });

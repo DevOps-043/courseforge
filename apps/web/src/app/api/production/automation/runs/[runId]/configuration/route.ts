@@ -7,7 +7,7 @@ import { API_ERROR_CODE, parseJsonRequest } from "@/lib/server/api-contract";
 import { apiErrorResponse, apiSuccessResponse } from "@/lib/server/api-response";
 import { createOperationalLogger, resolveCorrelationId } from "@/lib/server/operational-logger";
 
-import { productionAutomationConfigurationSchema } from "@/domains/production/automation/production-automation-configuration";
+import { mergeItemProfile, productionAutomationConfigurationSchema } from "@/domains/production/automation/production-automation-configuration";
 
 const MAX_AUTOMATION_CONFIGURATION_BYTES = 256 * 1024;
 const runIdSchema = z.string().uuid();
@@ -58,25 +58,9 @@ export async function PUT(request: Request, context: { params: Promise<{ runId: 
     }
 
     const now = new Date().toISOString();
-    for (const item of input.items) {
-      const existing = itemByComponentId.get(item.componentId);
-      const existingConfiguration = asObject(existing?.configuration);
-      const { error } = await admin
-        .from("production_run_items")
-        .update({
-          configuration: {
-            ...existingConfiguration,
-            ...(item.avatar ? { avatar: item.avatar } : {}),
-            ...(item.nativeCaptions !== undefined ? { nativeCaptions: item.nativeCaptions } : {}),
-            ...(item.slides ? { slides: item.slides } : {}),
-          },
-          updated_at: now,
-        })
-        .eq("production_run_id", runId)
-        .eq("organization_id", tenant.organizationId)
-        .eq("material_component_id", item.componentId);
-      if (error) throw error;
-    }
+    const updates = new Map(input.items.map(item => [
+      item.componentId, mergeItemProfile(asObject(itemByComponentId.get(item.componentId)?.configuration), item),
+    ]));
     const previousRunConfiguration = asObject(run.configuration);
     const defaults = {
       ...asObject(previousRunConfiguration.defaults),
@@ -84,14 +68,7 @@ export async function PUT(request: Request, context: { params: Promise<{ runId: 
     };
     if (input.approve) {
       const configuredItems = (knownItems || []).map((item) => {
-        const incoming = input.items.find((entry) => entry.componentId === item.material_component_id);
-        const itemConfiguration = {
-          ...asObject(item.configuration),
-          ...(incoming?.avatar ? { avatar: incoming.avatar } : {}),
-          ...(incoming?.nativeCaptions !== undefined ? { nativeCaptions: incoming.nativeCaptions } : {}),
-          ...(incoming?.slides ? { slides: incoming.slides } : {}),
-        };
-        return { ...item, configuration: itemConfiguration };
+        return { ...item, configuration: updates.get(item.material_component_id) ?? item.configuration };
       });
       const incomplete = configuredItems.flatMap((item) => {
         const requirements = Array.isArray(item.requirements) ? item.requirements : [];
@@ -116,6 +93,14 @@ export async function PUT(request: Request, context: { params: Promise<{ runId: 
           status: 400,
         });
       }
+    }
+    for (const [componentId, configuration] of updates) {
+      const { error } = await admin.from("production_run_items")
+        .update({ configuration, updated_at: now })
+        .eq("production_run_id", runId)
+        .eq("organization_id", tenant.organizationId)
+        .eq("material_component_id", componentId);
+      if (error) throw error;
     }
     const { error: updateRunError } = await admin
       .from("production_runs")

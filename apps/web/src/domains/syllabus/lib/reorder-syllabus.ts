@@ -3,7 +3,13 @@ import type { SyllabusModule } from "../types/syllabus.types";
 export type Position = { module: number; lesson?: number };
 
 export function reorderSyllabus(modules: SyllabusModule[], from: Position, to: Position) {
-  const next = modules.map(module => ({ ...module, lessons: [...module.lessons] }));
+  // Los recorridos históricos usan la posición original como identificador implícito.
+  const next = modules.map((module, mi) => ({
+    ...module, id: module.id || `mod-${mi}`,
+    lessons: module.lessons.map((lesson, li) => ({
+      ...lesson, id: lesson.id || `lesson-${mi + 1}-${li + 1}`,
+    })),
+  }));
   const source = next[from.module];
   const target = next[to.module];
   if (!source || !target) return modules;

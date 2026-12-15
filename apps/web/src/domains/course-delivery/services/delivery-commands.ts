@@ -72,13 +72,17 @@ export async function editDelivery(admin: SupabaseClient, workspace: DeliveryWor
     document.stalePlans = document.agenda.map(session => session.id);
     document.staleMaterials = document.agenda.map(session => session.id);
   } else {
-    if (!context.syllabusApproved || (document.syllabusHash && document.syllabusHash !== context.syllabusHash)) throw new Error("El temario cambió. Regenera la agenda antes de editar sus dependencias.");
+    const changed = Boolean(document.syllabusHash && document.syllabusHash !== context.syllabusHash);
+    if (!context.syllabusApproved || (changed && kind !== "HYBRID_ROUTE")) throw new Error("El temario cambió. Regenera la agenda antes de editar sus dependencias.");
     if (kind === "HYBRID_ROUTE") {
       if (document.config.mode !== "HYBRID") throw new Error("El recorrido combinado requiere modalidad híbrida.");
-      const parsed = z.object({ agenda: agendaSchema, route: hybridRouteSchema }).strict().parse(value);
+      const parsed = z.object({ agenda: agendaSchema, route: hybridRouteSchema, syllabusHash: z.string().optional() }).strict().parse(value);
+      if ((changed || parsed.syllabusHash !== undefined) && parsed.syllabusHash !== context.syllabusHash) {
+        throw new Error("El temario cambió. Actualiza el estado y revisa los destinos antes de guardar.");
+      }
       requireValid(agendaIssues(parsed.agenda, context.lessons, document.config.sessionCount, false));
       requireValid(hybridRouteIssues(parsed.route, parsed.agenda, context.lessons));
-      if (document.hybridRoute && deliveryHash(parsed.agenda) === deliveryHash(document.agenda) && deliveryHash(parsed.route) === deliveryHash(document.hybridRoute)) return workspace.revision;
+      if (!changed && document.hybridRoute && deliveryHash(parsed.agenda) === deliveryHash(document.agenda) && deliveryHash(parsed.route) === deliveryHash(document.hybridRoute)) return workspace.revision;
       document.agenda = parsed.agenda;
       document.hybridRoute = parsed.route;
       document.syllabusHash = context.syllabusHash;
@@ -97,7 +101,7 @@ export async function editDelivery(admin: SupabaseClient, workspace: DeliveryWor
       document.stalePlans = document.agenda.flatMap(session => {
         const oldSession = previousSessions.get(session.id);
         const plan = previous.plans[session.id];
-        if (!oldSession || deliveryHash(oldSession) !== deliveryHash(session)) {
+        if (changed || !oldSession || deliveryHash(oldSession) !== deliveryHash(session)) {
           pendingMaterials.add(session.id);
           return [session.id];
         }
