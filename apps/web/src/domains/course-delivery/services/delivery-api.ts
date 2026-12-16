@@ -7,15 +7,16 @@ import { editDelivery, approveDelivery, reserveDeliveryRun, previewDeliveryResto
 import { resolveDeliverySettings } from "./delivery-settings";
 import { dispatchBackgroundFunctionJson } from "../../../lib/server/background-function-client";
 import { deliveryEnabled } from "../config/delivery-enabled";
-import { deliverLivePreparation,livePreparationTargets } from "./delivery-live";
+import { deliverLivePreparation,livePreparationTargets,sendLiveAgenda } from "./delivery-live";
 
 export const deliveryCommandSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("PREVIEW_RESTORE"), revision: z.number().int().nonnegative(), sourceRevision: z.number().int().positive() }).strict(),
   z.object({ action: z.literal("RESTORE_DRAFT"), revision: z.number().int().nonnegative(), sourceRevision: z.number().int().positive(), sourceHash: z.string().regex(/^[a-f0-9]{64}$/) }).strict(),
+  z.object({action:z.literal("SEND_AGENDA"), revision:z.number().int().positive()}).strict(),
   z.object({action:z.literal("LIVE_TARGETS"),revision:z.number().int().nonnegative()}).strict(),
   z.object({action:z.literal("DELIVER"),revision:z.number().int().nonnegative(),sourceSessionId:z.uuid(),target:z.object({organization_slug:z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(100),session_id:z.uuid(),course_id:z.uuid()}).strict()}).strict(),
   z.object({ action: z.literal("SAVE"), revision: z.number().int().nonnegative(), kind: z.enum(["CONFIG", "AGENDA", "HYBRID_ROUTE", "PLAN", "MATERIALS"]), sessionId: z.uuid().optional(), syllabusHash: z.string().regex(/^[a-f0-9]{64}$/).optional(), value: z.unknown() }).strict(),
-  z.object({ action: z.literal("GENERATE"), revision: z.number().int().nonnegative(), operation: z.enum(["AGENDA", "PLAN", "MATERIALS"]) }).strict(),
+  z.object({ action: z.literal("GENERATE"), revision: z.number().int().nonnegative(), operation: z.enum(["AGENDA", "PLAN", "MATERIALS"]), locked: z.array(z.uuid()).max(24).optional() }).strict(),
   z.object({ action: z.literal("RETRY_UNIT"), revision: z.number().int().nonnegative(), runId: z.uuid(), unitId: z.uuid() }).strict(),
   z.object({ action: z.literal("APPROVE"), revision: z.number().int().nonnegative(), operation: z.enum(["PLAN", "MATERIALS"]) }).strict(),
   z.object({ action: z.enum(["RESUME", "CANCEL"]), revision: z.number().int().nonnegative(), runId: z.uuid() }).strict(),
@@ -65,6 +66,7 @@ async function dispatch(runId: string) {
 }
 export async function executeDeliveryCommand(artifactId: string, input: z.infer<typeof deliveryCommandSchema>) {
   if(input.action==="DELIVER")return deliverLivePreparation(artifactId,input.revision,input.sourceSessionId,input.target);
+  if(input.action==="SEND_AGENDA")return sendLiveAgenda(artifactId,input.revision);
   if(input.action==="LIVE_TARGETS")return livePreparationTargets(artifactId);
   const { tenant, admin } = await requireDeliveryAccess(artifactId, ["APPROVE", "PREVIEW_RESTORE", "RESTORE_DRAFT"].includes(input.action));
   if (!deliveryEnabled()) throw new Error("La autoría sincrónica no está habilitada.");
@@ -98,7 +100,7 @@ export async function executeDeliveryCommand(artifactId: string, input: z.infer<
   }
   if (input.action === "GENERATE") {
     if (!workspace.revision) throw new Error("Guarda la modalidad antes de generar.");
-    const runId = await reserveDeliveryRun(admin, workspace, input.operation);
+    const runId = await reserveDeliveryRun(admin, workspace, input.operation, input.locked);
     try {
       // Coordinación autorizada por el usuario: validar y reservar antes de gastar.
       await dispatch(runId);

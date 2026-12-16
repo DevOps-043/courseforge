@@ -6,6 +6,16 @@ La funcionalidad exige habilitación explícita. La [evidencia de ejecución](..
 
 El [análisis](../architecture/synchronous-hybrid-course-flow-analysis.md) conserva la intención y el [plan](../architecture/synchronous-hybrid-course-implementation-plan.md) las entregas. Este documento describe los contratos implementados y sus límites.
 
+## Agenda completa con LIA
+
+En Temario, con la modalidad guardada y el temario aprobado, elige **Generar agenda completa con LIA**. La ejecución AGENDA utiliza el modelo y el prompt de la organización. Si hay una distribución guardada, protege las sesiones que desees mantener antes de confirmar la regeneración. Los cambios locales deben guardarse o descartarse primero. La alternativa sin IA conserva la propuesta local.
+
+La generación comprueba cobertura principal, referencias, cantidad, duración configurada y títulos aptos para In Live. En híbridos se construye el estudio previo desde la cobertura o se conserva el recorrido guardado. Una salida inválida no sustituye el documento. La generación correcta guarda la distribución, deja planes y materiales pendientes de revisión y no reserva aulas.
+
+Tras aprobar materiales, en Entrega envía la agenda síncrona a tu cuenta de Academy por la conexión firmada o descarga la copia JSON. Contiene solo versión 1 y sesiones con id, título, minutos y descripción derivada de los objetivos. En Academy abre **In Live → Programar un curso síncrono desde Architect**, selecciona el curso y elige la agenda recibida o importa el archivo. El envío directo exige la migración de propuestas de Learning y permisos docentes en la misma organización. Para cursos híbridos usa directamente **Talleres híbridos** tras aprobar y activar la publicación.
+
+En Academy revisa las fechas, los días excluidos, la disponibilidad y la zona. La confirmación crea las aulas. Para entregar materiales de un curso síncrono, consulta las sesiones en Architect y selecciona un aula de destino. Si los títulos son únicos y corresponden en orden al mismo curso, revisa la lista y confirma la entrega conjunta. Si existen duplicados, faltan aulas o el catálogo no muestra todas, permanece disponible la entrega individual. Verifica las entregas confirmadas si se interrumpe la operación.
+
 ## Actualizar estado de impartición
 
 El botón consulta la modalidad, las sesiones y el progreso de impartición del curso activo. La hora indica cuándo terminó la consulta manual, incluso si la revisión sigue igual. Si falla, el panel conserva los últimos datos disponibles y permite reintentar. Consultar el estado no guarda ajustes ni inicia la generación de Base.
