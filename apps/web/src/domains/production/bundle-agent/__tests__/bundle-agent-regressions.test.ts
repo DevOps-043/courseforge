@@ -94,7 +94,7 @@ describe("Bundle Agent regression coverage", () => {
   it("resuelve modelos históricos de producción con OpenAI", () => {
     assert.deepEqual(resolveOpenAiTextModels("gemini-2.5-flash", "gpt-4.1-mini"), {
       model: "gpt-6.1-terra",
-      fallbackModel: "gpt-4.1-mini",
+      fallbackModel: "gpt-6.2-sol",
     });
   });
 });

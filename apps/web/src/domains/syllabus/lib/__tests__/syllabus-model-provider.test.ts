@@ -24,13 +24,13 @@ test("envia modelos GPT al cliente OpenAI", async () => {
 
   const result = await generateSyllabusJson({
     clients: { openai },
-    model: "gpt-5.6-luna",
+    model: "gpt-6-luna",
     prompt: "Genera JSON",
     temperature: 0.7,
   });
 
   assert.equal(result, '{"modules":[]}');
-  assert.equal(capturedRequest?.model, "gpt-5.6-luna");
+  assert.equal(capturedRequest?.model, "gpt-6-luna");
   assert.deepEqual(capturedRequest?.text, {
     format: { type: "json_object" },
   });
@@ -81,7 +81,7 @@ test("usa web_search de OpenAI durante la investigacion", async () => {
 
   const result = await generateSyllabusResearch({
     clients: { openai },
-    model: "gpt-5.6-luna",
+    model: "gpt-6-luna",
     prompt: "Investiga",
     temperature: 0.7,
   });

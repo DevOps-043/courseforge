@@ -16,12 +16,6 @@ function SettingCard({ operation, settings, reload }: { operation: DeliveryOpera
   const [prompt, setPrompt] = useState(settings.prompt.content);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const modelOptions = [...TEXT_MODEL_OPTIONS];
-  for (const value of [model.model_name, model.fallback_model]) {
-    if (value && !modelOptions.some(option => option.value === value)) {
-      modelOptions.push({ value, label: `${value} (configurado)`, description: "Modelo de la configuración actual" });
-    }
-  }
   const save = async () => {
     setBusy(true);
     try { await saveDeliverySettingsAction({ operation, model: inherit ? null : model, prompt }); await reload(); setMessage("Configuración guardada. Se aplicará a nuevas ejecuciones."); }
@@ -34,12 +28,12 @@ function SettingCard({ operation, settings, reload }: { operation: DeliveryOpera
     <label className="block"><input type="checkbox" checked={inherit} onChange={event => setInherit(event.target.checked)} /> Heredar modelo de la fase correspondiente</label>
     <fieldset disabled={inherit || busy} className="my-3 grid gap-3 sm:grid-cols-2">
       <PremiumSelect label="Modelo principal" value={model.model_name}
-        disabled={inherit || busy} options={modelOptions}
+        disabled={inherit || busy} options={TEXT_MODEL_OPTIONS}
         onChange={value => setModel({ ...model, model_name: value,
           fallback_model: model.fallback_model === value ? null : model.fallback_model })} />
       <PremiumSelect label="Respaldo opcional" value={model.fallback_model || ""}
         disabled={inherit || busy}
-        options={[{ value: "", label: "Sin respaldo" }, ...modelOptions.filter(option => option.value !== model.model_name)]}
+        options={[{ value: "", label: "Sin respaldo" }, ...TEXT_MODEL_OPTIONS.filter(option => option.value !== model.model_name)]}
         onChange={value => setModel({ ...model, fallback_model: value || null })} />
       <label>Temperatura<input type="number" min="0" max="2" step="0.1" className="block rounded border bg-transparent p-2" value={model.temperature} onChange={event => setModel({ ...model, temperature: Number(event.target.value) })} /></label>
       <label>Razonamiento

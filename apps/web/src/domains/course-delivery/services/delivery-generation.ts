@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { resolveAiModel } from "../../../../netlify/functions/shared/bootstrap";
 import { recordAiFailure, recordAiSdkUsage } from "../../../shared/ai/usage-telemetry";
-import { isOpenAiReasoningModel, resolveOpenAiTextModels } from "../../../shared/ai/text-model-provider";
+import { isOpenAiReasoningModel, normalizeOpenAiReasoningEffort, resolveOpenAiTextModels } from "../../../shared/ai/text-model-provider";
 import { createOperationalLogger } from "../../../lib/server/operational-logger";
 import { DELIVERY_LIMITS, deliveryGenerationTimeout, deliveryUnitBudget } from "../config/delivery.config";
 import { deliveryGenerationFailure, type DeliveryGenerationStage } from "../lib/delivery-generation-failure";
@@ -57,9 +57,8 @@ export async function generateDeliveryUnit(admin: SupabaseClient, run: DeliveryR
     if (timeoutMs < 1000) throw new DOMException("Se agotó el presupuesto de generación.", "TimeoutError");
     const telemetry = { artifactId: run.artifact_id, organizationId: run.organization_id, runId: run.id, lessonId: unit.id, operation: settings.settingType, pipelineStep: run.operation };
     try {
-      const level = settings.model.thinking_level || "medium";
       const reasoning = isOpenAiReasoningModel(model);
-      const reasoningEffort = /^gpt-6/.test(model) && level === "minimal" ? "low" : level;
+      const reasoningEffort = normalizeOpenAiReasoningEffort(settings.model.thinking_level || "medium");
       const response = await generateObject({
         model: resolveAiModel(model), schema, prompt, maxRetries: 0,
         maxOutputTokens: DELIVERY_LIMITS.generationOutputTokens,

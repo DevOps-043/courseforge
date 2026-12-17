@@ -9,7 +9,7 @@ import type {
 import { createOperationalLogger, resolveCorrelationId } from "@/lib/server/operational-logger";
 import { fetchWithDeadline, readJsonResponseWithLimit } from "@/lib/server/outbound-http";
 
-import { COURSE_TEXT_MODELS, resolveOpenAiTextModels, withTextModelFallback, isOpenAiReasoningModel } from "../shared/ai/text-model-provider";
+import { COURSE_TEXT_MODELS, resolveOpenAiTextModels, withTextModelFallback, isOpenAiReasoningModel, normalizeOpenAiReasoningEffort } from "../shared/ai/text-model-provider";
 import { extractOpenAiWebSources, type OpenAiSearchOutputItem } from "../shared/ai/openai-web-search";
 
 const LIA_PROVIDER_TIMEOUT_MS = 60_000;
@@ -284,7 +284,7 @@ export async function callLiaOpenAi(
         model: selectedModel, store: false,
         input: prompt,
         ...(!reasoning ? { temperature: config.temperature } : {}),
-        ...(reasoning && config.thinkingLevel ? { reasoning: { effort: config.thinkingLevel } } : {}),
+        ...(reasoning && config.thinkingLevel ? { reasoning: { effort: normalizeOpenAiReasoningEffort(config.thinkingLevel) } } : {}),
         ...(config.webSearch ? { tools: [{ type: "web_search" }] } : {}),
       }),
     }, LIA_PROVIDER_TIMEOUT_MS);

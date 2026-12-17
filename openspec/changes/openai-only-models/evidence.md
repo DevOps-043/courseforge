@@ -12,3 +12,11 @@
 ## Verificación en staging
 
 La migración de configuración y la generación real contra el nuevo despliegue requieren acceso autenticado a Engine y Architect, respectivamente.
+
+## Catálogo GPT-6
+
+Las suites de modelos, temario, materiales y curaduría pasaron. Las pruebas focalizadas de configuración de entrega, HyperFrames y Bundle Agent también pasaron. Pasaron también la comprobación de tipos, lint con la línea base vigente y la validación de 87 elementos de OpenSpec.
+
+Con la ruta temporal local, `npm run verify:pr` pasó las etapas anteriores y se detuvo en la última suite, entrega, con 144 de 145 pruebas aprobadas. El caso de carga reanudable de MP4 falló fuera de la ruta de configuración y reprodujo el mismo error al ejecutarse con las pruebas focalizadas de entrega.
+
+El arnés de Netlify falló con la ruta temporal predeterminada del entorno. La prueba aislada pasó al usar la carpeta local `.tmp` del proyecto para `TEMP` y `TMP`, sin editar la prueba. La revisión visual autenticada y las llamadas a OpenAI en staging quedan pendientes.

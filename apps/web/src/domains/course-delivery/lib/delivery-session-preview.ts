@@ -1,6 +1,6 @@
 import type { DeliveryWorkspace } from "../types/delivery.schemas";
 import type { DeliveryAudience } from "../services/delivery-export";
-import { buildSessionDocuments } from "../services/delivery-documents";
+import { composeSessionDocuments } from "../services/delivery-documents";
 import { participantMaterials } from "./delivery-policy";
 
 export interface SessionPreviewSection { title: string; body?: string; points?: string[]; reserved?: boolean }
@@ -30,7 +30,7 @@ export function deliverySessionPreview(workspace: DeliveryWorkspace, sessionId: 
     sections.push(...material.slides.filter(item => item.notes.trim()).map(item => ({ title: `Notas · ${item.title}`, body: item.notes, reserved: true })));
   }
   // El snapshot de autoría no contiene la bibliografía; se revisa en Fuentes.
-  const supplemental = buildSessionDocuments(workspace, session, plan, material, { sources: [] }, { includeSources: false });
+  const supplemental = composeSessionDocuments(workspace, session, plan, material, { sources: [] }, { includeSources: false });
   for (const item of supplemental.filter(item => item.applicable && !["course_plan", "agenda", "session_plan", "participant_material", "presentation", "facilitator_guide", "bibliography"].includes(item.kind))) {
     sections.push(...item.participant_sections.map(section => ({ title: `${item.title} · ${section.heading}`, body: section.body })));
     if (audience === "facilitator") sections.push(...item.facilitator_sections.map(section => ({ title: `${item.title} · ${section.heading}`, body: section.body, reserved: true })));

@@ -38,3 +38,17 @@ Los workers SHALL comprobar reservas, versiones y unidades activas al guardar o 
 #### Scenario: Finalización concurrente con reintento
 - **WHEN** se solicita un reintento al terminar la tanda
 - **THEN** se conserva la solicitud o se informa un conflicto recuperable sin marcar el contenido activo como completado.
+
+### Requirement: Vista previa del instructor en Materiales
+
+Architect SHALL ofrecer una vista de lectura por sesión en el paso Materiales de los cursos síncronos e híbridos, usando el material guardado y la proyección existente del facilitador.
+
+#### Scenario: Revisión antes de aprobar
+- **WHEN** un autor con acceso al curso abre una sesión generada en Materiales
+- **THEN** puede consultar la guía del instructor, incluidas las notas, respuestas e instrumentos disponibles, sin salir del paso
+- **AND** puede volver a editar o marcar la misma sesión para regenerarla
+
+#### Scenario: Material pendiente o desactualizado
+- **WHEN** la sesión aún no tiene material guardado
+- **THEN** se muestra un estado pendiente
+- **AND** si existe una versión desactualizada, se puede revisar con el estado correspondiente

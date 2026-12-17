@@ -1,3 +1,4 @@
+import { normalizeOpenAiReasoningEffort } from "../../../src/shared/ai/text-model-provider";
 import type OpenAI from "openai";
 import { ModelJsonResponseError, parseModelJsonResponse } from "../../../src/shared/ai/model-json-response";
 import { getMaterialsModelProvider } from "../../../src/shared/ai/materials-model-provider";
@@ -50,7 +51,7 @@ export async function requestOpenAiJson(
       model,
       input: prompt,
       max_output_tokens: VIDEO_GENERATION_LIMITS.maximumOutputTokens,
-      reasoning: { effort: normalizeReasoningEffort(runtime.thinkingLevel, model) },
+      reasoning: { effort: normalizeOpenAiReasoningEffort(runtime.thinkingLevel) },
       text: { format: { type: "json_object" } },
       store: false,
     }, { timeout: timeoutMs, maxRetries: 0, signal: AbortSignal.timeout(timeoutMs) });
@@ -83,17 +84,4 @@ async function checkSourceSnapshot(telemetry?: MaterialsModelTelemetry) {
   if (!telemetry.supabase) throw new Error("Falta el contexto autorizado de fuentes.");
   const current = await telemetry.supabase.rpc("course_source_snapshot_current", { p_snapshot: telemetry.sourceSnapshotId });
   if (current.error || current.data !== true) throw new Error("SOURCE_GENERATION_STALE: Las fuentes cambiaron. Detén esta ejecución y actualiza antes de reintentar.");
-}
-
-function normalizeReasoningEffort(value: string, model: string): "none" | "minimal" | "low" | "medium" | "high" | "xhigh" {
-  const effort = value.trim().toLowerCase();
-  if (/^gpt-6\./i.test(model) && (effort === "none" || effort === "minimal")) return "low";
-  switch (effort) {
-    case "none": return "none";
-    case "minimal": return "minimal";
-    case "low": return "low";
-    case "high": return "high";
-    case "xhigh": return "xhigh";
-    default: return "medium";
-  }
 }

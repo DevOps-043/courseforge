@@ -4,6 +4,8 @@ import { EngineSelect } from "@/components/ui/EngineSelect";
 import { useState } from "react";
 import type { CourseDeliveryController } from "../hooks/useCourseDelivery";
 import styles from "./delivery-ui.module.css";
+import { deliverySessionPreview } from "../lib/delivery-session-preview";
+import { DeliveryPreviewSections } from "./DeliveryPreviewSections";
 import { DeliveryQuizEditor } from "./DeliveryQuizEditor";
 import { sessionQuizzesSchema, type SessionQuiz } from "../types/session-quiz.schemas";
 import type { SessionPlan } from "../types/delivery.schemas";
@@ -48,6 +50,20 @@ function ContentFields({ value, onChange, label }: { value: EditableValue; onCha
   </label>;
   return <label className={styles.field}>{label}<textarea rows={value.length > 180 ? 5 : 2} value={value} onChange={event => onChange(event.target.value)} /></label>;
 }
+function InstructorMaterialPreview({ controller, sessionId }: { controller: CourseDeliveryController; sessionId: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const sections = expanded ? deliverySessionPreview(controller.snapshot!.workspace, sessionId, "facilitator") : [];
+  return <details className={styles.fieldGroup} onToggle={event => setExpanded(event.currentTarget.open)}>
+    <summary>Vista previa del material del instructor</summary>
+    {expanded && <div className={styles.previewContent + " mt-3"}>
+      {sections.length > 0 ? <>
+        <p>Versión guardada de la sesión. Guarda tus cambios para verlos aquí.</p>
+        <DeliveryPreviewSections sections={sections} />
+      </> : <p role="status">Falta el plan guardado para mostrar la guía del instructor.</p>}
+    </div>}
+  </details>;
+}
+
 function SessionEditor({ controller, kind, sessionId, initial, plan, sources }: { controller: CourseDeliveryController; kind: "PLAN" | "MATERIALS"; sessionId: string; initial: EditableValue; plan?: SessionPlan; sources: { id: string; title: string }[] }) {
   const [value, setValue] = useState(initial);
   const [error, setError] = useState("");
@@ -64,6 +80,7 @@ function SessionEditor({ controller, kind, sessionId, initial, plan, sources }: 
     catch (failure) { setError(failure instanceof Error ? failure.message : "No se pudo guardar la sesión. Conserva los cambios y reintenta."); }
   }
   return <div className={styles.sessionBody}>
+    {kind === "MATERIALS" && <InstructorMaterialPreview controller={controller} sessionId={sessionId} />}
     {kind === "MATERIALS" && plan && <DeliveryQuizEditor quizzes={quizzes} blocks={plan.blocks} sources={sources} disabled={controller.busy}
       onChange={next => setValue({ ...record, quizzes: next })} />}
     <ContentFields value={kind === "MATERIALS" ? otherFields : value} onChange={next => setValue(kind === "MATERIALS" ? { ...(next as Record<string, EditableValue>), ...(quizValues !== undefined ? { quizzes: quizValues } : {}) } : next)} label={kind === "PLAN" ? "Conducción de la sesión" : "Contenido y preparación"} />
@@ -75,14 +92,15 @@ export function DeliveryContentEditor({ controller, kind }: { controller: Course
   const document = controller.snapshot!.workspace.document;
   return <div className={styles.editor}>{!document.agenda.length && <p>La edición estará disponible cuando generes la agenda de sesiones.</p>}{document.agenda.map(session => {
     const content = kind === "PLAN" ? document.plans[session.id] : document.materials[session.id];
-    const stale = (kind === "PLAN" ? document.stalePlans : document.staleMaterials).includes(session.id);
+    const stale = content && (document.stalePlans.includes(session.id) || (kind === "MATERIALS" && document.staleMaterials.includes(session.id)));
     const material = document.materials[session.id];
     const missingQuizzes = kind === "MATERIALS" && material && !material.quizzes?.length;
     const sourceIds = [...new Set(material ? [...material.concepts, ...material.activities, ...material.slides, ...(material.quizzes || [])].flatMap(item => item.sourceRefs) : [])];
     const approvedSources = controller.snapshot!.sourceOptions;
     const sources = approvedSources ? [...new Map(approvedSources.filter(source => session.coverage.some(item => item.lessonId === source.lessonId)).map(source => [source.id, source])).values()]
       : sourceIds.map((id, index) => ({ id, title: `Fuente citada ${index + 1}` }));
-    return <details key={session.id} className={styles.session}><summary><span className={styles.sessionTitle}>{session.title}<small>{session.minutes} min</small></span><span className={styles.status}>{missingQuizzes ? "Quizzes pendientes" : stale ? "Pendiente de actualizar; versión anterior conservada" : content ? "Generado" : "Pendiente"}</span></summary>
+    return <details key={session.id} className={styles.session}><summary><span className={styles.sessionTitle}>{session.title}<small>{session.minutes} min</small></span><span className={styles.status}>{stale ? "Pendiente de actualizar; versión anterior conservada" : missingQuizzes ? "Quizzes pendientes" : content ? "Generado" : "Pendiente"}</span></summary>
+      {kind === "MATERIALS" && !content && <p className={styles.sessionBody}>Todavía no hay materiales del instructor guardados para esta sesión.</p>}
       {content && <SessionEditor key={controller.snapshot!.workspace.revision} controller={controller} kind={kind} sessionId={session.id} initial={content as unknown as EditableValue} plan={document.plans[session.id]} sources={sources} />}
     </details>;
   })}</div>;

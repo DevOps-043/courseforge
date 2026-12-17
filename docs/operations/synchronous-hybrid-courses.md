@@ -181,6 +181,8 @@ firmado puede registrar `nonce_consumido`. Es protección de replay, no evidenci
 de éxito: corregir el fallo inicial y usar el reintento explícito, que firma una
 solicitud nueva para el mismo job. No desactivar el control de nonce.
 
+En **Materiales**, abre la sesión y selecciona **Vista previa del material del instructor**. Para cursos híbridos, entra primero en **Síncronos · Hub**. La vista muestra la versión guardada, incluidas notas, respuestas reservadas e instrumentos disponibles. Si una sesión requiere corrección, guarda los cambios o márcala para regenerar desde la misma tarjeta. Las versiones pendientes de actualizar siguen visibles para revisión.
+
 En Producción, las sesiones de Hub se revisan en tarjetas desplegables dentro del
 curso. Cada sesión ofrece Presentación, Guía del facilitador y Material del
 participante; el estado muestra contenido pendiente o desactualizado y la revisión

@@ -5,7 +5,7 @@ import type { CurationCandidate, CurationLesson } from "./types";
 import { PIPELINE_GENERATION_LIMITS } from "../../../../src/lib/pipeline-generation-policy";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { recordAiFailure, recordOpenAiUsage } from "../../../../src/shared/ai/usage-telemetry";
-import { isOpenAiReasoningModel } from "../../../../src/shared/ai/text-model-provider";
+import { isOpenAiReasoningModel, normalizeOpenAiReasoningEffort } from "../../../../src/shared/ai/text-model-provider";
 
 function responseText(response: unknown) {
   const value = response as { output_text?: unknown };
@@ -46,8 +46,7 @@ export async function searchLessonCandidates(params: {
     ),
   );
   const isReasoningModel = isOpenAiReasoningModel(model);
-  const effort = /^gpt-6\./i.test(model) && ["minimal", "none"].includes(reasoningEffort)
-    ? "low" : reasoningEffort;
+  const effort = normalizeOpenAiReasoningEffort(reasoningEffort);
   const startedAt = Date.now();
   const timeoutMs = Math.min(
     PIPELINE_GENERATION_LIMITS.requestTimeoutMs,

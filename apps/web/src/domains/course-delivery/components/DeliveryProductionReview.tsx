@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import type { CourseDeliveryController } from "../hooks/useCourseDelivery";
 import type { DeliveryAudience } from "../services/delivery-export";
 import { deliverySessionPreview } from "../lib/delivery-session-preview";
+import { DeliveryPreviewSections } from "./DeliveryPreviewSections";
 import { DeliverySessionDeck } from "./DeliverySessionDeck";
 import { DeliverySessionBrolls } from "./DeliverySessionBrolls";
 import styles from "./delivery-ui.module.css";
@@ -20,12 +21,7 @@ function SessionPreview({ controller, sessionId, expanded }: { controller: Cours
   const workspace = controller.snapshot!.workspace;
   const sections = deliverySessionPreview(workspace, sessionId, audience);
   const label = AUDIENCES.find(item => item.id === audience)!.label;
-  const content = sections.map((item, index) => <article key={`${audience}-${index}`} className={styles.previewSection}>
-    <h4>{item.title}</h4>
-    {item.reserved && <span className={styles.status}>Reservado para el facilitador</span>}
-    {item.body && <p>{item.body}</p>}
-    {item.points && <ul>{item.points.map((point, position) => <li key={position}>{point}</li>)}</ul>}
-  </article>);
+  const content = <DeliveryPreviewSections key={audience} sections={sections} />;
   return <div className={styles.sessionBody}>
     <div className={styles.previewAudiences} role="group" aria-label="Vista del material">
       {AUDIENCES.map(item => <button key={item.id} type="button" aria-pressed={audience === item.id} aria-controls={panelId} onClick={() => setAudience(item.id)}>{item.label}</button>)}

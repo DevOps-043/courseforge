@@ -14,3 +14,8 @@
 - [x] Conservar permisos, validadores y el comando de aprobación conjunta existente.
 - [x] Verificar renderizado en seis estados híbridos y síncrono puro, tipos y suite de impartición.
 - [ ] Confirmar diseño e interacción en navegador tras despliegue autorizado; el acceso a la vista local agotó el tiempo.
+
+## Vista previa del instructor
+
+- [x] Mostrar por sesión los materiales guardados del instructor en los flujos síncrono e híbrido.
+- [x] Verificar borradores, separación de audiencias y navegación en Chrome.
