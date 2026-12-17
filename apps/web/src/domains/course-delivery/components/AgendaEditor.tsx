@@ -145,11 +145,13 @@ export function AgendaEditor({
               : "La propuesta lleva todas las lecciones a Hub y comparte la primera con Academy como introducción."}
           </p>
         )}
-        <p>
-          LIA equilibra objetivos, práctica y evidencias. Revisa la distribución antes de generar planes.
-          En Academy podrás programar el calendario completo y gestionar participantes en In Live. El instructor depende de la
-          asignación del curso y de los permisos de administración.
-        </p>
+        <p>LIA equilibra objetivos, práctica y evidencias. Revisa la distribución antes de generar planes.</p>
+        {!hybrid && (
+          <p>
+            En Academy podrás programar el calendario completo y gestionar participantes en In Live. El instructor depende
+            de la asignación del curso y de los permisos de administración.
+          </p>
+        )}
         <div className={styles.actions}>
           <button type="button" className={styles.primary} disabled={disabled || !!local || !!configurationError || (exists && locked.length === document.agenda.length)} onClick={() => void generate()}>
             {exists ? "Regenerar sesiones sin proteger con LIA" : "Generar agenda completa con LIA"}

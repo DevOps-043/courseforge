@@ -33,5 +33,7 @@
 - [x] Normalizar videos de YouTube y Vimeo en el emisor híbrido y conservar la custodia de MP4 y adjuntos. [Ver evidencia](reports/hosted-videos.md).
 - [x] Permitir que el publicador envíe a revisión el MP4 final interno de la lección cuando su integridad haya sido verificada. [Ver evidencia](reports/internal-render-custody.md).
 
+- [x] H-01. Subir una portada opcional desde Publicar, entregarla en la revisión híbrida y conservarla al aprobar en Academy.
+
 Las tareas 3.4 y 4.4 requieren el entorno autorizado del piloto y evidencia
 de la entrega real de «Gestión del tiempo y priorización de tareas».

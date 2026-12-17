@@ -16,27 +16,22 @@ import styles from '../PublicationWorkspace.module.css';
 interface CourseDataFormProps {
     artifactId: string;
     hybrid: boolean;
-    initialData?: PublicationCourseData;
-    onDataChange: (data: PublicationCourseData) => void;
+    data: PublicationCourseData;
+    onDataChange: (update: (data: PublicationCourseData) => PublicationCourseData) => void;
+    onUploadChange: (uploading: boolean) => void;
+    disabled: boolean;
     lockedEmail?: string;
 }
 
-export function CourseDataForm({ artifactId, hybrid, initialData, onDataChange, lockedEmail }: CourseDataFormProps) {
-    const [formData, setFormData] = useState<PublicationCourseData>({
-        category: initialData?.category || 'ia',
-        level: initialData?.level || 'beginner',
-        instructor_email: initialData?.instructor_email || '',
-        slug: initialData?.slug || '',
-        price: initialData?.price || 0,
-        thumbnail_url: formatThumbnailUrl(initialData?.thumbnail_url) || '',
-    });
+export function CourseDataForm({ artifactId, hybrid, data: formData, onDataChange, onUploadChange, disabled, lockedEmail }: CourseDataFormProps) {
 
     const [isUploading, setIsUploading] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
-        if (!file) return;
+        e.target.value = '';
+        if (!file || isUploading || disabled) return;
 
         if (file.size > THUMBNAIL_UPLOAD_MAX_BYTES) {
             toast.error("La imagen no debe superar los 5MB");
@@ -44,6 +39,7 @@ export function CourseDataForm({ artifactId, hybrid, initialData, onDataChange, 
         }
 
         setIsUploading(true);
+        onUploadChange(true);
 
         try {
             const { publicUrl } = await uploadWithSignedUrl('thumbnails', '', file, {
@@ -61,6 +57,7 @@ export function CourseDataForm({ artifactId, hybrid, initialData, onDataChange, 
             );
         } finally {
             setIsUploading(false);
+            onUploadChange(false);
         }
     };
 
@@ -75,9 +72,7 @@ export function CourseDataForm({ artifactId, hybrid, initialData, onDataChange, 
             finalValue = formatThumbnailUrl(finalValue);
         }
 
-        const newData: PublicationCourseData = { ...formData, [field]: finalValue };
-        setFormData(newData);
-        onDataChange(newData);
+        onDataChange(current => ({ ...current, [field]: finalValue }));
     };
 
     return (
@@ -166,24 +161,25 @@ export function CourseDataForm({ artifactId, hybrid, initialData, onDataChange, 
                     />
                 </div>
 
-                {!hybrid && <>
-                <div className={styles.fieldGroup}>
-                    <label>
-                        Precio (USD)
-                    </label>
-                    <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        className={styles.textInput}
-                        value={formData.price}
-                        onChange={(e) => handleChange('price', parseFloat(e.target.value))}
-                    />
-                </div>
+                {!hybrid && (
+                    <div className={styles.fieldGroup}>
+                        <label>
+                            Precio (USD)
+                        </label>
+                        <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            className={styles.textInput}
+                            value={formData.price}
+                            onChange={(e) => handleChange('price', parseFloat(e.target.value))}
+                        />
+                    </div>
+                )}
 
                 <div className={`${styles.fieldGroup} ${styles.coverField}`}>
                     <label>
-                        Portada del curso
+                        {hybrid ? 'Portada del curso (opcional)' : 'Portada del curso'}
                     </label>
 
                     <div className={styles.coverControls}>
@@ -198,7 +194,9 @@ export function CourseDataForm({ artifactId, hybrid, initialData, onDataChange, 
                         <button
                             type="button"
                             onClick={() => fileInputRef.current?.click()}
+                            disabled={isUploading || disabled}
                             className={styles.coverUpload}
+                            aria-busy={isUploading}
                         >
                             {formData.thumbnail_url ? (
                                 <>
@@ -212,7 +210,7 @@ export function CourseDataForm({ artifactId, hybrid, initialData, onDataChange, 
                                         ) : (
                                             <ImageIcon size={24} className="group-hover:scale-110 transition-transform" />
                                         )}
-                                        <p>Cambiar portada</p>
+                                        <p>{isUploading ? 'Subiendo portada…' : 'Cambiar portada'}</p>
                                     </div>
                                 </>
                             ) : (
@@ -230,8 +228,12 @@ export function CourseDataForm({ artifactId, hybrid, initialData, onDataChange, 
                             )}
                         </button>
 
-                        {/* Fallback URL Input */}
-                        <div className={styles.urlInputWrap}>
+                        {hybrid ? (formData.thumbnail_url && <button
+                            type="button"
+                            className={styles.coverRemove}
+                            disabled={isUploading || disabled}
+                            onClick={() => handleChange('thumbnail_url', '')}
+                        >Quitar del borrador</button>) : <div className={styles.urlInputWrap}>
                             <input
                                 type="url"
                                 placeholder="O pega una URL externa..."
@@ -242,10 +244,9 @@ export function CourseDataForm({ artifactId, hybrid, initialData, onDataChange, 
                             <div className={styles.inputIcon}>
                                 <ImageIcon size={14} />
                             </div>
-                        </div>
+                        </div>}
                     </div>
                 </div>
-                </>}
             </div>
         </section>
     );

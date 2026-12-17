@@ -67,6 +67,11 @@ export function HybridRouteEditor({ draft, change, config, lessons }: AgendaEdit
           </button>
         )}
       </div>
+      <p>
+        Indica el correo del instructor en <strong>Publicar</strong>. Una vez aprobado y activado el taller, elige la
+        fecha y hora en <strong>Academy → Talleres híbridos → Programar una edición</strong> y comprueba la zona horaria.
+        En <strong>In Live</strong> encontrarás la lista de participantes y el enlace para abrir el aula en Hub.
+      </p>
       <fieldset ref={list} className={styles.routeList}>
         {route.map((item, index) => {
           const session = item.kind === "SYNCHRONOUS" ? agenda.find((value) => value.id === item.sessionId) : undefined;

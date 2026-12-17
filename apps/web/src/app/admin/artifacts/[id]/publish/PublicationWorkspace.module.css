@@ -535,6 +535,15 @@
   margin-top: 0.15rem;
 }
 
+.coverRemove {
+    align-self: flex-start;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-size: 0.8125rem;
+    text-decoration: underline;
+}
+
 .coverControls {
   display: grid;
   gap: 0.55rem;

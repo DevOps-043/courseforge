@@ -62,6 +62,22 @@ así como módulos, lecciones y sesiones por IDs estables independientes del ord
 - **THEN** Architect SHALL publicar las preguntas de opción múltiple y verdadero/falso conservando IDs, respuestas y calificación mínima
 - **AND** si faltan preguntas, identificadores o un tipo compatible, Architect SHALL identificar la lección y rechazar la preparación antes de encolar
 
+### Requirement: Portada opcional de un taller híbrido
+Architect SHALL permitir subir la portada en Publicar mediante una carga autorizada del taller. El puente SHALL transmitir la URL pública verificada de ese archivo en la revisión inmutable.
+
+#### Scenario: Taller con portada
+- **WHEN** el autor carga una imagen válida y envía el taller a un receptor compatible
+- **THEN** Academy guarda la URL en la misma transacción que aprueba la revisión
+- **AND** el curso muestra la portada a través de sus vistas habituales
+
+#### Scenario: Revisión que no incluye portada o se rechaza
+- **WHEN** la revisión no trae portada o termina rechazada
+- **THEN** se conserva la portada del curso vigente
+
+#### Scenario: Archivo ajeno o receptor sin soporte
+- **WHEN** el archivo no pertenece al artefacto o el receptor no confirma soporte de portada
+- **THEN** el envío se rechaza antes de encolar la revisión desde Architect
+
 ### Requirement: Compatibilidad sin degradación silenciosa
 El receptor SHALL reconocer la versión y rechazar metadatos híbridos no soportados,
 incluidos los agregados a un paquete v1. Un paquete v2 MUST NOT usar el importador posicional.

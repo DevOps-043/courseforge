@@ -42,9 +42,16 @@ const activity = z.discriminatedUnion('type', [
     configuration: z.object({ interactionType: z.literal('soflia_dialogue') }).passthrough() }).strict(),
 ]);
 
+export function hybridThumbnailPath(url: string, organizationId: string, artifactId: string) {
+  const match = /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/thumbnails\/(organizations\/[a-f0-9-]+\/artifacts\/[a-f0-9-]+\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.(?:jpg|png|webp|gif))$/.exec(url);
+  const path = match?.[0] === url ? match[1] : undefined;
+  return path?.startsWith('organizations/' + organizationId + '/artifacts/' + artifactId + '/') ? path : undefined;
+}
+
 export const hybridPublicationPackageSchema = hybridPublicationPreparationFields.extend({
   course: z.object({
     title, slug, description: body,
+    thumbnail_url: z.string().max(512).optional(),
     instructor_id: uuid,
     category: z.string().trim().min(1).max(100),
     level: z.enum(['beginner', 'intermediate', 'advanced']),
@@ -65,6 +72,11 @@ export const hybridPublicationPackageSchema = hybridPublicationPreparationFields
     }
   } catch {
     context.addIssue({ code: 'custom', message: 'El paquete híbrido debe poder serializarse como JSON.' });
+  }
+  const { thumbnail_url: thumbnailUrl } = publication.course;
+  if (thumbnailUrl !== undefined &&
+      !hybridThumbnailPath(thumbnailUrl, publication.source.organization_id, publication.source.artifact_id)) {
+    context.addIssue({ code: 'custom', path: ['course', 'thumbnail_url'], message: 'La portada no pertenece al taller.' });
   }
   const missing = new Set(publication.delivery.academy_lesson_ids);
   const assetIds: string[] = [];
