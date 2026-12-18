@@ -15,6 +15,7 @@ import { assertAcademyMaterialsCurrent } from "./academy-scope.server";
 import { deliveryReadiness, planContentHash, sessionPlanInputHash, sessionMaterialInputHash } from "./delivery-readiness";
 import { updateInstructionalPlanStatusAction } from "../../plan/actions/plan.actions";
 import { applyMaterialsQaDecisionAction, submitMaterialsToQaAction } from "../../materials/actions/materials.actions";
+import { buildHybridSessionTemplate } from "./delivery-live-payload";
 
 function requireValid(issues: string[]) { if (issues.length) throw new Error(issues.join(" ")); }
 
@@ -171,7 +172,9 @@ export async function approveDelivery(admin: SupabaseClient, workspace: Delivery
       if (document.materialInputHashes[session.id] !== sessionMaterialInputHash(document, session, context)) throw new Error("Las fuentes o el plan de una sesión cambiaron. Actualiza sus materiales.");
       if (!document.materials[session.id]) throw new Error(`Faltan materiales de ${session.title}.`);
       if (!document.materials[session.id].documents) throw new Error(`Actualiza los documentos de ${session.title} antes de aprobar materiales.`);
-      requireValid(materialIssues(document.plans[session.id], document.materials[session.id], sessionSources(session, context.sources).map(source => source.id)));
+      const issues = materialIssues(document.plans[session.id], document.materials[session.id], sessionSources(session, context.sources).map(source => source.id));
+      if (issues.length) throw new Error(`${session.title}. ${issues.join(" ")}`);
+      buildHybridSessionTemplate(workspace, session.id, context);
     }
   }
   // Una intención de aprobación coordina las acciones QA existentes, sin reemplazar

@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { buildHybridSessionTemplate } from "../services/delivery-live-payload";
 import assert from "node:assert/strict";
 import { academyScope, assertAcademyPlans, assertAcademyLesson } from "../lib/academy-scope";
 import { emptyDeliveryDocument } from "../types/delivery.schemas";
@@ -131,6 +132,7 @@ test("QA acepta cuatro lecciones completas y distingue por lección y componente
     "../lib/delivery-hash": { deliveryHash }, "./delivery-repository": { readDeliveryContext: async () => context },
     "./delivery-settings": {}, "../lib/hybrid-route": {}, "../lib/academy-scope": academyPolicy,
     "./academy-scope.server": service, "./delivery-readiness": readiness,
+    "./delivery-live-payload": { buildHybridSessionTemplate },
     "../../plan/actions/plan.actions": {}, "../../materials/actions/materials.actions": {},
   }, { structuredClone });
   assert.equal(readiness.deliveryReadiness(document, context).materialsReady, false);

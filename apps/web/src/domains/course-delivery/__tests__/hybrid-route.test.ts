@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { buildHybridSessionTemplate } from "../services/delivery-live-payload";
 import assert from "node:assert/strict";
 import * as hybridPolicy from "../lib/hybrid-route";
 import * as academyPolicy from "../lib/academy-scope";
@@ -66,6 +67,7 @@ test("guardar el recorrido valida antes de persistir y conserva revisión y cont
     "../types/delivery.schemas": schemas, "../lib/delivery-policy": deliveryPolicy,
     "../lib/delivery-hash": { deliveryHash }, "./delivery-settings": {},
     "../lib/hybrid-route": hybridPolicy, "./delivery-readiness": readiness,
+    "./delivery-live-payload": { buildHybridSessionTemplate },
     "../lib/academy-scope": academyPolicy,
     "./academy-scope.server": {},
     "../../plan/lib/plan-completeness": {}, "../../plan/actions/plan.actions": {}, "../../materials/actions/materials.actions": {},

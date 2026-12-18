@@ -100,6 +100,7 @@ function commandsFixture() {
     "../../course-sources/course-source-settings": {}, "../config/delivery.config": { DELIVERY_LIMITS: { lessons: 100, sessions: 20 } },
     "../types/delivery.schemas": schemas, "../lib/delivery-policy": policy, "../lib/delivery-hash": { deliveryHash },
     "./delivery-readiness": readiness, "../lib/hybrid-route": hybridPolicy, "../lib/academy-scope": academyPolicy,
+    "./delivery-live-payload": { buildHybridSessionTemplate },
     "./academy-scope.server": {}, "../../plan/actions/plan.actions": {}, "../../materials/actions/materials.actions": {},
     "./delivery-settings": { resolveDeliverySettings: async () => ({}) },
     "./delivery-repository": { readDeliveryContext: async () => fixture.context,

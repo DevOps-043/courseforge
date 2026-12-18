@@ -8,7 +8,8 @@ import { deliverySessionPreview } from "../lib/delivery-session-preview";
 import { DeliveryPreviewSections } from "./DeliveryPreviewSections";
 import { DeliveryQuizEditor } from "./DeliveryQuizEditor";
 import { sessionQuizzesSchema, type SessionQuiz } from "../types/session-quiz.schemas";
-import type { SessionPlan } from "../types/delivery.schemas";
+import type { SessionMaterials, SessionPlan } from "../types/delivery.schemas";
+import { practiceLengthIssues } from "../lib/delivery-practice-policy";
 
 const LABELS: Record<string, string> = {
   blocks: "Bloques", purpose: "Propósito", minutes: "Minutos", explanation: "Explicación",
@@ -70,6 +71,9 @@ function SessionEditor({ controller, kind, sessionId, initial, plan, sources }: 
   const record = value as Record<string, EditableValue>;
   const { quizzes: quizValues, ...otherFields } = record;
   const quizzes = (quizValues || []) as unknown as SessionQuiz[];
+  const practiceIssues = kind === "MATERIALS"
+    ? practiceLengthIssues((value as unknown as SessionMaterials).activities)
+    : [];
   async function save() {
     setError("");
     if (kind === "MATERIALS" && !sessionQuizzesSchema.safeParse(quizzes).success) {
@@ -84,8 +88,9 @@ function SessionEditor({ controller, kind, sessionId, initial, plan, sources }: 
     {kind === "MATERIALS" && plan && <DeliveryQuizEditor quizzes={quizzes} blocks={plan.blocks} sources={sources} disabled={controller.busy}
       onChange={next => setValue({ ...record, quizzes: next })} />}
     <ContentFields value={kind === "MATERIALS" ? otherFields : value} onChange={next => setValue(kind === "MATERIALS" ? { ...(next as Record<string, EditableValue>), ...(quizValues !== undefined ? { quizzes: quizValues } : {}) } : next)} label={kind === "PLAN" ? "Conducción de la sesión" : "Contenido y preparación"} />
+    {practiceIssues.length > 0 && <p role="status">{practiceIssues.join(" ")}</p>}
     {error && <p role="alert">{error}</p>}
-    <div className={styles.actions}><button type="button" disabled={controller.busy} onClick={() => void save()}>Guardar cambios de sesión</button>
+    <div className={styles.actions}><button type="button" disabled={controller.busy || practiceIssues.length > 0} onClick={() => void save()}>Guardar cambios de sesión</button>
     <button type="button" disabled={controller.busy} onClick={() => { void controller.command({ action: "REGENERATE", operation: kind, sessionId } as Parameters<typeof controller.command>[0]).catch(() => {}); }}>Marcar para regenerar conservando esta versión</button></div></div>;
 }
 export function DeliveryContentEditor({ controller, kind }: { controller: CourseDeliveryController; kind: "PLAN" | "MATERIALS" }) {

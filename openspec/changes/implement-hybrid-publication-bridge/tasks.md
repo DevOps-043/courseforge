@@ -35,5 +35,7 @@
 
 - [x] H-01. Subir una portada opcional desde Publicar, entregarla en la revisión híbrida y conservarla al aprobar en Academy.
 
+- [x] H-13. Validar el texto combinado de las prácticas durante edición y validar la plantilla de entrega de Hub durante generación, aprobación y envío. Cubrir los límites de las prácticas y los encabezados con pruebas. [Evidencia](reports/session-template-validation.md).
+
 Las tareas 3.4 y 4.4 requieren el entorno autorizado del piloto y evidencia
 de la entrega real de «Gestión del tiempo y priorización de tareas».

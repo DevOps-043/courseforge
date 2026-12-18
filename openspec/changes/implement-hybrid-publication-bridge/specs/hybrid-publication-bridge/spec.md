@@ -62,6 +62,20 @@ así como módulos, lecciones y sesiones por IDs estables independientes del ord
 - **THEN** Architect SHALL publicar las preguntas de opción múltiple y verdadero/falso conservando IDs, respuestas y calificación mínima
 - **AND** si faltan preguntas, identificadores o un tipo compatible, Architect SHALL identificar la lección y rechazar la preparación antes de encolar
 
+### Requirement: Validación temprana de la preparación de Hub
+Architect SHALL validar la consigna y la plantilla como un solo texto de acuerdo con el contrato vigente de preparación de Academy al generar, guardar y aprobar materiales de Hub. Architect SHALL validar la plantilla de entrega completa antes de guardar una generación y antes de aprobar los materiales.
+
+#### Scenario: La consigna y la plantilla juntas exceden el límite de Academy
+- **WHEN** el texto combinado de una práctica supera el máximo del contrato
+- **THEN** Architect SHALL identificar la práctica y la longitud permitida antes de guardar la generación o aprobar el material
+- **AND** una versión previa se conserva sin truncar el contenido
+- **AND** el envío de un taller histórico SHALL rechazar la práctica incompatible con un diagnóstico que identifique la sesión
+
+#### Scenario: Un documento contiene un encabezado demasiado largo
+- **WHEN** la plantilla de entrega incluye un encabezado que excede el contrato
+- **THEN** Architect SHALL identificar la sesión, el documento, la audiencia, la sección y el límite antes de confirmar la generación o la aprobación
+- **AND** el diagnóstico SHALL conservar el contenido sin truncarlo
+
 ### Requirement: Portada opcional de un taller híbrido
 Architect SHALL permitir subir la portada en Publicar mediante una carga autorizada del taller. El puente SHALL transmitir la URL pública verificada de ese archivo en la revisión inmutable.
 
