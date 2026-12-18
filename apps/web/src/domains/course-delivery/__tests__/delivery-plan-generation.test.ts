@@ -52,8 +52,8 @@ test("el diagnóstico de plan informa reglas sin textos privados ni valores de u
   }
 });
 
-for (const scenario of ["corregido", "rechazado", "sin-respaldo", "sin-tiempo"] as const) {
-  test(`worker de plan híbrido: ${scenario}, una corrección y guardado solo tras validación y respaldo`, async context => {
+for (const scenario of ["corregido", "rechazado", "sin-respaldo", "respaldo-recuperado", "sin-tiempo"] as const) {
+  test(`worker de plan híbrido: ${scenario}, guardado solo tras validación y respaldo`, async context => {
     const requireSibling = createRequire(__filename);
     let now = Date.now();
     if (scenario === "sin-tiempo") context.mock.method(Date, "now", () => now);
@@ -72,10 +72,13 @@ for (const scenario of ["corregido", "rechazado", "sin-respaldo", "sin-tiempo"] 
     context.mock.method(repository, "readDeliveryWorkspace", async () => workspace);
     context.mock.method(sourceService, "prepareCourseGeneration", async () => ({ sources: [] }));
     let reviews = 0, commits = 0, calls = 0;
-    context.mock.method(sourceService, "attestCourseGeneration", async (_admin: unknown, _sources: unknown, output: unknown) => {
+    context.mock.method(sourceService, "attestCourseGeneration", async (_admin: unknown, _sources: unknown, output: unknown, _models: unknown, _deadline: unknown, onUnsupported?: (detail: string) => void) => {
       reviews++;
       assert.deepEqual(output, valid);
-      if (scenario === "sin-respaldo") throw new CourseSourceError(409, "Sin respaldo", "UNSUPPORTED_OUTPUT");
+      if (scenario === "sin-respaldo" || (scenario === "respaldo-recuperado" && reviews === 1)) {
+        onUnsupported?.("El manual no respalda la afirmación de la actividad.");
+        throw new CourseSourceError(409, "Sin respaldo", "UNSUPPORTED_OUTPUT");
+      }
       return id;
     });
     const database = {
@@ -90,7 +93,7 @@ for (const scenario of ["corregido", "rechazado", "sin-respaldo", "sin-tiempo"] 
       async rpc(name: string, args: Record<string, unknown>) {
         if (name === "claim_course_delivery_run") return { data: true, error: null };
         assert.equal(name, "commit_course_source_delivery_unit");
-        assert.equal(reviews, 1); assert.equal(args.p_receipt, id);
+        assert.equal(reviews, scenario === "respaldo-recuperado" ? 2 : 1); assert.equal(args.p_receipt, id);
         commits++; workspace.document = args.p_document as typeof workspace.document;
         return { data: workspace.revision + 1, error: null };
       },
@@ -101,14 +104,17 @@ for (const scenario of ["corregido", "rechazado", "sin-respaldo", "sin-tiempo"] 
       assert.equal(snapshot.snapshot.settings.model.model_name, "gpt-5.6-luna");
       assert.equal(snapshot.snapshot.settings.prompt.version, "fijado");
       if (calls === 1) assert.equal(correction, undefined);
-      else assert.match(correction || "", /Relaciona/);
+      else if (calls === 2) assert.match(correction || "", /Relaciona/);
+      else assert.match(correction || "", /El manual no respalda la afirmación de la actividad/);
       return { output: calls === 1 || scenario === "rechazado" ? plan : valid, model: "gpt-5.6-luna" };
     });
-    assert.equal(calls, scenario === "sin-tiempo" ? 1 : 2);
-    assert.equal(commits, scenario === "corregido" ? 1 : 0);
-    assert.equal(reviews, scenario === "rechazado" || scenario === "sin-tiempo" ? 0 : 1);
-    assert.equal(run.status, scenario === "corregido" ? "COMPLETED" : "FAILED");
-    if (scenario !== "corregido") assert.deepEqual(workspace.document, original);
+    const success = scenario === "corregido" || scenario === "respaldo-recuperado";
+    const reviewedTwice = scenario === "sin-respaldo" || scenario === "respaldo-recuperado";
+    assert.equal(calls, scenario === "sin-tiempo" ? 1 : reviewedTwice ? 3 : 2);
+    assert.equal(commits, success ? 1 : 0);
+    assert.equal(reviews, scenario === "rechazado" || scenario === "sin-tiempo" ? 0 : reviewedTwice ? 2 : 1);
+    assert.equal(run.status, success ? "COMPLETED" : "FAILED");
+    if (!success) assert.deepEqual(workspace.document, original);
     if (scenario === "rechazado") assert.match(run.last_error, /INVALID_OUTPUT.*Relaciona/);
     if (scenario === "sin-respaldo") assert.match(run.last_error, /UNSUPPORTED_OUTPUT/);
   });

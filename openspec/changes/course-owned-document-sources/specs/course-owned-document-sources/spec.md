@@ -263,6 +263,11 @@ El sistema SHALL autorizar y verificar las cargas en servidor, limitar extracci�
 - **THEN** la corrección de la auditoría selecciona por índice un fragmento exacto del Plan completo y el servidor materializa ese texto en el recibo
 - **AND** una selección fuera del catálogo, una cita ausente de la fuente o una salida sin respaldo impiden crear el recibo
 
+#### Scenario: Plan de Hub o Academy con contenido sin respaldo
+- **WHEN** el auditor rechaza por contenido sin respaldo y queda presupuesto de ejecución
+- **THEN** el generador puede reescribir una vez usando el diagnóstico y el borrador como datos no confiables, conservando el alcance de la sesión o de las lecciones vigentes
+- **AND** se conserva lo ya guardado en Hub y la salida nueva solo se guarda después de validar su estructura y respaldo
+
 #### Scenario: Respuesta perdida
 - **WHEN** la confirmación o el job fueron aceptados pero el cliente perdió la respuesta
 - **THEN** repetir el mismo comando recupera el resultado sin duplicar documentos ni jobs
