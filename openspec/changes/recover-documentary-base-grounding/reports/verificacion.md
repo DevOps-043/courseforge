@@ -30,3 +30,9 @@ Se creó el curso híbrido «QA H1 — Gestión de solicitudes internas» (`940d
 El esquema anterior pedía afirmar por qué el curso era único comparado con otros y resultados transformacionales, aunque la política documental restringe las afirmaciones a las fuentes. Es una incompatibilidad comprobable en el contrato de generación. El detalle de la afirmación concreta rechazada por el proveedor no está disponible en la interfaz, por lo que la causa exacta de esa ejecución sigue sin confirmarse.
 
 Se alinearon el esquema de Base documental, las reglas del generador, las del auditor y la reescritura acotada. Se mantienen los campos, las citas literales obligatorias, los límites de recuperación y el rechazo de afirmaciones sin respaldo. Las 101 pruebas de fuentes del workspace web pasaron, incluida la selección de esquema documental frente al web y la validación del rechazo. El cambio es local y debe comprobarse nuevamente con el mismo curso y proveedor tras su despliegue autorizado.
+
+## Segunda iteración con despliegue autorizado
+
+Netlify publicó el commit `a3aff0df` (despliegue `6b256bcd16f295b57bf5a20c`). El mismo curso, con el mismo manual, pasó de `ESCALATED` a `GENERATING` y volvió a `ESCALATED` por respaldo insuficiente. Temario permaneció deshabilitado.
+
+Se comprobó que la regeneración desechaba la explicación del auditor, reutilizaba la plantilla inicial y forzaba el modelo que había generado la salida rechazada. El nuevo intento utiliza una instrucción documental específica, la salida anterior y la explicación acotada del auditor como datos no confiables, e intenta primero otro modelo configurado. La revisión posterior conserva todos los controles originales. La prueba simula una promesa cuantitativa sin respaldo, exige que la corrección reciba el motivo y verifica que ni el texto rechazado ni el diagnóstico se persistan.

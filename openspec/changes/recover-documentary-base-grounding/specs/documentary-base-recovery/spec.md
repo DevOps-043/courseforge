@@ -9,7 +9,9 @@ El sistema SHALL mantener la validación literal y el plazo al recuperar Base.
 
 #### Scenario: Contenido insuficiente
 - **WHEN** Base carece de respaldo y queda tiempo
-- **THEN** se reescribe una vez con público y resultados y se revisa antes de guardar
+- **THEN** se reescribe una vez con público, resultados, fuentes y los campos rechazados identificados por el auditor, con un prompt documental específico y sin reutilizar las instrucciones comerciales de la plantilla
+- **AND** si existe otro modelo configurado se intenta primero para la reescritura, y la nueva salida se verifica antes de guardar
+- **AND** la salida rechazada y el comentario del auditor solo se usan en memoria durante la recuperación, sin persistirlos ni registrarlos
 
 #### Scenario: Generación con fuentes propias
 - **WHEN** se genera Base con una política documental
