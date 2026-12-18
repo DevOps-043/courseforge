@@ -22,3 +22,11 @@ La validación con Supabase y modelos reales corresponde a la fase 5. Sin public
 ## Verificación de integración local
 
 Pasó `npm run verify:pr` con código 0, incluidas las 133 pruebas de impartición. La primera ejecución en sandbox falló al buscar el manifiesto en una ruta temporal. Se reprodujo con `node --test scripts/capture-background-deployment.test.mjs` y pasó fuera de la sandbox sin modificar el verificador. También pasó ESLint focalizado sobre la prueba ampliada del worker.
+
+## Reproducción con proveedor real (18 de diciembre de 2026)
+
+Se creó el curso híbrido «QA H1 — Gestión de solicitudes internas» (`940df7d1-1e20-42cd-af62-890e3e02ccd6`) en Architect. El TXT ficticio `manual-qa-h1.txt` mostró «Texto disponible» con la política «Solo mis archivos». La generación de Base terminó en `ESCALATED` con el mensaje de respaldo insuficiente. Tras reintentar, Architect volvió a mostrar el rechazo.
+
+El esquema anterior pedía afirmar por qué el curso era único comparado con otros y resultados transformacionales, aunque la política documental restringe las afirmaciones a las fuentes. Es una incompatibilidad comprobable en el contrato de generación. El detalle de la afirmación concreta rechazada por el proveedor no está disponible en la interfaz, por lo que la causa exacta de esa ejecución sigue sin confirmarse.
+
+Se alinearon el esquema de Base documental, las reglas del generador, las del auditor y la reescritura acotada. Se mantienen los campos, las citas literales obligatorias, los límites de recuperación y el rechazo de afirmaciones sin respaldo. Las 101 pruebas de fuentes del workspace web pasaron, incluida la selección de esquema documental frente al web y la validación del rechazo. El cambio es local y debe comprobarse nuevamente con el mismo curso y proveedor tras su despliegue autorizado.

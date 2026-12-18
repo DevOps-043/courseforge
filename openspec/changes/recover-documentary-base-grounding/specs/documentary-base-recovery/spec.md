@@ -11,6 +11,11 @@ El sistema SHALL mantener la validación literal y el plazo al recuperar Base.
 - **WHEN** Base carece de respaldo y queda tiempo
 - **THEN** se reescribe una vez con público y resultados y se revisa antes de guardar
 
+#### Scenario: Generación con fuentes propias
+- **WHEN** se genera Base con una política documental
+- **THEN** el esquema y las instrucciones solicitan títulos, objetivos, público, beneficios de aprendizaje y enfoque dentro del alcance documentado, sin exigir comparaciones de mercado ni garantías externas
+- **AND** la auditoría exige respaldo de las afirmaciones factuales de todos los campos y citas literales, reconociendo las decisiones editoriales y de autoría
+
 #### Scenario: Rechazo definitivo
 - **WHEN** falla la revisión final
 - **THEN** se muestra un diagnóstico seguro y se permite editar con revisión vigente sin perder lotes compatibles

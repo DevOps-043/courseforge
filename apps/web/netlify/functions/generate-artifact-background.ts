@@ -13,6 +13,7 @@ import { PIPELINE_GENERATION_LIMITS } from "../../src/lib/pipeline-generation-po
 import { generateObject } from "ai";
 import {
   ArtifactBaseGenerationSchema,
+  DocumentaryArtifactBaseGenerationSchema,
   type GeneratedArtifactBase,
 } from "../../src/domains/artifacts/lib/artifact-base-generation.schema";
 import {
@@ -421,7 +422,7 @@ export const handler: Handler = async (event) => {
           console.log(`[Background Job] Generating Phase 1 with ${modelName}...`);
           const result = await generateObject({
             model: resolveAiModel(modelName),
-            schema: ArtifactBaseGenerationSchema,
+            schema: sourceContext ? DocumentaryArtifactBaseGenerationSchema : ArtifactBaseGenerationSchema,
             prompt: systemPrompt + correction,
             providerOptions: { openai: { store: false } },
             abortSignal: AbortSignal.timeout(timeoutMs),
@@ -493,7 +494,7 @@ export const handler: Handler = async (event) => {
       if (!sourceContext || !(error instanceof CourseSourceError) ||
           error.groundingReason !== "UNSUPPORTED_OUTPUT" || jobDeadline - Date.now() < 1000) throw error;
       content = await generateBase(
-        "\nReescribe la Base usando solo afirmaciones respaldadas por las fuentes proporcionadas. Omite detalles sin respaldo.",
+        "\nReescribe la Base con un alcance más acotado: usa solo acciones y conceptos que aparecen en las fuentes. Reformula los beneficios como capacidades de aprendizaje y el diferenciador como enfoque del curso. Elimina comparaciones, garantías, requisitos y detalles externos. Conserva el público propuesto por el autor y los campos requeridos.",
       );
       sourceEvidenceId = await verifyBase(content);
     }

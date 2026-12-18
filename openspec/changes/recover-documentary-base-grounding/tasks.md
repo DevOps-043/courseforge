@@ -1,3 +1,5 @@
 - [x] Probar y corregir citas, reescritura y plazo.
 - [x] Recuperar edición, diagnóstico y datos de autoría.
 - [x] Registrar verificación local.
+- [x] Alinear esquema, instrucciones de generación y auditoría de Base documental tras reproducir H1 con un manual ficticio.
+- [ ] Confirmar la generación con el proveedor real después de desplegar la corrección.

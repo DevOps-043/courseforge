@@ -47,6 +47,21 @@ test("el respaldo de Plan comprueba hechos y citas sin exigir una fuente para el
   assert.throws(() => generation.validateSourceGrounding(plan, output, { ...grounding, citations: [] }), { groundingReason: "MISSING_CITATIONS" });
 });
 
+test("Base documental alinea redacción y auditoría para evitar promesas externas sin relajar el respaldo", () => {
+  const base = { ...context, stage: "BASE" as const };
+  const drafting = generation.courseSourcePrompt(base);
+  const audit = generation.groundingPrompt(base, output);
+  for (const prompt of [drafting, audit]) {
+    assert.match(prompt, /público indicado por el autor es una decisión de diseño/);
+    assert.match(prompt, /sin garantizar resultados externos/);
+    assert.match(prompt, /afirmaciones sobre el tema, incluso las incluidas en campos promocionales/);
+  }
+  assert.match(audit, /Comprueba las afirmaciones factuales de todos los campos/);
+  assert.throws(() => generation.validateSourceGrounding(base, output, { ...grounding, supported: false }), { groundingReason: "UNSUPPORTED_OUTPUT" });
+  assert.throws(() => generation.validateSourceGrounding(base, output, { ...grounding, citations: [] }), { groundingReason: "MISSING_CITATIONS" });
+  assert.deepEqual(generation.validateSourceGrounding(base, output, grounding), grounding);
+});
+
 test("la política documental contrasta la organización del curso y bloquea una configuración ajena", async () => {
   const settings = load<{
     readCourseSourcePolicy: (...args: unknown[]) => Promise<unknown>;

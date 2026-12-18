@@ -31,3 +31,15 @@ export const ArtifactBaseGenerationSchema = z.object({
 export type GeneratedArtifactBase = z.infer<
   typeof ArtifactBaseGenerationSchema
 >;
+
+// Conserva el contrato de Base sin exigir comparaciones o promesas comerciales
+// que podrían carecer de evidencia en las fuentes del curso.
+export const DocumentaryArtifactBaseGenerationSchema = ArtifactBaseGenerationSchema.extend({
+  nombres: ArtifactBaseGenerationSchema.shape.nombres.describe("Tres títulos editoriales que reflejen el alcance documentado"),
+  objetivos: ArtifactBaseGenerationSchema.shape.objetivos.describe("Entre 3 y 6 acciones de aprendizaje basadas en los temas y procedimientos documentados"),
+  descripcion: ArtifactBaseGenerationSchema.shape.descripcion.extend({
+    publico_objetivo: z.string().describe("Público propuesto por el autor o perfil didáctico pertinente"),
+    beneficios: z.string().describe("Capacidades de aprendizaje alcanzables a partir de los temas documentados"),
+    diferenciador: z.string().describe("Enfoque didáctico del curso y alcance de sus fuentes, sin comparaciones con otros cursos"),
+  }),
+});
