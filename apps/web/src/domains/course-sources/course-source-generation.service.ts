@@ -28,6 +28,9 @@ import {
 import {
   checkGenerationBudget,
   groundingPrompt,
+  indexedClaimGroundingSchema,
+  indexGroundingClaims,
+  resolveIndexedGroundingClaims,
   sourceGroundingSchema,
   sourceTextHash,
   validateSourceGrounding,
@@ -295,13 +298,16 @@ export async function attestCourseGeneration(
     );
     if (timeoutMs < 1000) break;
     try {
-      const { object, usage } = await generateObject({
+      const claims = context.stage === "PLAN" && citationFailure === "CLAIM_NOT_IN_OUTPUT" ? indexGroundingClaims(output) : undefined;
+      const request = {
         model: resolveAiModel(model),
-        schema: sourceGroundingSchema,
-        prompt: groundingPrompt(context, output, citationFailure),
+        prompt: groundingPrompt(context, output, citationFailure, claims),
         maxRetries: 0,
         abortSignal: AbortSignal.timeout(timeoutMs),
-      });
+      };
+      const { object, usage } = await (claims
+        ? generateObject({ ...request, schema: indexedClaimGroundingSchema })
+        : generateObject({ ...request, schema: sourceGroundingSchema }));
       await recordAiSdkUsage({
         supabase: admin,
         usage,
@@ -312,7 +318,10 @@ export async function attestCourseGeneration(
       // El detalle se usa exclusivamente como contexto del siguiente intento.
       // Nunca forma parte del error público ni del registro operativo.
       if (!object.supported) onUnsupported?.(object.explanation);
-      grounding = validateSourceGrounding(context, output, object);
+      const candidate = claims
+        ? object.supported ? resolveIndexedGroundingClaims(indexedClaimGroundingSchema.parse(object), claims) : { ...object, citations: [] }
+        : object;
+      grounding = validateSourceGrounding(context, output, candidate);
       break;
     } catch (error) {
       if (error instanceof CourseSourceError) {

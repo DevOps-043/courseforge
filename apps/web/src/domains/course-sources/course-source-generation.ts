@@ -54,6 +54,30 @@ export const sourceGroundingSchema = z
   })
   .strict();
 export type SourceGrounding = z.infer<typeof sourceGroundingSchema>;
+export const indexedClaimGroundingSchema = sourceGroundingSchema.extend({
+  citations: sourceGroundingSchema.shape.citations.element.omit({ claim: true })
+    .extend({ claimIndex: z.number().int().nonnegative() }).array().max(100),
+});
+
+function outputStrings(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (!value || typeof value !== "object") return [];
+  return Object.values(value).flatMap(outputStrings);
+}
+
+export function indexGroundingClaims(output: unknown) {
+  return [...new Set(outputStrings(output).flatMap(text => text.split(/\r?\n|(?<=[.!?])\s+/u)))].filter(text =>
+    sourceGroundingSchema.shape.citations.element.shape.claim.safeParse(text).success,
+  );
+}
+
+export function resolveIndexedGroundingClaims(candidate: z.infer<typeof indexedClaimGroundingSchema>, claims: string[]): SourceGrounding {
+  return { ...candidate, citations: candidate.citations.map(({ claimIndex, ...citation }) => {
+    const claim = claims[claimIndex];
+    if (claim === undefined) throw groundingRejection("CLAIM_NOT_IN_OUTPUT");
+    return { ...citation, claim };
+  }) };
+}
 export function sourceTextHash(text: string) {
   return createHash("sha256").update(text).digest("hex");
 }
@@ -87,6 +111,7 @@ export function groundingPrompt(
   context: CourseGenerationContext,
   output: unknown,
   citationFailure?: CourseSourceGroundingRejection,
+  indexedClaims?: string[],
 ) {
   const serialized = JSON.stringify(output);
   if (serialized.length > SOURCE_GENERATION_LIMITS.outputCharacters)
@@ -103,9 +128,12 @@ export function groundingPrompt(
         : context.stage === "BASE"
           ? `${BASE_SOURCE_RULES} No exijas citas para decisiones de autoría o diseño editorial que no introduzcan hechos sobre el tema. Comprueba las afirmaciones factuales de todos los campos, incluidas las promesas de beneficios. Acepta las paráfrasis cuyo significado esté respaldado; solo las citas deben coincidir literalmente. Si rechazas Base, identifica en explanation qué campo y qué afirmación requieren corrección y por qué, sin transcribir las fuentes. Para claim copia literalmente una frase de un único campo, sin etiquetas JSON ni numeración añadida.`
           : `${SYLLABUS_SOURCE_RULES} Comprueba los temas y las afirmaciones de dominio incluso cuando están en un objetivo o título. Acepta paráfrasis y objetivos didácticos de práctica que aplican el contenido documentado. No exijas citas para estimaciones de tiempo ni numeración, que son metadatos curriculares. Si rechazas, identifica en explanation el módulo, la lección y la afirmación concreta que debe corregirse, sin transcribir las fuentes.`,
-    "Con supported=true entrega una o más citas representativas para cubrir las afirmaciones centrales. En cada cita, copia sourceId exactamente y usa una subcadena continua del texto de la fuente para quote y de un solo campo de salida para claim. Conserva puntuación y espacios. No parafrasees la cita ni uses puntos suspensivos. Con supported=false puedes devolver citations vacío. Explica el motivo sin repetir texto privado.",
+    "Con supported=true entrega una o más citas representativas para cubrir las afirmaciones centrales. En cada cita, copia sourceId exactamente y usa una subcadena continua del texto de la fuente para quote. Conserva puntuación y espacios. No parafrasees la cita ni uses puntos suspensivos. Con supported=false devuelve citations vacío. Explica el motivo sin repetir texto privado.",
+    indexedClaims
+      ? "Cada claimIndex es el índice, comenzando en cero, de una afirmación de indexedClaims cuyo significado esté respaldado directamente por quote. Usa indexedClaims únicamente para elegir la afirmación citada; audita todos los campos de output."
+      : "Para claim copia una subcadena literal continua de un solo campo de salida, sin etiquetas, numeración añadida ni cambios de puntuación.",
     citationFailure ? `Corrige el fallo de la revisión anterior (${citationFailure}). Verifica coincidencia literal antes de responder. Si la salida carece de sustento, devuelve supported=false.` : "",
-    JSON.stringify({ sources: context.sources, output }),
+    JSON.stringify({ sources: context.sources, output, indexedClaims }),
   ].filter(Boolean).join("\n");
 }
 
@@ -123,17 +151,9 @@ export function validateSourceGrounding(
   candidate: unknown,
 ): SourceGrounding {
   const parsed = sourceGroundingSchema.parse(candidate);
-  const strings = (value: unknown): string[] =>
-    typeof value === "string"
-      ? [value]
-      : Array.isArray(value)
-        ? value.flatMap(strings)
-        : value && typeof value === "object"
-          ? Object.values(value).flatMap(strings)
-          : [];
-  const outputStrings = strings(output);
+  const strings = outputStrings(output);
   if (
-    outputStrings.some((text) =>
+    strings.some((text) =>
       /course-source-(?:documents|originals)|\/storage\/v1\/(?:object|render)|organizations\/[^\s]+\/courses\/|https?:\/\/[^\s"]+[?&](?:token|signature|credential)=/i.test(
         text,
       ),
@@ -150,7 +170,7 @@ export function validateSourceGrounding(
     if (!source) throw groundingRejection("SOURCE_NOT_IN_CONTEXT");
     if (!source.text.includes(citation.quote))
       throw groundingRejection("QUOTE_NOT_IN_SOURCE");
-    if (!outputStrings.some((text) => text.includes(citation.claim)))
+    if (!strings.some((text) => text.includes(citation.claim)))
       throw groundingRejection("CLAIM_NOT_IN_OUTPUT");
   }
   return parsed;

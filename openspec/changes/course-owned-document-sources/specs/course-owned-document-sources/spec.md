@@ -256,7 +256,12 @@ El sistema SHALL congelar política, versiones y fragmentos por ejecución, vali
 - **AND** requiere procesamiento y revisión antes de usarse como evidencia
 
 ### Requirement: Recuperación e idempotencia
-El sistema SHALL autorizar y verificar las cargas en servidor, limitar extracción y concurrencia, y permitir consultar efectos inciertos antes de repetirlos.
+El sistema SHALL autorizar y verificar las cargas en servidor, limitar extracción y concurrencia, y permitir consultar efectos inciertos antes de repetirlos. La corrección de citas de Plan SHALL conservar la comprobación literal de la salida y de la fuente.
+
+#### Scenario: Afirmación no literal en la auditoría del Plan
+- **WHEN** el auditor respalda el Plan pero cita una afirmación que no aparece literalmente en la salida
+- **THEN** la corrección de la auditoría selecciona por índice un fragmento exacto del Plan completo y el servidor materializa ese texto en el recibo
+- **AND** una selección fuera del catálogo, una cita ausente de la fuente o una salida sin respaldo impiden crear el recibo
 
 #### Scenario: Respuesta perdida
 - **WHEN** la confirmación o el job fueron aceptados pero el cliente perdió la respuesta

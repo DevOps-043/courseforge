@@ -51,6 +51,30 @@ test("el respaldo de Plan comprueba hechos y citas sin exigir una fuente para el
   assert.throws(() => generation.validateSourceGrounding(plan, output, { ...grounding, citations: [] }), { groundingReason: "MISSING_CITATIONS" });
 });
 
+test("Plan recupera una cita parafraseada usando el texto exacto del campo seleccionado", async () => {
+  const plan = { ...context, stage: "PLAN" as const };
+  const original = { activities: [{ details: `Práctica guiada.\n${output.text}` }] };
+  for (const claimIndex of [1, 2]) {
+    const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number, prompt: string) => {
+      if (attempt === 1) return { ...grounding, citations: [{ ...grounding.citations[0], claim: "Confirmar identidad antes de permitir el ingreso." }] };
+      assert.match(prompt, /CLAIM_NOT_IN_OUTPUT/);
+      assert.match(prompt, /Cada claimIndex es el índice/);
+      assert.deepEqual(JSON.parse(prompt.split("\n").at(-1)!).indexedClaims, ["Práctica guiada.", output.text]);
+      return { ...grounding, citations: [{ sourceId: source.id, quote: text, claimIndex }] };
+    });
+    const review = current.service.attestCourseGeneration(current.database, plan, original, "modelo");
+    if (claimIndex === 1) {
+      assert.equal(await review, id(3));
+      const receipt = current.effects.find(effect => effect.name === "attest_course_source_generation");
+      assert.deepEqual(receipt?.payload.p_citations, grounding.citations);
+    } else {
+      await assert.rejects(review, { groundingReason: "CLAIM_NOT_IN_OUTPUT" });
+      assert.equal(current.effects.some(effect => effect.name === "attest_course_source_generation"), false);
+    }
+    assert.equal(current.calls(), 2);
+  }
+});
+
 test("Base documental alinea redacción y auditoría para evitar promesas externas sin relajar el respaldo", () => {
   const base = { ...context, stage: "BASE" as const };
   const drafting = generation.courseSourcePrompt(base);
