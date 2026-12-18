@@ -7,6 +7,9 @@ import { readCourseSourcePolicy } from "@/domains/course-sources/course-source-s
 import { CourseSourceError } from "@/domains/course-sources/course-source-error";
 import { canRetryUnclaimedDocumentaryBase } from "@/domains/course-sources/course-source-base-progress";
 import { SOURCE_GENERATION_LIMITS } from "@/domains/course-sources/course-source-generation";
+import { prepareCourseGeneration, attestCourseGeneration } from "@/domains/course-sources/course-source-generation.service";
+import { getPipelineModelSettings } from "@/lib/server/model-settings";
+import { validateArtifactBase } from "../lib/artifact-base-validation";
 import { markArtifactGenerationFailed } from "../lib/artifact-generation-failure";
 import { configureCreatedArtifactDeliveryAction } from "../../course-delivery/actions/delivery-initialization.actions";
 import { validateInitialDeliveryConfig } from "../../course-delivery/lib/delivery-initialization-policy";
@@ -319,6 +322,7 @@ export async function regenerateArtifactAction(
 export async function updateArtifactContentAction(
   artifactId: string,
   updates: ArtifactContentUpdates,
+  expectedUpdatedAt?: string,
 ) {
   const supabase = await createClient();
   const authUser = await getAuthenticatedUser(supabase);
@@ -334,7 +338,32 @@ export async function updateArtifactContentAction(
     const authorized = await getAuthorizedArtifactAdmin(artifactId);
     if (!authorized) return { success: false, error: "Curso no encontrado o sin permiso de edición." };
     const policy = await readCourseSourcePolicy(authorized.admin, artifactId);
-    if (policy && policy.policy !== "WEB_ONLY") return { success: false, error: "Para cambiar contenido documental, usa Regenerar con tu retroalimentación. La nueva versión debe comprobar sus fuentes antes de guardarse." };
+    if (policy && policy.policy !== "WEB_ONLY") {
+      const { admin, artifact } = authorized;
+      const { data: current, error } = await admin.from("artifacts")
+        .select("nombres, objetivos, descripcion, state, updated_at, generation_metadata, source_evidence_id")
+        .eq("id", artifactId).eq("organization_id", artifact.organization_id).maybeSingle();
+      if (error || !current || !current.source_evidence_id || current.state === "GENERATING") return { success: false, error: "Genera una Base documental antes de editarla." };
+      if (expectedUpdatedAt && expectedUpdatedAt !== current.updated_at) return { success: false, error: "La Base cambió. Recarga antes de editarla." };
+      const candidate = { nombres: parsed.data.nombres ?? current.nombres, objetivos: parsed.data.objetivos ?? current.objetivos,
+        descripcion: parsed.data.descripcion ? { ...current.descripcion, ...parsed.data.descripcion } : current.descripcion };
+      if (JSON.stringify(candidate).length > SOURCE_GENERATION_LIMITS.outputCharacters) return { success: false, error: "El contenido editado supera el límite permitido." };
+      const validation = validateArtifactBase(candidate);
+      if (!validation.all_passed) return { success: false, error: validation.results.filter(item => !item.passed).map(item => item.message).join(". ") };
+      const model = await getPipelineModelSettings("ARTIFACT_BASE", artifact.organization_id);
+      const context = await prepareCourseGeneration(admin, artifactId, "BASE");
+      if (!context) return { success: false, error: "La política documental cambió. Recarga antes de guardar." };
+      const receipt = await attestCourseGeneration(admin, context, candidate, [model.model_name, model.fallback_model].filter((name): name is string => Boolean(name)), Date.now() + 25_000);
+      if (!receipt) return { success: false, error: "No se confirmó el respaldo de la Base editada." };
+      const updatedAt = new Date().toISOString();
+      const result = await admin.from("artifacts").update({ ...candidate, source_evidence_id: receipt,
+        validation_report: validation, generation_metadata: { ...current.generation_metadata, source_configuration_dirty: false, course_source_snapshot_id: context.snapshotId }, updated_at: updatedAt })
+        .eq("id", artifactId).eq("organization_id", artifact.organization_id).eq("updated_at", current.updated_at).eq("state", current.state)
+        .select("id, updated_at").maybeSingle();
+      if (result.error || !result.data) return { success: false, error: "La Base o sus fuentes cambiaron durante la revisión. Recarga antes de guardar." };
+      await markDownstreamDirtyAction(artifactId, 1, "Idea Central");
+      return { success: true, updatedAt: result.data.updated_at, validation };
+    }
     let query = authorized.admin.from("artifacts").update(parsed.data).eq("id", artifactId);
     query = authorized.artifact.organization_id ? query.eq("organization_id", authorized.artifact.organization_id) : query.is("organization_id", null);
     const result = await query.select("id").maybeSingle();

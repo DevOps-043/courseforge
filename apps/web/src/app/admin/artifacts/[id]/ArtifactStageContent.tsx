@@ -46,6 +46,8 @@ interface ArtifactStageContentProps {
   editingSection: ArtifactEditingSection;
   feedback: string;
   isRegenerating: boolean;
+  isSavingBaseContent: boolean;
+  baseEditError: string | null;
   onApproveBase: () => Promise<void>;
   onCancelEdit: () => void;
   onDocumentaryBaseStarted: () => void;
@@ -79,6 +81,8 @@ export function ArtifactStageContent({
   editingSection,
   feedback,
   isRegenerating,
+  isSavingBaseContent,
+  baseEditError,
   onApproveBase,
   onCancelEdit,
   onDocumentaryBaseStarted,
@@ -129,6 +133,8 @@ export function ArtifactStageContent({
         setFeedback={setFeedback}
         reviewState={reviewState}
         isRegenerating={isRegenerating}
+        isSavingBaseContent={isSavingBaseContent}
+        baseEditError={baseEditError}
         validation={validation}
         onSaveContent={onSaveContent}
         onCancelEdit={onCancelEdit}

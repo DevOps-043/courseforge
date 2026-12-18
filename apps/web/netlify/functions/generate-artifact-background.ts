@@ -16,6 +16,7 @@ import {
   DocumentaryArtifactBaseGenerationSchema,
   type GeneratedArtifactBase,
 } from "../../src/domains/artifacts/lib/artifact-base-generation.schema";
+import { BASE_BLOOM_VERBS as BLOOM_VERBS, validateArtifactBase } from "../../src/domains/artifacts/lib/artifact-base-validation";
 import {
   createOpenAiClient,
   createServiceRoleClient,
@@ -48,21 +49,6 @@ import { COURSE_TEXT_MODELS } from "../../src/shared/ai/text-model-provider";
 
 import { extractOpenAiSearchQueries } from "../../src/shared/ai/openai-web-search";
 
-const BLOOM_VERBS = [
-  "comprender",
-  "aplicar",
-  "analizar",
-  "evaluar",
-  "crear",
-  "desarrollar",
-  "identificar",
-  "describir",
-  "diseñar",
-  "implementar",
-  "demostrar",
-  "explicar",
-];
-
 
 interface GenerateArtifactFormData {
   targetAudience?: string;
@@ -86,11 +72,6 @@ interface GenerateArtifactRequestBody {
 
 type GeneratedArtifactContent = GeneratedArtifactBase;
 
-interface ValidationReportItem {
-  code: string;
-  message: string;
-  passed: boolean;
-}
 
 function redactDocumentaryProviderError(failure: unknown) {
   const details = failure && typeof failure === "object" ? failure as {
@@ -510,53 +491,7 @@ export const handler: Handler = async (event) => {
       sourceEvidenceId = await verifyBase(content);
     }
 
-    const objectives = content.objetivos || [];
-    const names = content.nombres || [];
-    const description =
-      content.descripcion?.texto || content.descripcion?.resumen || "";
-
-    const checkBloom = objectives.every((objective) =>
-      BLOOM_VERBS.some((verb) =>
-        objective.trim().toLowerCase().startsWith(verb.toLowerCase()),
-      ),
-    );
-    const checkNamesCount = names.length === 3;
-    const checkObjectivesCount =
-      objectives.length >= 3 && objectives.length <= 8;
-    const checkDescLength = description.length > 30;
-
-    const validationReport: ValidationReportItem[] = [
-      {
-        code: "V01",
-        message: checkBloom
-          ? "Objetivos cumplen Taxonomía de Bloom"
-          : "Objetivos deben iniciar con verbos de acción (Bloom)",
-        passed: checkBloom,
-      },
-      {
-        code: "V02",
-        message: checkNamesCount
-          ? "Se generaron 3 opciones de nombres"
-          : `Se generaron ${names.length} nombres (se requieren 3)`,
-        passed: checkNamesCount,
-      },
-      {
-        code: "V03",
-        message: checkObjectivesCount
-          ? "Cantidad adecuada de objetivos (3-8)"
-          : `Cantidad de objetivos fuera de rango (${objectives.length})`,
-        passed: checkObjectivesCount,
-      },
-      {
-        code: "V04",
-        message: checkDescLength
-          ? "Descripción cumple longitud mínima"
-          : "La descripción es demasiado breve",
-        passed: checkDescLength,
-      },
-    ];
-
-    const allPassed = validationReport.every((result) => result.passed);
+    const { results: validationReport, all_passed: allPassed } = validateArtifactBase(content);
 
     stage = "persistence";
     let updateArtifactQuery = serviceSupabase

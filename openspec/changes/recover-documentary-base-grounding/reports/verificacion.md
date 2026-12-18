@@ -40,3 +40,8 @@ Se comprobó que la regeneración desechaba la explicación del auditor, reutili
 Pasaron las 101 pruebas de fuentes del workspace web, `npm run typecheck`, ESLint de los archivos modificados, `npm run openspec:validate` (87 elementos) y `git diff --check`.
 
 Netlify publicó el commit `a30e3426` (despliegue `6b256d9e1360276b114a2e52`). Se reintentó Base del mismo curso en producción sin cambiar el manual ni su propósito. Se observó `GENERATING` y posteriormente `APPROVED`. Tras recargar, persistieron tres propuestas de título, cinco objetivos y una descripción acordes al manual; la ficha mostraba «Fase 1 Aprobada», «Continuar a Estructura» y Temario habilitado. Esta aceptación verifica la generación documental real hasta Base. No se inició otra etapa ni se publicó el curso.
+## H17 · Edición de una Base aprobada
+
+Se creó el curso híbrido documental «QA H17 — Edición de Base documental» (`835828b0-f3eb-4e31-89ba-08a2911b1230`) con el mismo manual ficticio de H1. La generación de Base se aprobó, pero reformular el primer objetivo no persistía. Se confirmó que la acción de servidor rechazaba cualquier edición documental y recomendaba regenerar incluso cuando la Base ya estaba aprobada.
+
+La edición utiliza una nueva revisión completa de las fuentes, validación estructural compartida con la generación, recibo de contenido exacto y escritura condicionada a la versión leída. La interfaz conserva la edición y muestra el error cuando la revisión falla. Se ejecutaron 106 pruebas de fuentes, incluidas las de respaldo aceptado, rechazado y conflicto de versión. La prueba real posterior al despliegue sigue pendiente.

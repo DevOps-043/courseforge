@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { load } from "../../../app/login/__tests__/source-test-loader";
 import { ArtifactBaseGenerationSchema, DocumentaryArtifactBaseGenerationSchema } from "../../artifacts/lib/artifact-base-generation.schema";
+import * as baseValidation from "../../artifacts/lib/artifact-base-validation";
 import { markArtifactGenerationFailed } from "../../artifacts/lib/artifact-generation-failure";
 import { BASE_BATCH_LIMITS } from "../course-source-base-batches";
 import { CourseSourceError, DocumentaryBaseBatchError, DocumentaryBasePendingError } from "../course-source-error";
@@ -171,6 +172,7 @@ async function runDocumentaryBase(outcome: "citation" | "rewrite" | "twice" | "e
         ArtifactBaseGenerationSchema,
         DocumentaryArtifactBaseGenerationSchema,
       },
+      "../../src/domains/artifacts/lib/artifact-base-validation": baseValidation,
       "./shared/bootstrap": {
         createOpenAiClient: () => ({ responses: { create: async (request: Record<string, unknown>) => {
           webRequests.push(request);

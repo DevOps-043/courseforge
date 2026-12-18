@@ -5,12 +5,16 @@ import * as videoPolicy from "../../video-duration/video-duration-policy";
 import { CourseSourceError } from "../course-source-error";
 import { canRetryUnclaimedDocumentaryBase } from "../course-source-base-progress";
 import { SOURCE_GENERATION_LIMITS } from "../course-source-generation";
+import { validateArtifactBase } from "../../artifacts/lib/artifact-base-validation";
 const course = "10000000-0000-4000-8000-000000000001";
-function fixture(documentary = false, authorized = true) {
+const updatedAt = "2026-01-01T00:00:00.000Z";
+const currentBase = { nombres: ["Curso inicial", "Curso alternativo", "Curso práctico"], objetivos: ["Aplicar el manual", "Analizar los criterios", "Describir el proceso"], descripcion: { texto: "Descripción suficientemente extensa para el curso documental.", resumen: null } };
+function fixture(documentary = false, authorized = true, reject = false, stale = false) {
   const writes: Record<string, unknown>[] = [];
   const filters: Record<string, unknown> = {};
   let selection = "";
   let dirty = 0;
+  const reviews: unknown[] = [];
   const query = {
     update: (value: Record<string, unknown>) => {
       writes.push(value);
@@ -25,7 +29,7 @@ function fixture(documentary = false, authorized = true) {
       return query;
     },
     select: (columns: string) => { selection = columns; return query; },
-    maybeSingle: async () => ({ data: { id: course }, error: null }),
+    maybeSingle: async () => ({ data: selection.includes("source_evidence_id") ? { ...currentBase, state: "APPROVED", updated_at: updatedAt, generation_metadata: {}, source_evidence_id: course } : stale && documentary ? null : { id: course, updated_at: updatedAt }, error: null }),
     single: async () => ({ data: { state: "GENERATING", generation_metadata: {
       run_id: course, started_at: "2026-01-01T00:00:00.000Z", base_queue: { invocations: 0 },
     } }, error: null }),
@@ -37,6 +41,7 @@ function fixture(documentary = false, authorized = true) {
     updateArtifactContentAction: (
       id: string,
       updates: unknown,
+      expectedUpdatedAt?: string,
     ) => Promise<{ success: boolean; error?: string }>;
   }>("src/domains/artifacts/actions/artifact.actions.ts", {
     "@/lib/server/background-function-client": {},
@@ -86,8 +91,18 @@ function fixture(documentary = false, authorized = true) {
     "@/domains/course-sources/course-source-generation": {
       SOURCE_GENERATION_LIMITS,
     },
+    "@/domains/course-sources/course-source-generation.service": {
+      prepareCourseGeneration: async () => ({ snapshotId: course }),
+      attestCourseGeneration: async (_admin: unknown, _context: unknown, candidate: unknown) => {
+        reviews.push(candidate);
+        if (reject) throw new CourseSourceError(409, "La edición no está respaldada por el manual.", "UNSUPPORTED_OUTPUT");
+        return "10000000-0000-4000-8000-000000000002";
+      },
+    },
+    "@/lib/server/model-settings": { getPipelineModelSettings: async () => ({ model_name: "principal", fallback_model: "respaldo" }) },
+    "../lib/artifact-base-validation": { validateArtifactBase },
   });
-  return { action, writes, filters, dirty: () => dirty, selection: () => selection };
+  return { action, writes, reviews, filters, dirty: () => dirty, selection: () => selection };
 }
 
 test("la lectura de Base usa las columnas de artifacts y la organización autorizada", async () => {
@@ -125,15 +140,33 @@ test("edición histórica usa autorización del recurso y campos permitidos, sin
   );
   assert.equal(forged.writes.length, 0);
 });
-test("la edición directa no hereda recibos documentales ni evita autorización", async () => {
+test("la edición documental revalida la Base completa y guarda un nuevo recibo", async () => {
   const current = fixture(true);
+  const objectives = ["Aplicar los criterios del manual", ...currentBase.objetivos.slice(1)];
+  const result = await current.action.updateArtifactContentAction(course, { objetivos: objectives }, updatedAt);
+  assert.equal(result.success, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(current.reviews)), [{ ...currentBase, objetivos: objectives }]);
+  assert.equal(current.writes[0].source_evidence_id, "10000000-0000-4000-8000-000000000002");
+  assert.equal(current.filters.updated_at, updatedAt);
+  assert.equal(current.filters.state, "APPROVED");
+  assert.equal(current.dirty(), 1);
+});
+
+test("la edición directa rechaza contenido sin respaldo, versiones obsoletas y accesos ajenos", async () => {
+  const current = fixture(true, true, true);
   const result = await current.action.updateArtifactContentAction(course, {
-    objetivos: ["Un objetivo nuevo sin comprobar"],
+    objetivos: ["Aplicar una política sin comprobar", ...currentBase.objetivos.slice(1)],
   });
   assert.equal(result.success, false);
-  assert.match(result.error!, /Regenerar/);
+  assert.match(result.error!, /no está respaldada/);
   assert.equal(current.writes.length, 0);
   assert.equal(current.dirty(), 0);
+  const changed = fixture(true);
+  assert.equal((await changed.action.updateArtifactContentAction(course, { nombres: currentBase.nombres }, "2025-12-31T00:00:00.000Z")).success, false);
+  assert.equal(changed.reviews.length, 0);
+  const conflict = fixture(true, true, false, true);
+  assert.equal((await conflict.action.updateArtifactContentAction(course, { nombres: currentBase.nombres })).success, false);
+  assert.equal(conflict.dirty(), 0);
   const denied = fixture(false, false);
   assert.equal(
     (

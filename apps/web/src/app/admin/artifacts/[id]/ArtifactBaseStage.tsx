@@ -38,6 +38,8 @@ interface ArtifactBaseStageProps {
   setFeedback: (feedback: string) => void;
   reviewState: "pending" | "approved" | "rejected";
   isRegenerating: boolean;
+  isSavingBaseContent?: boolean;
+  baseEditError?: string | null;
   validation: ArtifactValidationReport;
   onSaveContent: () => Promise<void>;
   onCancelEdit: () => void;
@@ -61,6 +63,8 @@ export function ArtifactBaseStage({
   setFeedback,
   reviewState,
   isRegenerating,
+  isSavingBaseContent = false,
+  baseEditError,
   validation,
   onSaveContent,
   onCancelEdit,
@@ -117,10 +121,12 @@ export function ArtifactBaseStage({
             icon={<FileText size={18} className="text-[var(--engine-accent)]" />}
             action={
               editingSection === "nombres" ? (
-                <EditActions onSave={onSaveContent} onCancel={onCancelEdit} />
+                <EditActions onSave={onSaveContent} onCancel={onCancelEdit} saving={isSavingBaseContent} error={baseEditError} />
               ) : (
                 <button
                   onClick={() => setEditingSection("nombres")}
+                  disabled={isSavingBaseContent}
+                  aria-label="Editar nombres del curso"
                   className="p-1.5 hover:bg-[var(--engine-info)]/10 text-[var(--engine-muted)] hover:text-[var(--engine-info)] rounded-lg transition-colors"
                 >
                   <Edit2 size={16} />
@@ -136,6 +142,7 @@ export function ArtifactBaseStage({
                       {idx + 1}.
                     </span>
                     <input
+                      disabled={isSavingBaseContent}
                       className="flex-1 bg-gray-50 dark:bg-[var(--engine-canvas)] border border-gray-200 dark:border-[var(--engine-muted)]/20 rounded-lg p-3 text-gray-900 dark:text-white text-sm focus:outline-none focus:border-[var(--engine-accent)] transition-colors"
                       value={nombre}
                       onChange={(e) => {
@@ -167,10 +174,12 @@ export function ArtifactBaseStage({
             icon={<Target size={18} className="text-[#F59E0B]" />}
             action={
               editingSection === "objetivos" ? (
-                <EditActions onSave={onSaveContent} onCancel={onCancelEdit} />
+                <EditActions onSave={onSaveContent} onCancel={onCancelEdit} saving={isSavingBaseContent} error={baseEditError} />
               ) : (
                 <button
                   onClick={() => setEditingSection("objetivos")}
+                  disabled={isSavingBaseContent}
+                  aria-label="Editar objetivos"
                   className="p-1.5 hover:bg-[var(--engine-info)]/10 text-[var(--engine-muted)] hover:text-[var(--engine-info)] rounded-lg transition-colors"
                 >
                   <Edit2 size={16} />
@@ -184,6 +193,7 @@ export function ArtifactBaseStage({
                   <div key={idx} className="flex items-start gap-3">
                     <div className="w-1.5 h-1.5 rounded-full bg-[#F59E0B] mt-4 shrink-0" />
                     <textarea
+                      disabled={isSavingBaseContent}
                       className="flex-1 bg-gray-50 dark:bg-[var(--engine-canvas)] border border-gray-200 dark:border-[var(--engine-muted)]/20 rounded-lg p-3 text-gray-900 dark:text-white text-sm focus:outline-none focus:border-[#F59E0B] transition-colors min-h-[60px]"
                       value={obj}
                       onChange={(e) => {
@@ -215,10 +225,12 @@ export function ArtifactBaseStage({
             icon={<Layers size={18} className="text-[var(--engine-info)]" />}
             action={
               editingSection === "descripcion" ? (
-                <EditActions onSave={onSaveContent} onCancel={onCancelEdit} />
+                <EditActions onSave={onSaveContent} onCancel={onCancelEdit} saving={isSavingBaseContent} error={baseEditError} />
               ) : (
                 <button
                   onClick={() => setEditingSection("descripcion")}
+                  disabled={isSavingBaseContent}
+                  aria-label="Editar descripción"
                   className="p-1.5 hover:bg-[var(--engine-info)]/10 text-[var(--engine-muted)] hover:text-[var(--engine-info)] rounded-lg transition-colors"
                 >
                   <Edit2 size={16} />
@@ -228,6 +240,7 @@ export function ArtifactBaseStage({
           >
             {editingSection === "descripcion" ? (
               <textarea
+                disabled={isSavingBaseContent}
                 className="w-full bg-gray-50 dark:bg-[var(--engine-canvas)] border border-gray-200 dark:border-[var(--engine-muted)]/20 rounded-xl p-4 text-gray-900 dark:text-white text-sm focus:outline-none focus:border-[var(--engine-info)] min-h-[150px] leading-relaxed"
                 value={editedContent.descripcion.texto}
                 onChange={(e) =>
@@ -266,12 +279,14 @@ export function ArtifactBaseStage({
                   <>
                     <button
                       onClick={onApprove}
+                      disabled={Boolean(editingSection) || isSavingBaseContent}
                       className="flex-1 bg-[var(--engine-accent)]/10 hover:bg-[var(--engine-accent)]/20 text-[var(--engine-accent)] border border-[var(--engine-accent)]/20 py-3 rounded-xl font-medium transition-all"
                     >
                       Aprobar Fase 1
                     </button>
                     <button
                       onClick={onReject}
+                      disabled={Boolean(editingSection) || isSavingBaseContent}
                       className="flex-1 bg-[#EF4444]/10 hover:bg-[#EF4444]/20 text-[#EF4444] border border-[#EF4444]/20 py-3 rounded-xl font-medium transition-all"
                     >
                       Rechazar Fase 1
@@ -282,7 +297,7 @@ export function ArtifactBaseStage({
                 {reviewState === "rejected" && (
                   <button
                     onClick={onRegenerate}
-                    disabled={isRegenerating}
+                    disabled={isRegenerating || Boolean(editingSection) || isSavingBaseContent}
                     className="w-full bg-[#EF4444] hover:bg-[#cc3a3a] text-white py-3 rounded-xl font-bold transition-all flex items-center justify-center gap-2"
                   >
                     {isRegenerating ? (
@@ -303,6 +318,7 @@ export function ArtifactBaseStage({
                     </div>
                     <button
                       onClick={onContinue}
+                      disabled={Boolean(editingSection) || isSavingBaseContent}
                       className="flex-1 bg-[var(--engine-info)] hover:bg-[#1548c7] text-white py-3 rounded-xl font-bold transition-all flex items-center justify-center gap-2 shadow-lg shadow-[var(--engine-info)]/20"
                     >
                       Continuar a Estructura
@@ -363,20 +379,29 @@ export function ArtifactBaseStage({
 function EditActions({
   onSave,
   onCancel,
+  saving,
+  error,
 }: {
   onSave: () => Promise<void>;
   onCancel: () => void;
+  saving: boolean;
+  error?: string | null;
 }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex max-w-lg flex-wrap items-center justify-end gap-2">
+      {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
       <button
         onClick={onSave}
+        disabled={saving}
+        aria-label="Guardar cambios de Base"
         className="p-1.5 bg-green-500/10 hover:bg-green-500/20 text-green-500 rounded-lg transition-colors"
       >
-        <Check size={16} />
+        {saving ? <span role="status">Comprobando y guardando…</span> : <Check size={16} />}
       </button>
       <button
         onClick={onCancel}
+        disabled={saving}
+        aria-label="Cancelar edición de Base"
         className="p-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-500 rounded-lg transition-colors"
       >
         <X size={16} />
