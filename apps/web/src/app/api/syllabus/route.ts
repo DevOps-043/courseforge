@@ -1,5 +1,5 @@
-import { prepareCourseGeneration, attestCourseGeneration } from "@/domains/course-sources/course-source-generation.service";
-import { courseSourcePrompt } from "@/domains/course-sources/course-source-generation";
+import { prepareCourseGeneration } from "@/domains/course-sources/course-source-generation.service";
+import { attestGeneratedSyllabus } from "@/domains/syllabus/lib/syllabus-documentary-recovery";
 import { authorizationUnavailableResponse } from "@/lib/server/authorization-unavailable-response";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import OpenAI from "openai";
@@ -684,10 +684,11 @@ export async function POST(request: Request) {
         route,
         researchContext,
         sourceDocuments,
-      }) +
-      (iterationInstructions?.trim()
-        ? `\n\nRETROALIMENTACION PARA ESTA ITERACION:\n${iterationInstructions.trim()}\nRegenera el temario completo aplicando esta retroalimentacion.`
-        : "") + courseSourcePrompt(sourceContext);
+        courseContext: sourceContext,
+        additionalContext: iterationInstructions?.trim()
+          ? `RETROALIMENTACION PARA ESTA ITERACION:\n${iterationInstructions.trim()}\nRegenera el temario completo aplicando esta retroalimentacion.`
+          : "",
+      });
 
     const generationText = await generateSyllabusJson({
       clients,
@@ -704,6 +705,16 @@ export async function POST(request: Request) {
       content.modules,
       videoDurationPolicy,
     );
+    const initialValidation = runAllValidations(content.modules, objetivos);
+    if (!initialValidation.passed) throw new SyllabusOutputValidationError(initialValidation.checks.filter(check => !check.pass).map(check => check.message));
+    const grounded = await attestGeneratedSyllabus({
+      admin, context: sourceContext, modules: content.modules, model: mainModelName,
+      models: [mainModelName, searchModelName], ideaCentral, objetivos, videoDurationPolicy,
+      regenerate: (prompt, model, timeoutMs) => generateSyllabusJson({
+        clients, model, prompt, timeoutMs, temperature: syllabusSettings.temperature,
+      }),
+    });
+    content.modules = grounded.modules;
     content.total_estimated_hours = calculateSyllabusEstimatedHours(
       content.modules,
       videoDurationPolicy,
@@ -716,7 +727,7 @@ export async function POST(request: Request) {
       search_sources: researchMetadata?.groundingMetadata || null,
       models_used: {
         search: searchModelName,
-        architect: mainModelName,
+        architect: grounded.model,
       },
       files: sourceDocuments.map((document) => ({
         character_count: document.characterCount,
@@ -757,7 +768,7 @@ export async function POST(request: Request) {
       },
     };
 
-    const sourceEvidenceId = await attestCourseGeneration(admin, sourceContext, content.modules, [mainModelName, searchModelName]);
+    const sourceEvidenceId = grounded.sourceEvidenceId;
     const { data: savedSyllabus, error: saveError } = await admin
       .from("syllabus")
       .update({

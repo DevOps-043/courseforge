@@ -5,6 +5,7 @@ import {
 import type { SyllabusSourceDocument } from "../syllabus-source-documents";
 import { calculateEstimatedCourseHours } from "./lesson-duration-estimator";
 import { COURSE_CONFIG } from "../config/syllabus.config";
+import { courseSourcePrompt, type CourseGenerationContext } from "../../course-sources/course-source-generation";
 
 export class SyllabusOutputValidationError extends Error {
   constructor(readonly issues: string[]) {
@@ -75,6 +76,7 @@ interface BuildSyllabusGenerationPromptInput {
   researchContext?: string;
   sourceDocuments?: SyllabusSourceDocument[];
   additionalContext?: string;
+  courseContext?: CourseGenerationContext | null;
 }
 
 const SYLLABUS_OUTPUT_CONTRACT = `
@@ -93,6 +95,7 @@ export function buildSyllabusGenerationPrompt({
   researchContext = "",
   sourceDocuments = [],
   additionalContext = "",
+  courseContext = null,
 }: BuildSyllabusGenerationPromptInput) {
   const objetivosFormatted = objetivos
     .map((objetivo, index) => `${index + 1}. ${objetivo}`)
@@ -100,8 +103,10 @@ export function buildSyllabusGenerationPrompt({
   const researchRole = route === "A_WITH_SOURCE"
     ? "FUENTE SECUNDARIA PARA COMPLEMENTAR VACÍOS"
     : "FUENTE DE CONOCIMIENTO";
-  const routeContext = `${getSyllabusRouteContext(route)}\n\n### INVESTIGACIÓN RECIENTE (${researchRole}):\n${researchContext}${additionalContext ? `\n\n${additionalContext.trim()}` : ""}`;
-  const documentContext = buildSyllabusDocumentContext(route, sourceDocuments);
+  const routeContext = courseContext
+    ? `Genera el temario a partir de las fuentes vigentes de la biblioteca documental del curso; respeta su política.${additionalContext ? `\n\n${additionalContext.trim()}` : ""}`
+    : `${getSyllabusRouteContext(route)}\n\n### INVESTIGACIÓN RECIENTE (${researchRole}):\n${researchContext}${additionalContext ? `\n\n${additionalContext.trim()}` : ""}`;
+  const documentContext = courseContext ? "" : buildSyllabusDocumentContext(route, sourceDocuments);
   const hasIdeaPlaceholder = /{{ideaCentral}}|\$\{ideaCentral}/.test(promptTemplate);
   const hasObjectivesPlaceholder = /{{objetivos}}|\$\{objetivos}/.test(promptTemplate);
   const hasRoutePlaceholder = /{{routeContext}}|\$\{routeContext}/.test(promptTemplate);
@@ -130,6 +135,7 @@ export function buildSyllabusGenerationPrompt({
     documentContext,
     SYLLABUS_OUTPUT_CONTRACT,
     `RESTRICCIONES DE VALIDACIÓN OBLIGATORIAS:\nGenera exactamente ${objetivos.length} módulos, uno por objetivo general. Cada módulo debe contener entre ${COURSE_CONFIG.minLessonsPerModule} y ${COURSE_CONFIG.maxLessonsPerModule} lecciones. La duración total estimada de todas las lecciones no debe exceder ${COURSE_CONFIG.maxTotalHours} horas; no confundas la duración de un video con la duración completa de estudio de una lección. Ajusta el alcance a ese presupuesto y evita duplicar temas. Estas restricciones se mantienen aunque la plantilla solicite una estructura más extensa.`,
+    courseSourcePrompt(courseContext),
   ].filter(Boolean).join("\n\n");
 }
 

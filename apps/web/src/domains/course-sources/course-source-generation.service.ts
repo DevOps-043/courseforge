@@ -270,7 +270,7 @@ export async function attestCourseGeneration(
   output: unknown,
   models: string | string[],
   deadlineMs = Date.now() + SOURCE_GENERATION_LIMITS.timeoutMs,
-  onUnsupportedBase?: (explanation: string) => void,
+  onUnsupported?: (explanation: string) => void,
 ) {
   if (!context) return null;
   await assertCourseGenerationCurrent(admin, context);
@@ -309,9 +309,9 @@ export async function attestCourseGeneration(
         startedAt,
         context: telemetry,
       });
-      // El detalle se usa exclusivamente como contexto del siguiente intento de
-      // Base. Nunca forma parte del error público ni del registro operativo.
-      if (context.stage === "BASE" && !object.supported) onUnsupportedBase?.(object.explanation);
+      // El detalle se usa exclusivamente como contexto del siguiente intento.
+      // Nunca forma parte del error público ni del registro operativo.
+      if (!object.supported) onUnsupported?.(object.explanation);
       grounding = validateSourceGrounding(context, output, object);
       break;
     } catch (error) {

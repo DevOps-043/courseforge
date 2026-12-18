@@ -72,6 +72,7 @@ export async function generateSyllabusJson(params: {
   prompt: string;
   temperature: number;
   telemetry?: SyllabusTelemetry;
+  timeoutMs?: number;
 }) {
   const { clients, prompt, telemetry } = params;
   const model = resolveOpenAiTextModel(params.model);
@@ -86,7 +87,7 @@ export async function generateSyllabusJson(params: {
       max_output_tokens: 16000,
       text: { format: { type: "json_object" } },
       store: false,
-    });
+    }, params.timeoutMs === undefined ? undefined : { timeout: params.timeoutMs, maxRetries: 0, signal: AbortSignal.timeout(params.timeoutMs) });
   } catch (error) {
     if (telemetry) await recordAiFailure({ ...telemetry, error, model, provider: "openai", startedAt });
     throw error;

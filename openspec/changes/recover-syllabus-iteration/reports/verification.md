@@ -8,3 +8,9 @@ En el navegador se compararon los componentes de HEAD y los corregidos con cuatr
 - Pasaron typecheck, OpenSpec, docs:check y git diff --check. ESLint focalizado detectó dos advertencias previas sobre dependencias de efectos. Se corrigieron, se retiraron las dos tolerancias y la comprobación focalizada posterior salió limpia.
 
 No se ejecutaron verify:pr completo, build ni generación pagada. No se modificó producción. La reproducción controlada demuestra el defecto de sincronización, pero no identifica la respuesta HTTP del curso original del tester.
+
+## Reproducción documental del 18 de diciembre de 2026
+
+En el curso híbrido «QA H1 — Gestión de solicitudes internas» (`940df7d1-1e20-42cd-af62-890e3e02ccd6`), la Base estaba aprobada y `manual-qa-h1.txt` mostraba texto disponible bajo «Solo mis archivos». La primera generación de Temario terminó con «La salida no superó la revisión de respaldo y citas» y Plan deshabilitado.
+
+La generación original validaba la estructura antes de una única auditoría documental, sin reescribir cuando esta encontraba afirmaciones sin respaldo. Tanto el worker como la ruta síncrona ahora utilizan el conjunto documental vigente, aclaran la naturaleza curricular de títulos, estimaciones y actividades, y pueden reescribir una vez con la explicación del auditor y el modelo alterno. La versión reescrita debe superar de nuevo estructura y respaldo antes de persistirse. La prueba cubre recuperación, rechazo reiterado y estructura inválida, sin recibo para las salidas rechazadas.
