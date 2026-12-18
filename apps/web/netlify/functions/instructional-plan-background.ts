@@ -1,5 +1,5 @@
 import { Handler } from "@netlify/functions";
-import { prepareCourseGeneration, attestCourseGeneration, assertCourseGenerationCurrent } from "../../src/domains/course-sources/course-source-generation.service";
+import { prepareCourseGeneration, attestAcademyPlanByModule, assertCourseGenerationCurrent } from "../../src/domains/course-sources/course-source-generation.service";
 import { courseSourcePrompt } from "../../src/domains/course-sources/course-source-generation";
 import { CourseSourceError, sourceGroundingFailure } from "../../src/domains/course-sources/course-source-error";
 import { generateObject } from "ai";
@@ -453,28 +453,26 @@ export const handler: Handler = async (event) => {
       `[Background Job] Starting incremental generation with ${modelName}`,
     );
 
-    const generatePlan = async (repair?: { explanation: string; previous: GeneratedLessonPlan[] }) => {
-      const allGeneratedPlans: GeneratedLessonPlan[] = [];
-      const allBlockers: GeneratedBlocker[] = [];
-
-      for (
-        let moduleIndex = 0;
-        moduleIndex < syllabusModules.length;
-        moduleIndex++
-      ) {
-        const module = syllabusModules[moduleIndex];
-        const lessons = module.lessons || [];
-        if (lessons.length === 0) {
-          continue;
-        }
+    const modulesWithLessons = syllabusModules.map((module, moduleIndex) => ({ module, moduleIndex }))
+      .filter(({ module }) => module.lessons?.length);
+    const { modules, lessons: allGeneratedPlans, sourceEvidenceId } = await attestAcademyPlanByModule<
+      GeneratedLessonPlan, { lessonPlans: GeneratedLessonPlan[]; blockers: GeneratedBlocker[] }
+    >({
+      admin: generationAdmin,
+      context: sourceContext,
+      models: [modelName, modelConfig.fallbackModel],
+      deadline: documentaryDeadline,
+      moduleCount: modulesWithLessons.length,
+      generate: async (index, repair) => {
+        const { module, moduleIndex } = modulesWithLessons[index];
 
         console.log(
-          `[Background Job] Processing Module ${moduleIndex + 1}/${syllabusModules.length}: ${module.title} (${lessons.length} lessons)`,
+          `[Background Job] ${repair ? "Rewriting" : "Processing"} Module ${moduleIndex + 1}/${syllabusModules.length}`,
         );
 
         try {
           await assertCourseGenerationCurrent(generationAdmin, sourceContext);
-          const repairInstructions = repair ? `\n\n${buildAcademyDocumentaryRepair(repair.explanation, repair.previous.filter(plan => lessons.some(lesson => lesson.id === plan.lesson_id)))}` : "";
+          const repairInstructions = repair ? `\n\n${buildAcademyDocumentaryRepair(repair.explanation, repair.previous.lessonPlans)}` : "";
           const moduleResult = await withTextModelFallback(repair ? modelConfig.fallbackModel : modelName, repair ? modelName : modelConfig.fallbackModel, selectedModel => generateModulePlans({
             artifactId: generationArtifactId,
             attempt: iterationNumber,
@@ -493,11 +491,6 @@ export const handler: Handler = async (event) => {
             supabase: generationAdmin,
           }));
 
-          allGeneratedPlans.push(...moduleResult.lessonPlans.map(lesson => ({ ...lesson,
-            ...(academy.routeHash ? { delivery_route_hash: academy.routeHash } : {}),
-          })));
-          allBlockers.push(...moduleResult.blockers);
-
           const { data: heartbeat, error: heartbeatError } = await generationAdmin
             .from("instructional_plans")
             .update({ updated_at: new Date().toISOString() })
@@ -513,9 +506,9 @@ export const handler: Handler = async (event) => {
             );
           }
 
-          console.log(
-            `[Background Job] Module ${moduleIndex + 1} generated. Total lessons so far: ${allGeneratedPlans.length}`,
-          );
+          return { blockers: moduleResult.blockers, lessonPlans: moduleResult.lessonPlans.map(lesson => ({ ...lesson,
+            ...(academy.routeHash ? { delivery_route_hash: academy.routeHash } : {}),
+          })) };
         } catch (error: unknown) {
           console.error(
             `[Background Job] Error in module ${moduleIndex + 1}:`,
@@ -525,38 +518,17 @@ export const handler: Handler = async (event) => {
             `Module ${moduleIndex + 1} generation failed: ${getErrorMessage(error)}`,
           );
         }
-      }
-
-      if (allGeneratedPlans.length === 0) {
-        throw new Error("La generacion no produjo ninguna leccion para el plan.");
-      }
-      const completenessIssues = getInstructionalPlanCompletenessIssues(
-        syllabusModules,
-        allGeneratedPlans,
-      );
-      if (completenessIssues.length > 0) {
-        throw new Error(
-          `La generación produjo un plan incompleto: ${completenessIssues.join(" ")}`,
-        );
-      }
-
-      const currentAcademy = await readAcademyScope(generationAdmin, generationArtifactId, artifact.organization_id || undefined);
-      if (currentAcademy.routeHash !== academy.routeHash) throw new Error("El recorrido cambió durante la generación del plan de Academy. Vuelve a generar.");
-      assertAcademyPlans(currentAcademy, allGeneratedPlans);
-      return { allGeneratedPlans, allBlockers };
-    };
-
-    let { allGeneratedPlans, allBlockers } = await generatePlan();
-    let explanation = "";
-    const reviewDeadline = () => Math.min(documentaryDeadline, Date.now() + PIPELINE_GENERATION_LIMITS.requestTimeoutMs);
-    let sourceEvidenceId: string | null;
-    try {
-      sourceEvidenceId = await attestCourseGeneration(supabase, sourceContext, allGeneratedPlans, [modelName, modelConfig.fallbackModel], reviewDeadline(), detail => { explanation = detail; });
-    } catch (error) {
-      if (!sourceContext || !(error instanceof CourseSourceError) || error.groundingReason !== "UNSUPPORTED_OUTPUT" || documentaryDeadline - Date.now() < 1000) throw error;
-      ({ allGeneratedPlans, allBlockers } = await generatePlan({ explanation, previous: allGeneratedPlans }));
-      sourceEvidenceId = await attestCourseGeneration(supabase, sourceContext, allGeneratedPlans, [modelConfig.fallbackModel, modelName], reviewDeadline());
-    }
+      },
+      validateComplete: async (plans) => {
+        if (!plans.length) throw new Error("La generación no produjo ninguna lección para el plan.");
+        const completenessIssues = getInstructionalPlanCompletenessIssues(syllabusModules, plans);
+        if (completenessIssues.length) throw new Error(`La generación produjo un plan incompleto: ${completenessIssues.join(" ")}`);
+        const currentAcademy = await readAcademyScope(generationAdmin, generationArtifactId, artifact.organization_id || undefined);
+        if (currentAcademy.routeHash !== academy.routeHash) throw new Error("El recorrido cambió durante la generación del plan de Academy. Vuelve a generar.");
+        assertAcademyPlans(currentAcademy, plans);
+      },
+    });
+    const allBlockers = modules.flatMap(module => module.blockers);
     const { data: completedPlan, error: completionError } = await supabase
       .from("instructional_plans")
       .update({

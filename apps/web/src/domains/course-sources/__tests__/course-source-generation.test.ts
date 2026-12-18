@@ -216,6 +216,7 @@ function fixture(policy: string | null = "DOCUMENTS_ONLY", approved = true, long
       ...args: unknown[]
     ) => Promise<generation.CourseGenerationContext | null>;
     attestCourseGeneration: (...args: unknown[]) => Promise<string | null>;
+    attestAcademyPlanByModule: (...args: unknown[]) => Promise<{ lessons: unknown[]; sourceEvidenceId: string | null }>;
   }>(
     "src/domains/course-sources/course-source-generation.service.ts",
     {
@@ -327,6 +328,42 @@ function fixture(policy: string | null = "DOCUMENTS_ONLY", approved = true, long
   };
   return { service, database, effects, calls: () => modelCalls };
 }
+
+test("Academy reescribe el módulo rechazado y emite un único recibo del plan completo", async () => {
+  const plan = { ...context, stage: "PLAN" as const };
+  const second = { text: "Aplicar la verificación de identidad en un caso hipotético de acceso." };
+  const invalid = { text: "Exigir una certificación no contemplada en el manual." };
+  for (const acceptRepair of [true, false]) {
+    const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number) => attempt === 1
+      ? grounding : attempt === 2 || !acceptRepair
+        ? { ...grounding, supported: false, explanation: "Certificación no respaldada", citations: [] }
+        : { ...grounding, citations: [{ ...grounding.citations[0], claim: second.text }] });
+    const generated: number[] = [];
+    const attempt = current.service.attestAcademyPlanByModule({
+      admin: current.database, context: plan, models: ["principal", "respaldo"], deadline: Date.now() + 60_000, moduleCount: 2,
+      generate: async (index: number, repair?: { explanation: string; previous: { lessonPlans: { text: string }[] } }) => {
+        generated.push(index);
+        if (repair) {
+          assert.equal(repair.explanation, "Certificación no respaldada");
+          assert.equal(repair.previous.lessonPlans[0], invalid);
+        }
+        return { lessonPlans: [index === 0 ? output : repair ? second : invalid] };
+      },
+      validateComplete: async (lessons: unknown[]) => { assert.deepEqual(Array.from(lessons), [output, second]); },
+    });
+    if (acceptRepair) {
+      assert.equal((await attempt).sourceEvidenceId, id(3));
+      const receipts = current.effects.filter(effect => effect.name === "attest_course_source_generation");
+      assert.equal(receipts.length, 1);
+      assert.deepEqual(Array.from(receipts[0].payload.p_output as unknown[]), [output, second]);
+      assert.equal((receipts[0].payload.p_citations as unknown[]).length, 2);
+    } else {
+      await assert.rejects(attempt, { groundingReason: "UNSUPPORTED_OUTPUT" });
+      assert.equal(current.effects.some(effect => effect.name === "attest_course_source_generation"), false);
+    }
+    assert.deepEqual(generated, [0, 1, 1]);
+  }
+});
 
 test("Base vincula el manifiesto completo y reutiliza solo evidencia confirmada de una fuente larga", async () => {
   const sources = Array.from({ length: 64 }, (_, index) => ({

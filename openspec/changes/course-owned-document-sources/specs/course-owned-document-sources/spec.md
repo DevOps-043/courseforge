@@ -267,6 +267,7 @@ El sistema SHALL autorizar y verificar las cargas en servidor, limitar extracci�
 - **WHEN** el auditor rechaza por contenido sin respaldo y queda presupuesto de ejecución
 - **THEN** el generador puede reescribir una vez usando el diagnóstico y el borrador como datos no confiables, conservando el alcance de la sesión o de las lecciones vigentes
 - **AND** se conserva lo ya guardado en Hub y la salida nueva solo se guarda después de validar su estructura y respaldo
+- **AND** Academy audita cada módulo y reescribe únicamente un módulo rechazado; todos los módulos deben superar la revisión y el recibo vincula el plan completo antes de persistirlo
 
 #### Scenario: Respuesta perdida
 - **WHEN** la confirmación o el job fueron aceptados pero el cliente perdió la respuesta

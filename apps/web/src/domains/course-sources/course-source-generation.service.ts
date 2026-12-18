@@ -276,6 +276,55 @@ export async function attestCourseGeneration(
   onUnsupported?: (explanation: string) => void,
 ) {
   if (!context) return null;
+  const grounding = await reviewCourseGeneration(admin, context, output, models, deadlineMs, onUnsupported);
+  return persistCourseGenerationEvidence(admin, context, output, grounding.citations);
+}
+
+/** Academy revisa cada módulo y vincula un único recibo con el plan ensamblado. */
+export async function attestAcademyPlanByModule<Lesson, Module extends { lessonPlans: Lesson[] }>(input: {
+  admin: SupabaseClient;
+  context: CourseGenerationContext | null;
+  models: string[];
+  deadline: number;
+  moduleCount: number;
+  generate: (index: number, repair?: { explanation: string; previous: Module }) => Promise<Module>;
+  validateComplete: (plans: Lesson[]) => Promise<void>;
+}) {
+  const { admin, context, models, deadline, moduleCount, generate, validateComplete } = input;
+  const modules: Module[] = [];
+  const lessons: Lesson[] = [];
+  const citations: ReturnType<typeof validateSourceGrounding>["citations"] = [];
+  for (let index = 0; index < moduleCount; index++) {
+    let module = await generate(index);
+    if (context) {
+      let explanation = "";
+      let grounding: ReturnType<typeof validateSourceGrounding>;
+      try {
+        grounding = await reviewCourseGeneration(admin, context, module.lessonPlans, models, deadline, detail => { explanation = detail; });
+      } catch (error) {
+        if (!(error instanceof CourseSourceError) || error.groundingReason !== "UNSUPPORTED_OUTPUT" || deadline - Date.now() < 1000) throw error;
+        module = await generate(index, { explanation, previous: module });
+        grounding = await reviewCourseGeneration(admin, context, module.lessonPlans, [...models].reverse(), deadline);
+      }
+      // Reserva al menos una cita por módulo dentro del límite del recibo.
+      citations.push(...grounding.citations.slice(0, Math.max(1, Math.floor(100 / moduleCount))));
+    }
+    modules.push(module);
+    lessons.push(...module.lessonPlans);
+  }
+  await validateComplete(lessons);
+  const sourceEvidenceId = context ? await persistCourseGenerationEvidence(admin, context, lessons, citations) : null;
+  return { modules, lessons, sourceEvidenceId };
+}
+
+async function reviewCourseGeneration(
+  admin: SupabaseClient,
+  context: CourseGenerationContext,
+  output: unknown,
+  models: string | string[],
+  deadlineMs: number,
+  onUnsupported?: (explanation: string) => void,
+) {
   await assertCourseGenerationCurrent(admin, context);
   const settings = await readCourseSourcePolicy(admin, context.artifactId);
   const telemetry = {
@@ -361,10 +410,19 @@ export async function attestCourseGeneration(
       undefined,
       unavailable.code,
     );
+  return grounding;
+}
+
+async function persistCourseGenerationEvidence(
+  admin: SupabaseClient,
+  context: CourseGenerationContext,
+  output: unknown,
+  citations: ReturnType<typeof validateSourceGrounding>["citations"],
+) {
   const { data, error } = await admin.rpc("attest_course_source_generation", {
     p_snapshot: context.snapshotId,
     p_output: output,
-    p_citations: grounding.citations,
+    p_citations: citations,
   });
   if (error) sourcePersistenceError(error);
   if (typeof data !== "string" || !data) throw new CourseSourceError(503, "La base de datos no confirmó el recibo de respaldo.");
