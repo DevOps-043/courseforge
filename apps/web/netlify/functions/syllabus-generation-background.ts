@@ -17,6 +17,7 @@ import { SYLLABUS_PROMPT } from "../../src/domains/syllabus/config/syllabus.conf
 import {
   buildSyllabusResearchPrompt,
   buildSyllabusGenerationPrompt,
+  buildSyllabusIterationContext,
   calculateSyllabusEstimatedHours,
   parseSyllabusResponseText,
   SyllabusGenerationContent,
@@ -135,7 +136,7 @@ export const handler: Handler = async (event) => {
   const supabase = createServiceRoleClient();
   let activeIteration = iterationNumber;
   try {
-    const { data: currentSyllabus, error: syllabusLookupError } = await readSyllabusWithOrigin(supabase, artifactId, "iteration_count,state");
+    const { data: currentSyllabus, error: syllabusLookupError } = await readSyllabusWithOrigin(supabase, artifactId, "iteration_count,state,modules");
 
     if (syllabusLookupError) {
       throw syllabusLookupError;
@@ -278,6 +279,7 @@ export const handler: Handler = async (event) => {
     }
 
     const mainModelName = modelConfig.model;
+    const iterationContext = buildSyllabusIterationContext(currentSyllabus?.modules, iterationInstructions);
     const basePrompt = buildSyllabusGenerationPrompt({
       promptTemplate: promptOverride?.trim() || resolvedSyllabusPrompt.content,
       ideaCentral,
@@ -286,8 +288,7 @@ export const handler: Handler = async (event) => {
       researchContext,
       sourceDocuments,
       courseContext: sourceContext,
-      additionalContext: buildCorrectionRules(objetivos.length) + (iterationInstructions?.trim()
-        ? `\n\nRETROALIMENTACION PARA ESTA ITERACION:\n${iterationInstructions.trim()}\nRegenera el temario completo aplicando esta retroalimentacion.` : ""),
+      additionalContext: [buildCorrectionRules(objetivos.length), iterationContext].filter(Boolean).join("\n\n"),
     });
 
     let attempts = 0;
@@ -374,7 +375,7 @@ export const handler: Handler = async (event) => {
     }
     const grounded = await attestGeneratedSyllabus({
       admin: supabase, context: sourceContext, modules: content.modules, model: architectModelName,
-      models: configuredModels, ideaCentral, objetivos, videoDurationPolicy,
+      models: configuredModels, ideaCentral, objetivos, videoDurationPolicy, iterationContext,
       regenerate: (prompt, model, timeoutMs) => generateSyllabusJson({
         clients, model, prompt, timeoutMs, temperature: modelConfig.temperature,
         telemetry: { supabase, context: { artifactId, attempt: attempts + 1, operation: "generate_syllabus", organizationId: promptOrganizationId, pipelineStep: "SYLLABUS" } },

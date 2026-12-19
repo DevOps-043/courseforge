@@ -10,6 +10,7 @@ import { SYLLABUS_PROMPT } from "@/domains/syllabus/config/syllabus.config";
 import {
   buildSyllabusResearchPrompt,
   buildSyllabusGenerationPrompt,
+  buildSyllabusIterationContext,
   calculateSyllabusEstimatedHours,
   parseSyllabusResponseText,
   SyllabusOutputValidationError,
@@ -533,7 +534,7 @@ export async function POST(request: Request) {
     reservationAdmin = admin;
 
     const { data: currentSyllabus, error: syllabusLookupError } =
-      await readSyllabusWithOrigin(admin, artifactId, "iteration_count,state");
+      await readSyllabusWithOrigin(admin, artifactId, "iteration_count,state,modules");
 
     if (syllabusLookupError) {
       throw syllabusLookupError;
@@ -704,6 +705,7 @@ export async function POST(request: Request) {
       tenant.organizationId,
     );
     const promptTemplate = promptOverride?.trim() || resolvedPrompt.content;
+    const iterationContext = buildSyllabusIterationContext(currentSyllabus?.modules, iterationInstructions);
     const finalPrompt =
       buildSyllabusGenerationPrompt({
         promptTemplate,
@@ -713,9 +715,7 @@ export async function POST(request: Request) {
         researchContext,
         sourceDocuments,
         courseContext: sourceContext,
-        additionalContext: iterationInstructions?.trim()
-          ? `RETROALIMENTACION PARA ESTA ITERACION:\n${iterationInstructions.trim()}\nRegenera el temario completo aplicando esta retroalimentacion.`
-          : "",
+        additionalContext: iterationContext,
       });
 
     const generationText = await generateSyllabusJson({
@@ -737,7 +737,7 @@ export async function POST(request: Request) {
     if (!initialValidation.passed) throw new SyllabusOutputValidationError(initialValidation.checks.filter(check => !check.pass).map(check => check.message));
     const grounded = await attestGeneratedSyllabus({
       admin, context: sourceContext, modules: content.modules, model: mainModelName,
-      models: [mainModelName, searchModelName], ideaCentral, objetivos, videoDurationPolicy,
+      models: [mainModelName, searchModelName], ideaCentral, objetivos, videoDurationPolicy, iterationContext,
       regenerate: (prompt, model, timeoutMs) => generateSyllabusJson({
         clients, model, prompt, timeoutMs, temperature: syllabusSettings.temperature,
       }),

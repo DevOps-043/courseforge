@@ -15,6 +15,11 @@ La interfaz MUST conservar la ejecución aceptada y mostrar el resultado de la r
 - **WHEN** un revisor rechaza un temario generado
 - **THEN** se confirma el rechazo y se permite solicitar por separado otra iteración si queda cuota
 
+#### Scenario: Revisar a partir del temario anterior
+- **WHEN** el autor solicita una iteración de un temario generado
+- **THEN** la generación toma como referencia el temario anterior si cabe en el presupuesto y usa los comentarios disponibles dentro del alcance de las fuentes vigentes
+- **AND** la reescritura tras un rechazo documental conserva el contexto de iteración y el resultado debe superar las mismas validaciones antes de guardarse
+
 #### Scenario: Recuperación de respaldo documental
 - **WHEN** el auditor documental rechaza un temario generado con fuentes vigentes
 - **THEN** el generador puede reescribirlo una vez con el diagnóstico, el temario rechazado y las fuentes, usando otro modelo disponible y conservando la estructura, las duraciones calculadas y el alcance documental

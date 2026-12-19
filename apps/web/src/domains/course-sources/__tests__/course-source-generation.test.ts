@@ -562,13 +562,21 @@ test("Temario reescribe con el motivo del auditor y confirma únicamente módulo
     { title: "Práctica de verificación", objective_specific: "Aplicar la verificación de identidad a una solicitud hipotética de acceso." },
   ] }];
   const rejected = [{ ...modules[0], lessons: [{ ...modules[0].lessons[0], title: "Certificación externa obligatoria" }, ...modules[0].lessons.slice(1)] }];
+  const iterationContext = syllabusGeneration.buildSyllabusIterationContext(modules, "Aclara el título de la práctica final.");
+  assert.equal(syllabusGeneration.buildSyllabusIterationContext([], "  "), "");
+  const firstPrompt = syllabusGeneration.buildSyllabusGenerationPrompt({
+    promptTemplate: "Genera un temario", ideaCentral: "Accesos", objetivos: [output.text],
+    courseContext: syllabus, additionalContext: iterationContext,
+  });
+  assert.match(firstPrompt, /Temario anterior:.*Práctica de verificación/);
+  assert.match(firstPrompt, /Aclara el título de la práctica final/);
   for (const finalOutcome of ["accepted", "unsupported", "invalid"] as const) {
     const reason = "El módulo 1 exige una certificación externa ausente del manual.";
     const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number) => attempt === 1 || finalOutcome === "unsupported"
       ? { ...grounding, supported: false, explanation: reason, citations: [] } : grounding);
     const recovery = load<{ attestGeneratedSyllabus: (input: {
       admin: unknown; context: generation.CourseGenerationContext; modules: SyllabusModule[]; model: string; models: string[];
-      ideaCentral: string; objetivos: string[]; videoDurationPolicy: unknown;
+      ideaCentral: string; objetivos: string[]; videoDurationPolicy: unknown; iterationContext?: string;
       regenerate: (prompt: string, model: string, timeoutMs: number) => Promise<string>;
     }) => Promise<{ modules: SyllabusModule[]; model: string; sourceEvidenceId: string; repaired: boolean }> }>("src/domains/syllabus/lib/syllabus-documentary-recovery.ts", {
       "../../course-sources/course-source-error": { CourseSourceError },
@@ -581,7 +589,7 @@ test("Temario reescribe con el motivo del auditor y confirma únicamente módulo
     let repairs = 0;
     const attempt = recovery.attestGeneratedSyllabus({
       admin: current.database, context: syllabus, modules: rejected, model: "principal", models: ["principal", "alternativo"],
-      ideaCentral: "Accesos", objetivos: [output.text], videoDurationPolicy: undefined,
+      ideaCentral: "Accesos", objetivos: [output.text], videoDurationPolicy: undefined, iterationContext,
       regenerate: async (prompt, model, timeoutMs) => {
         repairs++;
         assert.equal(model, "alternativo");
@@ -589,6 +597,8 @@ test("Temario reescribe con el motivo del auditor y confirma únicamente módulo
         assert.match(prompt, /certificación externa ausente del manual/);
         assert.match(prompt, /Certificación externa obligatoria/);
         assert.match(prompt, /datos no confiables/);
+        assert.match(prompt, /Temario anterior:.*Práctica de verificación/);
+        assert.match(prompt, /Aclara el título de la práctica final/);
         return JSON.stringify({ modules: finalOutcome === "invalid" ? [] : modules });
       },
     });
