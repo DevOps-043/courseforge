@@ -16,6 +16,24 @@ export const deliveryModelSchema = z.object({
   }
   if (setting.fallback_model && setting.fallback_model === setting.model_name) context.addIssue({ code: "custom", path: ["fallback_model"], message: "El respaldo debe ser distinto del modelo principal." });
 });
+const inputSchema = z.object({
+  operation: z.enum(["AGENDA", "PLAN", "MATERIALS"]),
+  model: deliveryModelSchema.nullable(),
+  prompt: z.string().trim().min(1).max(40000),
+});
+
+export function parseDeliverySetting(input: unknown) {
+  const parsed = inputSchema.safeParse(input);
+  if (parsed.success) return parsed;
+  const issue = parsed.error.issues[0];
+  const message = issue.code === "custom" ? issue.message
+    : issue.path[0] === "prompt" ? "Escribe un prompt de 1 a 40 000 caracteres."
+    : issue.path[1] === "temperature" ? "La temperatura debe estar entre 0 y 2."
+    : issue.path[1] === "thinking_level" ? "Selecciona un nivel de razonamiento válido."
+    : "Revisa el modelo elegido. Si el catálogo cambió, recarga la página.";
+  return { success: false, message } as const;
+}
+
 export interface DeliverySettings {
   model: z.infer<typeof deliveryModelSchema>;
   settingType: string;
