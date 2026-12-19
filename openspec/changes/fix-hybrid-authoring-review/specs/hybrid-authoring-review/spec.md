@@ -11,6 +11,12 @@ El sistema SHALL conservar los campos del borrador documental, controlar cambios
 - **WHEN** el autor mueve una lección o solicita una iteración
 - **THEN** el movimiento conserva los identificadores y la iteración espera la respuesta de inicio antes de consultar el estado
 
+#### Scenario: Reordenar un temario documental (H-07)
+- **WHEN** el autor arrastra un módulo o una lección de un temario respaldado por documentos
+- **THEN** el sistema conserva las identidades y verifica las citas vigentes para emitir un recibo vinculado al nuevo orden
+- **AND** guarda el orden y su recibo conjuntamente, rechaza revisiones obsoletas y exige una nueva revisión documental si cambia el contenido o el respaldo pierde vigencia
+- **AND** al recargar se recupera el orden guardado
+
 #### Scenario: Preparar la entrega
 - **WHEN** el autor organiza la agenda
 - **THEN** identifica destinos por módulo y distingue la programación posterior en Academy

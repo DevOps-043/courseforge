@@ -75,7 +75,9 @@ export function SyllabusModuleCard({
     return <div className="flex cursor-grab items-center gap-1 text-sm">
       <span aria-hidden="true" title={`Arrastrar ${name}`} className="touch-none select-none rounded border px-3 py-2 text-lg"
         onPointerDown={event => {
-          if (event.pointerType === "mouse" || !event.isPrimary) return;
+          if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+          event.preventDefault();
+          event.stopPropagation();
           event.currentTarget.setPointerCapture(event.pointerId);
           onDragPosition({ module: index, lesson });
         }}
