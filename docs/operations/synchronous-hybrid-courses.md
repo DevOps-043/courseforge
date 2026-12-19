@@ -77,7 +77,7 @@ Las tablas privadas y RPCs solo permiten acceso del backend. Las funciones SQL d
 - Mientras una ejecución está en cola o en curso, el panel consulta cada 3 segundos `GET …/delivery?view=progress`, que solo devuelve la revisión y la ejecución más reciente, con la misma autorización por identidad, rol y organización. El snapshot completo se recarga cuando cambia la revisión, cambia la ejecución o esta termina, además de al recuperar el foco y en la consulta manual. `?progress=1` conserva la respuesta completa para clientes anteriores durante el despliegue; su retirada es un cambio posterior.
 - La suficiencia pedagógica de las fuentes requiere revisión humana; una referencia válida no acredita por sí sola exactitud semántica.
 
-La serialización es por curso y se limita a transacciones cortas; no hay locks durante llamadas a IA. No se promete carga masiva ni existe un benchmark de producción. El historial puede crecer: no hay limpieza automática ni eliminación de revisiones aprobadas.
+La serialización es por curso y se limita a transacciones cortas; no hay locks durante llamadas a IA. No se promete carga masiva ni existe un benchmark de producción. El historial de revisiones puede crecer: no hay limpieza automática ni eliminación de revisiones aprobadas. Las ejecuciones `COMPLETED` y `CANCELLED` liberan su instantánea privada (`snapshot`, hasta 8 MiB) al terminar; conservan la fila, el estado, las unidades y el error. Las ejecuciones activas, en pausa o fallidas la conservan para reanudar y reintentar. Requiere aplicar manualmente la [migración de liberación](../../supabase/migrations/20261219120000_release_finished_delivery_run_snapshots.sql), que también libera las ejecuciones ya terminadas; el espacio se reutiliza tras `VACUUM`.
 
 ## Modelos y prompts
 
@@ -143,6 +143,8 @@ node --test scripts/test-course-delivery-sql.mjs
 ~~~
 
 La prueba aplica la migración sobre un esquema fixture mínimo y ejecuta los mismos preflight/postflight del plan. Comprueba sintaxis ejecutable, revisiones, claim, cancelación, privilegios y políticas. Además ejecuta guardar, reservar, reclamar, confirmar, aprobar y configurar modelos/prompts como service_role sin superusuario ni ownership; el trigger conserva historial con sus privilegios de llamador. Comprueba que el navegador no promueve settings legacy a capacidades síncronas. No sustituye una migración sobre el esquema completo desplegado ni sesiones Auth Bridge reales.
+
+`npm run test:delivery-run-retention` aplica sobre PGlite la migración base, la de reintentos y la de liberación, y comprueba como `service_role` que solo los estados finales liberan la instantánea, que una ejecución con reintentos pendientes vuelve a la cola con ella, el backfill y que los roles de navegador no ejecutan la función. Usa el runtime temporal de PGlite en `apps/web/.tmp/syllabus-sql-runtime` o `COURSE_DELIVERY_PGLITE_PATH`.
 
 La [QA de documentos](../../scripts/qa-course-delivery-exports.mjs) requiere compilar la suite del dominio y disponer de Playwright/navegador. COURSE_DELIVERY_PLAYWRIGHT_PATH permite usar el runtime disponible y COURSE_DELIVERY_BROWSER_CHANNEL un navegador instalado. Solo usa datos sintéticos y guarda HTML, capturas e impresión A4 en .tmp.
 

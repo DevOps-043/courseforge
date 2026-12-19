@@ -31,6 +31,7 @@
     "test:generated-deck-draft": "npm run test:generated-deck-draft -w apps/web",
     "test:hybrid-production": "npm run test:session-decks && node scripts/test-hybrid-assignment-ui.cjs",
     "test:production-asset-flow": "npm run test:course-delivery -w apps/web && tsc -p apps/web/tsconfig.remotion-test.json && node --test apps/web/.tmp/remotion-tests/lib/client/__tests__/slide-generation.test.js apps/web/.tmp/remotion-tests/domains/production/jobs/__tests__/production-jobs.service.test.js apps/web/.tmp/remotion-tests/domains/production/validation/__tests__/broll-output.test.js && node scripts/test-production-review-ui.cjs",
+    "test:delivery-run-retention": "node --test scripts/test-delivery-run-snapshot-release.mjs",
     "test:coordinated-materials": "npm run test:course-delivery && npm run test:materials-generation -w apps/web && node --test scripts/test-coordinated-material-retries.mjs",
     "qa:hybrid-materials": "node scripts/qa-hybrid-materials.cjs",
     "qa:material-lesson-retry": "node scripts/qa-material-lesson-retry.cjs",
