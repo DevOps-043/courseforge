@@ -117,5 +117,60 @@ for (const scenario of ["corregido", "rechazado", "sin-respaldo", "respaldo-recu
     if (!success) assert.deepEqual(workspace.document, original);
     if (scenario === "rechazado") assert.match(run.last_error, /INVALID_OUTPUT.*Relaciona/);
     if (scenario === "sin-respaldo") assert.match(run.last_error, /UNSUPPORTED_OUTPUT/);
+    if (success) {
+      // El plan confirmado invalida los materiales de su sesión y la aprobación previa del plan.
+      assert.deepEqual(workspace.document.plans[id], valid);
+      assert.equal(workspace.document.stalePlans.includes(id), false);
+      assert.equal(workspace.document.staleMaterials.includes(id), true);
+      assert.equal(workspace.document.planApproval, null);
+      assert.equal(workspace.document.materialsApproval, null);
+    }
   });
 }
+
+test("worker de agenda: la agenda generada pasa por el respaldo antes de guardarse", async context => {
+  const requireSibling = createRequire(__filename);
+  const sourceService = requireSibling("../../course-sources/course-source-generation.service");
+  const repository = requireSibling("../services/delivery-repository");
+  const fixture = documentFixture();
+  const { workspace, id } = fixture;
+  workspace.document.config.sessionCount = 1;
+  const run = { id, artifact_id: id, organization_id: id, operation: "AGENDA", expected_revision: workspace.revision,
+    snapshot: { document: structuredClone(workspace.document), context: fixture.context, locked: [],
+      settings: { model: { model_name: "gpt-5.6-luna", fallback_model: null }, prompt: { version: "fijado" } } },
+    units: [{ id, ready: false }], status: "QUEUED", last_error: "" };
+  context.mock.method(requireSibling("../config/delivery-enabled"), "deliveryEnabled", () => true);
+  context.mock.method(repository, "readDeliveryContext", async () => fixture.context);
+  context.mock.method(repository, "readDeliveryWorkspace", async () => workspace);
+  context.mock.method(sourceService, "prepareCourseGeneration", async () => ({ sources: [] }));
+  const reviewed: unknown[] = [];
+  context.mock.method(sourceService, "attestCourseGeneration", async (_admin: unknown, _sources: unknown, output: unknown) => { reviewed.push(structuredClone(output)); return id; });
+  let committed: Record<string, unknown> | null = null;
+  const database = {
+    from() {
+      let patch: object | undefined;
+      const query = { select: () => query, eq: () => query,
+        update(value: object) { patch = value; return query; },
+        single: async () => ({ data: run, error: null }),
+        then(resolve: (result: unknown) => unknown) { Object.assign(run, patch); return Promise.resolve({ error: null }).then(resolve); } };
+      return query;
+    },
+    async rpc(name: string, args: Record<string, unknown>) {
+      if (name === "claim_course_delivery_run") return { data: true, error: null };
+      assert.equal(name, "commit_course_source_delivery_unit");
+      committed = args;
+      return { data: workspace.revision + 1, error: null };
+    },
+  } as unknown as SupabaseClient;
+  const generated = { sessions: [{ title: "Sesión generada", minutes: 60, objectives: ["Aplicar"], evidence: "Caso resuelto",
+    coverage: [{ lessonId: "lesson", scope: "Completo", review: false }] }] };
+  await executeDeliveryRun(database, id, async () => ({ output: generated, model: "gpt-5.6-luna" }));
+  assert.equal(run.status, "COMPLETED", run.last_error);
+  assert.ok(committed, "La agenda se guarda");
+  const document = (committed as unknown as { p_document: typeof workspace.document; p_receipt: string }).p_document;
+  assert.equal((committed as unknown as { p_receipt: string }).p_receipt, id);
+  assert.deepEqual(reviewed, [document.agenda]);
+  assert.deepEqual(document.stalePlans, document.agenda.map(session => session.id));
+  assert.deepEqual(document.staleMaterials, document.agenda.map(session => session.id));
+  assert.equal(document.planApproval, null);
+});

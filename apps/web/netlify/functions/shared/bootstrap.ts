@@ -3,7 +3,7 @@ import OpenAI from "openai";
 import { createClient } from "@supabase/supabase-js";
 
 import { resolveBackgroundFunctionOrigin } from "../../../src/lib/server/background-function-origin";
-import { resolveOpenAiTextModel, resolveOpenAiTextModels } from "../../../src/shared/ai/text-model-provider";
+import { resolveOpenAiTextModels } from "../../../src/shared/ai/text-model-provider";
 
 function getRequiredEnv(name: string) {
   const value = process.env[name];
@@ -79,9 +79,7 @@ export function createOpenAiAIProvider() {
   });
 }
 
-export function resolveAiModel(modelName: string) {
-  return createOpenAiAIProvider().responses(resolveOpenAiTextModel(modelName));
-}
+export { resolveAiModel } from "../../../src/shared/ai/openai-text-model";
 
 export function getFunctionsBaseUrl() {
   return resolveBackgroundFunctionOrigin(process.env);
