@@ -10,8 +10,11 @@ import { HybridLessonAssignments } from "./HybridLessonAssignments";
 
 export function HybridRouteEditor({ draft, change, config, lessons }: AgendaEditorProps) {
   const { agenda, route } = draft;
-  const [added, setAdded] = useState<string>();
+  const [added, setAdded] = useState<string[]>([]);
   const list = useRef<HTMLFieldSetElement>(null);
+  const lastAdded = added.find((id) =>
+    route.some((item) => (item.kind === "SYNCHRONOUS" ? item.sessionId : item.id) === id),
+  );
   const totals = routeTotals(route, agenda);
   const setAgenda = (update: (current: AgendaSession[]) => AgendaSession[]) => change({ agenda: update(agenda), route });
   const setRoute = (update: (current: HybridRoute) => HybridRoute) => change({ agenda, route: update(route) });
@@ -30,13 +33,10 @@ export function HybridRouteEditor({ draft, change, config, lessons }: AgendaEdit
   function add(kind: HybridRoute[number]["kind"]) {
     const id = crypto.randomUUID();
     change(addSegment(draft, kind, config, id));
-    setAdded(id);
+    setAdded((current) => [id, ...current]);
     requestAnimationFrame(() => {
       const details = list.current?.querySelector<HTMLDetailsElement>('[data-segment="' + id + '"]');
-      if (details) {
-        details.open = true;
-        details.querySelector("input")?.focus();
-      }
+      if (details) details.open = true;
     });
   }
   function remove(id: string) {
@@ -44,7 +44,7 @@ export function HybridRouteEditor({ draft, change, config, lessons }: AgendaEdit
       agenda: agenda.filter((session) => session.id !== id),
       route: route.filter((item) => (item.kind === "SYNCHRONOUS" ? item.sessionId : item.id) !== id),
     });
-    if (added === id) setAdded(undefined);
+    setAdded((current) => current.filter((addedId) => addedId !== id));
   }
   return (
     <>
@@ -61,8 +61,8 @@ export function HybridRouteEditor({ draft, change, config, lessons }: AgendaEdit
         <button type="button" disabled={route.length >= 324} onClick={() => add("ASYNCHRONOUS")}>
           Añadir tramo en Academy
         </button>
-        {added && route.some((item) => (item.kind === "SYNCHRONOUS" ? item.sessionId : item.id) === added) && (
-          <button type="button" onClick={() => remove(added)}>
+        {lastAdded && (
+          <button type="button" onClick={() => remove(lastAdded)}>
             Deshacer último tramo añadido
           </button>
         )}

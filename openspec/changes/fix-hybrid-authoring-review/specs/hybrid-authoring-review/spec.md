@@ -21,6 +21,11 @@ El sistema SHALL conservar los campos del borrador documental, controlar cambios
 - **WHEN** el autor organiza la agenda
 - **THEN** identifica destinos por módulo y distingue la programación posterior en Academy
 
+#### Scenario: Deshacer varias altas seguidas en el borrador (H-09)
+- **WHEN** el autor añade una sesión de Hub y un tramo de Academy al recorrido híbrido
+- **THEN** puede deshacer ambas altas en orden inverso desde los controles para añadir tramos
+- **AND** el editor conserva el foco en los controles al añadir, y omite los tramos retirados individualmente del borrador
+
 #### Scenario: Trasladar con teclado
 - **WHEN** el autor usa las flechas en los extremos de un módulo
 - **THEN** puede pasar la lección al módulo vecino sin vaciar el origen ni superar veinte lecciones y ve el aviso de revisión antes de moverla
