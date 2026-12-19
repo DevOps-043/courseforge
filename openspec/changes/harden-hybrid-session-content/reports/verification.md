@@ -99,3 +99,9 @@ La progresión va de diferenciar hechos e hipótesis a defender una decisión an
 ## Reconciliación del recorrido híbrido
 
 Con el editor real y el temario sintético, `node scripts/test-hybrid-assignment-ui.cjs` comprobó que la opción de revisión aparece al cambiar la versión, se deshabilita sin aprobación y desaparece al retirar una lección necesaria. La versión sin cambios no ofrece reconciliación. El guardado queda bloqueado hasta abrir o editar el borrador.
+
+## Integración previa a producción
+
+Se integraron la propuesta de agenda con LIA, la validación del paquete y la vista del instructor de la rama principal. Se corrigieron dos advertencias de lint de esa rama y se retiró una excepción obsoleta. La segunda validación documental del plan usa el inventario de lecciones actual.
+
+Pasaron `verify:pr` (164 pruebas de impartición), `verify:harness` contra la base principal, las 109 pruebas de fuentes, las pruebas de asignación, de revisión de producción y de presentaciones y la QA de quizzes con datos sintéticos. La comprobación de licencias pasó con los bytes LF de Git. El checkout Windows convierte la licencia a CRLF y cambia su huella local. No se modificó la licencia en Git.

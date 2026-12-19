@@ -122,7 +122,7 @@ async function main() {
     await click('Consola en vivo');
     await page.waitForFunction(() => document.body.innerText.includes('00:45–01:00'));
     await page.click('article details summary');
-    await page.waitForFunction(() => document.body.innerText.includes('Reservadas'));
+    await page.waitForFunction(() => document.body.innerText.includes('NOTA_RESERVADA'));
     await page.setViewport({ width: 375, height: 900 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: resolve(output, 'consola-mobile.png'), fullPage: true });
@@ -130,7 +130,7 @@ async function main() {
     await page.waitForFunction(() => document.body.innerText.includes('Evidencia y criterios'));
     await click('Material del participante');
     await page.waitForFunction(() => document.body.innerText.includes('Objetivos de la sesión'));
-    assert.equal(await page.evaluate(() => document.body.textContent.includes('Reservada')), false);
+    assert.equal(await page.evaluate(() => /RESERVAD/i.test(document.body.textContent)), false);
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({ guidePhases: true, historicalNotice: true, invalidBlocked: true, correctZero: true, fourOptionsRequired: true, saveFailureRetainsDraft: true, retrySaves: true, removeLastSavesDraft: true, keyboard: true, sessionsHaveIndependentRadios: true, mobileNoOverflow: true, screenshots: output }));
   } finally { if (browser) await browser.close(); await new Promise(resolve => server.close(resolve)); }

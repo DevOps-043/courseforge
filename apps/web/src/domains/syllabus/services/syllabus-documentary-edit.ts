@@ -17,7 +17,7 @@ function sameItems<T extends { id?: string }>(previous: T[], next: T[]): boolean
 /** Verifica una permutación real incluso al mover lecciones entre módulos históricos. */
 export function isSyllabusReorder(previous: SyllabusModule[], next: SyllabusModule[]): boolean {
   const identified = withSyllabusIdentities(previous);
-  const moduleFields = ({ lessons: _lessons, ...module }: SyllabusModule) => module;
+  const moduleFields = (item: SyllabusModule) => ({ ...item, lessons: undefined });
   return sameItems(identified.map(module => ({ ...moduleFields(module), title: getModuleTitle(module.title) })), next.map(moduleFields)) &&
     sameItems(identified.flatMap(module => module.lessons), next.flatMap(module => module.lessons));
 }
