@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { buildHybridSessionTemplate } from "../services/delivery-live-payload";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { load } from "../../../app/login/__tests__/source-test-loader";
 import * as schemas from "../types/delivery.schemas";
@@ -32,6 +33,7 @@ function fixture() {
     "../../course-sources/course-source-settings": {}, "../config/delivery.config": {}, "../types/delivery.schemas": schemas,
     "../lib/delivery-policy": policy, "../lib/delivery-hash": { deliveryHash }, "./delivery-settings": {},
     "../lib/hybrid-route": hybrid, "../lib/academy-scope": academy, "./academy-scope.server": {}, "./delivery-readiness": readiness,
+    "./delivery-live-payload": { buildHybridSessionTemplate },
     "../../plan/actions/plan.actions": {}, "../../materials/actions/materials.actions": {},
     "./delivery-repository": { readDeliveryContext: async () => context, saveDeliveryWorkspace: async (_admin: unknown, current: typeof workspace, next: schemas.DeliveryDocument) => {
       assert.equal(current.revision, workspace.revision); saved.push(next); return workspace.revision + 1;

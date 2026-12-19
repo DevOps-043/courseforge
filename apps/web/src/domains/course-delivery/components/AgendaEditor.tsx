@@ -64,6 +64,10 @@ export function AgendaEditor({
   const hybrid = config.mode === "HYBRID";
   const [local, setLocal] = useState<LocalDraft | null>(null);
   useUnsavedWarning(local !== null);
+  const [protectedIds, setProtectedIds] = useState<string[]>([]);
+  const locked = protectedIds.filter(id => document.agenda.some(item => item.id === id));
+  const setting = controller.snapshot!.settings.find(item => item.operation === "AGENDA");
+  const configurationError = setting && "configurationError" in setting ? setting.configurationError : "";
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const draft = local?.value ?? {
@@ -79,6 +83,16 @@ export function AgendaEditor({
     setLocal({ value, revision, hash: syllabusHash, proposal: proposal || Boolean(local?.proposal) });
     setMessage("");
     setError("");
+  }
+  async function generate() {
+    if (exists && !window.confirm("¿Regenerar la agenda guardada con LIA? Se conservan las sesiones protegidas. Los planes y materiales requerirán revisión.")) return;
+    setError("");
+    setMessage("");
+    try {
+      await controller.command({ action: "GENERATE", operation: "AGENDA", locked });
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "No se pudo iniciar la generación.");
+    }
   }
   function propose() {
     if (
@@ -131,13 +145,19 @@ export function AgendaEditor({
               : "La propuesta lleva todas las lecciones a Hub y comparte la primera con Academy como introducción."}
           </p>
         )}
-        <p>
-          Después de publicar, programa fecha y hora en Academy y gestiona participantes en In Live. El instructor depende de la
-          asignación del curso y de los permisos de administración.
-        </p>
+        <p>LIA equilibra objetivos, práctica y evidencias. Revisa la distribución antes de generar planes.</p>
+        {!hybrid && (
+          <p>
+            En Academy podrás programar el calendario completo y gestionar participantes en In Live. El instructor depende
+            de la asignación del curso y de los permisos de administración.
+          </p>
+        )}
         <div className={styles.actions}>
-          <button type="button" className={styles.primary} disabled={disabled} onClick={propose}>
-            {exists ? "Volver a proponer" : "Proponer agenda"}
+          <button type="button" className={styles.primary} disabled={disabled || !!local || !!configurationError || (exists && locked.length === document.agenda.length)} onClick={() => void generate()}>
+            {exists ? "Regenerar sesiones sin proteger con LIA" : "Generar agenda completa con LIA"}
+          </button>
+          <button type="button" disabled={disabled || locked.length > 0} onClick={propose}>
+            {exists ? "Volver a proponer sin IA" : "Proponer agenda sin IA"}
           </button>
           <button
             type="button"
@@ -162,13 +182,22 @@ export function AgendaEditor({
             </button>
           )}
         </div>
+        {configurationError && <p role="alert">{configurationError}</p>}
+        {local && <p>Guarda o descarta los cambios antes de usar LIA.</p>}
+        {!local && exists && <details>
+          <summary>Proteger sesiones en la próxima generación con LIA ({locked.length})</summary>
+          {document.agenda.map(item => <label key={item.id} className="block">
+            <input type="checkbox" disabled={disabled} checked={locked.includes(item.id)} onChange={event =>
+              setProtectedIds(event.target.checked ? [...locked, item.id] : locked.filter(id => id !== item.id))} /> {item.title}
+          </label>)}
+        </details>}
         <p role="status">
           {message ||
             (local
               ? "Cambios sin guardar."
               : exists
                 ? "Estás viendo la agenda guardada."
-                : "La propuesta usa el temario aprobado y no consume IA.")}
+                : "La opción sin IA distribuye las lecciones mediante reglas locales.")}
         </p>
       </div>
       {!syllabusApproved && (

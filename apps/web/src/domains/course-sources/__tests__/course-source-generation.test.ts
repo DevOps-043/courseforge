@@ -6,6 +6,10 @@ import * as baseBatches from "../course-source-base-batches";
 import * as materialSet from "../course-source-material-set";
 import { CourseSourceError, sourceGroundingFailure } from "../course-source-error";
 import { createOperationalLogger } from "../../../lib/server/operational-logger";
+import * as syllabusGeneration from "../../syllabus/lib/syllabus-generation";
+import * as syllabusDuration from "../../syllabus/lib/lesson-duration-estimator";
+import * as syllabusValidators from "../../syllabus/validators/syllabus.validators";
+import type { SyllabusModule } from "../../syllabus/types/syllabus.types";
 const id = (n: number) =>
   `10000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const text =
@@ -45,6 +49,61 @@ test("el respaldo de Plan comprueba hechos y citas sin exigir una fuente para el
   assert.match(audit, /consigna de práctica o un umbral del quiz no necesita una cita/);
   assert.match(audit, /copia sourceId exactamente/);
   assert.throws(() => generation.validateSourceGrounding(plan, output, { ...grounding, citations: [] }), { groundingReason: "MISSING_CITATIONS" });
+});
+
+test("Plan recupera una cita parafraseada usando el texto exacto del campo seleccionado", async () => {
+  const plan = { ...context, stage: "PLAN" as const };
+  const original = { activities: [{ details: `Práctica guiada.\n${output.text}` }] };
+  for (const claimIndex of [1, 2]) {
+    const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number, prompt: string) => {
+      if (attempt === 1) return { ...grounding, citations: [{ ...grounding.citations[0], claim: "Confirmar identidad antes de permitir el ingreso." }] };
+      assert.match(prompt, /CLAIM_NOT_IN_OUTPUT/);
+      assert.match(prompt, /Cada claimIndex es el índice/);
+      assert.deepEqual(JSON.parse(prompt.split("\n").at(-1)!).indexedClaims, ["Práctica guiada.", output.text]);
+      return { ...grounding, citations: [{ sourceId: source.id, quote: text, claimIndex }] };
+    });
+    const review = current.service.attestCourseGeneration(current.database, plan, original, "modelo");
+    if (claimIndex === 1) {
+      assert.equal(await review, id(3));
+      const receipt = current.effects.find(effect => effect.name === "attest_course_source_generation");
+      assert.deepEqual(receipt?.payload.p_citations, grounding.citations);
+    } else {
+      await assert.rejects(review, { groundingReason: "CLAIM_NOT_IN_OUTPUT" });
+      assert.equal(current.effects.some(effect => effect.name === "attest_course_source_generation"), false);
+    }
+    assert.equal(current.calls(), 2);
+  }
+});
+
+test("Base documental alinea redacción y auditoría para evitar promesas externas sin relajar el respaldo", () => {
+  const base = { ...context, stage: "BASE" as const };
+  const drafting = generation.courseSourcePrompt(base);
+  const audit = generation.groundingPrompt(base, output);
+  for (const prompt of [drafting, audit]) {
+    assert.match(prompt, /público indicado por el autor es una decisión de diseño/);
+    assert.match(prompt, /sin garantizar resultados externos/);
+    assert.match(prompt, /afirmaciones sobre el tema, incluso las incluidas en campos promocionales/);
+  }
+  assert.match(audit, /Comprueba las afirmaciones factuales de todos los campos/);
+  assert.throws(() => generation.validateSourceGrounding(base, output, { ...grounding, supported: false }), { groundingReason: "UNSUPPORTED_OUTPUT" });
+  assert.throws(() => generation.validateSourceGrounding(base, output, { ...grounding, citations: [] }), { groundingReason: "MISSING_CITATIONS" });
+  assert.deepEqual(generation.validateSourceGrounding(base, output, grounding), grounding);
+});
+
+test("Temario documental conserva las fuentes vigentes y distingue duración y diseño de hechos del tema", () => {
+  const syllabus = { ...context, stage: "SYLLABUS" as const };
+  const prompt = syllabusGeneration.buildSyllabusGenerationPrompt({
+    promptTemplate: "{{routeContext}}", ideaCentral: "Accesos", objetivos: [output.text], route: "B_NO_SOURCE",
+    researchContext: "Investigación externa no permitida", courseContext: syllabus,
+  });
+  assert.match(prompt, /biblioteca documental del curso/);
+  assert.match(prompt, /sin introducir conceptos, herramientas, requisitos/);
+  assert.match(prompt, /verificar la identidad antes de conceder acceso/);
+  assert.doesNotMatch(prompt, /Investigación externa no permitida|mejores prácticas del tema/);
+  const audit = generation.groundingPrompt(syllabus, output);
+  assert.match(audit, /No exijas citas para estimaciones de tiempo ni numeración/);
+  assert.match(audit, /afirmaciones de dominio incluso cuando están en un objetivo o título/);
+  assert.throws(() => generation.validateSourceGrounding(syllabus, output, { ...grounding, supported: false }), { groundingReason: "UNSUPPORTED_OUTPUT" });
 });
 
 test("la política documental contrasta la organización del curso y bloquea una configuración ajena", async () => {
@@ -157,6 +216,7 @@ function fixture(policy: string | null = "DOCUMENTS_ONLY", approved = true, long
       ...args: unknown[]
     ) => Promise<generation.CourseGenerationContext | null>;
     attestCourseGeneration: (...args: unknown[]) => Promise<string | null>;
+    attestAcademyPlanByModule: (...args: unknown[]) => Promise<{ lessons: unknown[]; sourceEvidenceId: string | null }>;
   }>(
     "src/domains/course-sources/course-source-generation.service.ts",
     {
@@ -268,6 +328,42 @@ function fixture(policy: string | null = "DOCUMENTS_ONLY", approved = true, long
   };
   return { service, database, effects, calls: () => modelCalls };
 }
+
+test("Academy reescribe el módulo rechazado y emite un único recibo del plan completo", async () => {
+  const plan = { ...context, stage: "PLAN" as const };
+  const second = { text: "Aplicar la verificación de identidad en un caso hipotético de acceso." };
+  const invalid = { text: "Exigir una certificación no contemplada en el manual." };
+  for (const acceptRepair of [true, false]) {
+    const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number) => attempt === 1
+      ? grounding : attempt === 2 || !acceptRepair
+        ? { ...grounding, supported: false, explanation: "Certificación no respaldada", citations: [] }
+        : { ...grounding, citations: [{ ...grounding.citations[0], claim: second.text }] });
+    const generated: number[] = [];
+    const attempt = current.service.attestAcademyPlanByModule({
+      admin: current.database, context: plan, models: ["principal", "respaldo"], deadline: Date.now() + 60_000, moduleCount: 2,
+      generate: async (index: number, repair?: { explanation: string; previous: { lessonPlans: { text: string }[] } }) => {
+        generated.push(index);
+        if (repair) {
+          assert.equal(repair.explanation, "Certificación no respaldada");
+          assert.equal(repair.previous.lessonPlans[0], invalid);
+        }
+        return { lessonPlans: [index === 0 ? output : repair ? second : invalid] };
+      },
+      validateComplete: async (lessons: unknown[]) => { assert.deepEqual(Array.from(lessons), [output, second]); },
+    });
+    if (acceptRepair) {
+      assert.equal((await attempt).sourceEvidenceId, id(3));
+      const receipts = current.effects.filter(effect => effect.name === "attest_course_source_generation");
+      assert.equal(receipts.length, 1);
+      assert.deepEqual(Array.from(receipts[0].payload.p_output as unknown[]), [output, second]);
+      assert.equal((receipts[0].payload.p_citations as unknown[]).length, 2);
+    } else {
+      await assert.rejects(attempt, { groundingReason: "UNSUPPORTED_OUTPUT" });
+      assert.equal(current.effects.some(effect => effect.name === "attest_course_source_generation"), false);
+    }
+    assert.deepEqual(generated, [0, 1, 1]);
+  }
+});
 
 test("Base vincula el manifiesto completo y reutiliza solo evidencia confirmada de una fuente larga", async () => {
   const sources = Array.from({ length: 64 }, (_, index) => ({
@@ -457,3 +553,69 @@ for (const stage of ["BASE", "SYLLABUS", "PLAN"] as const) {
     assert.equal(current.calls(), 2);
   });
 }
+
+test("Temario reescribe con el motivo del auditor y confirma únicamente módulos estructuralmente válidos y respaldados", async () => {
+  const syllabus = { ...context, stage: "SYLLABUS" as const };
+  const modules = [{ objective_general_ref: output.text, title: "Verificación de identidad", lessons: [
+    { title: "Requisito de identidad", objective_specific: "Identificar el requisito de identidad antes de conceder acceso." },
+    { title: "Verificación antes del acceso", objective_specific: output.text },
+    { title: "Práctica de verificación", objective_specific: "Aplicar la verificación de identidad a una solicitud hipotética de acceso." },
+  ] }];
+  const rejected = [{ ...modules[0], lessons: [{ ...modules[0].lessons[0], title: "Certificación externa obligatoria" }, ...modules[0].lessons.slice(1)] }];
+  const iterationContext = syllabusGeneration.buildSyllabusIterationContext(modules, "Aclara el título de la práctica final.");
+  assert.equal(syllabusGeneration.buildSyllabusIterationContext([], "  "), "");
+  const firstPrompt = syllabusGeneration.buildSyllabusGenerationPrompt({
+    promptTemplate: "Genera un temario", ideaCentral: "Accesos", objetivos: [output.text],
+    courseContext: syllabus, additionalContext: iterationContext,
+  });
+  assert.match(firstPrompt, /Temario anterior:.*Práctica de verificación/);
+  assert.match(firstPrompt, /Aclara el título de la práctica final/);
+  for (const finalOutcome of ["accepted", "unsupported", "invalid"] as const) {
+    const reason = "El módulo 1 exige una certificación externa ausente del manual.";
+    const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number) => attempt === 1 || finalOutcome === "unsupported"
+      ? { ...grounding, supported: false, explanation: reason, citations: [] } : grounding);
+    const recovery = load<{ attestGeneratedSyllabus: (input: {
+      admin: unknown; context: generation.CourseGenerationContext; modules: SyllabusModule[]; model: string; models: string[];
+      ideaCentral: string; objetivos: string[]; videoDurationPolicy: unknown; iterationContext?: string;
+      regenerate: (prompt: string, model: string, timeoutMs: number) => Promise<string>;
+    }) => Promise<{ modules: SyllabusModule[]; model: string; sourceEvidenceId: string; repaired: boolean }> }>("src/domains/syllabus/lib/syllabus-documentary-recovery.ts", {
+      "../../course-sources/course-source-error": { CourseSourceError },
+      "../../course-sources/course-source-generation.service": current.service,
+      "../../course-sources/course-source-generation": generation,
+      "../validators/syllabus.validators": syllabusValidators,
+      "./lesson-duration-estimator": syllabusDuration,
+      "./syllabus-generation": syllabusGeneration,
+    });
+    let repairs = 0;
+    const attempt = recovery.attestGeneratedSyllabus({
+      admin: current.database, context: syllabus, modules: rejected, model: "principal", models: ["principal", "alternativo"],
+      ideaCentral: "Accesos", objetivos: [output.text], videoDurationPolicy: undefined, iterationContext,
+      regenerate: async (prompt, model, timeoutMs) => {
+        repairs++;
+        assert.equal(model, "alternativo");
+        assert.ok(timeoutMs > 0 && timeoutMs <= generation.SOURCE_GENERATION_LIMITS.timeoutMs);
+        assert.match(prompt, /certificación externa ausente del manual/);
+        assert.match(prompt, /Certificación externa obligatoria/);
+        assert.match(prompt, /datos no confiables/);
+        assert.match(prompt, /Temario anterior:.*Práctica de verificación/);
+        assert.match(prompt, /Aclara el título de la práctica final/);
+        return JSON.stringify({ modules: finalOutcome === "invalid" ? [] : modules });
+      },
+    });
+    if (finalOutcome === "accepted") {
+      const result = await attempt;
+      assert.equal(result.repaired, true);
+      assert.equal(result.model, "alternativo");
+      assert.equal(result.sourceEvidenceId, id(3));
+      const receipts = current.effects.filter(item => item.name === "attest_course_source_generation");
+      assert.equal(receipts.length, 1);
+      assert.deepEqual(JSON.parse(JSON.stringify(receipts[0].payload.p_output)), result.modules);
+      assert.doesNotMatch(JSON.stringify(receipts), /certificación externa/i);
+    } else {
+      await assert.rejects(attempt, finalOutcome === "invalid" ? { name: "SyllabusOutputValidationError" } : { groundingReason: "UNSUPPORTED_OUTPUT" });
+      assert.ok(current.effects.every(item => item.name !== "attest_course_source_generation"));
+    }
+    assert.equal(repairs, 1);
+    assert.equal(current.calls(), finalOutcome === "invalid" ? 1 : 2);
+  }
+});

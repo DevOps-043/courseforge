@@ -6,6 +6,7 @@ import { readDeliveryContext,readDeliveryWorkspace } from "./delivery-repository
 import { deliveryReadiness } from "./delivery-readiness";
 import { deliveryEnabled } from "../config/delivery-enabled";
 import { buildEnginePreparation } from "./delivery-live-payload";
+import { academyAgenda } from "../lib/agenda-targets";
 import { engineTargetsSchema } from "../types/engine-preparation.contract";
 import { ENGINE_PREPARATION_MAX_BYTES } from "../types/engine-session-documents.contract";
 
@@ -26,6 +27,24 @@ async function requestLearning(payload:unknown){
   finally{await reader.cancel().catch(()=>{});}
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
+export async function sendLiveAgenda(artifactId: string, revision: number) {
+  const { admin, tenant } = await requireDeliveryAccess(artifactId, true);
+  if (!deliveryEnabled()) throw new Error("La autoría sincrónica no está habilitada.");
+  const workspace = await readDeliveryWorkspace(admin, artifactId, tenant.organizationId);
+  const context = await readDeliveryContext(admin, artifactId, tenant.organizationId);
+  if (workspace.revision !== revision || workspace.document.config.mode !== "SYNCHRONOUS" ||
+      !deliveryReadiness(workspace.document, context).materialsReady)
+    throw new Error("Revisa la modalidad, la revisión y la aprobación de materiales antes de enviar.");
+  const agenda = academyAgenda(workspace.document.agenda);
+  const result = await requestLearning({
+    type: "agenda", actor_id: tenant.userId, organization_slug: tenant.organizationSlug,
+    artifact_id: artifactId, revision, title: context.title.slice(0, 160), agenda,
+  });
+  if (result.artifact_id !== artifactId || result.revision !== revision)
+    throw new Error("Academy no confirmó la revisión enviada.");
+  return { received: true };
+}
+
 export async function livePreparationTargets(artifactId:string){
   const {tenant}=await requireDeliveryAccess(artifactId,true);
   if(!deliveryEnabled())throw new Error("La autoría sincrónica no está habilitada.");

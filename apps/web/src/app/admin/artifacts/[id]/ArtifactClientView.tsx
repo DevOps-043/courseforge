@@ -84,6 +84,8 @@ export default function ArtifactClientView({
   );
   const [feedback, setFeedback] = useState("");
   const [isRegenerating, setIsRegenerating] = useState(false);
+  const [isSavingBaseContent, setIsSavingBaseContent] = useState(false);
+  const [baseEditError, setBaseEditError] = useState<string | null>(null);
   const [generationSyncFailed, setGenerationSyncFailed] = useState(false);
   const [retryingDocumentaryBase, setRetryingDocumentaryBase] = useState(false);
   const [reviewState, setReviewState] = useState<
@@ -118,7 +120,7 @@ export default function ArtifactClientView({
   const planApproved = coursePlanApproved;
   const curationApproved = isCurationApprovedFromSnapshot(snapshot);
   const materialsApproved = courseMaterialsApproved;
-  const baseDone = reviewState === "approved" || syllabusApproved;
+  const baseDone = !editingSection && !isSavingBaseContent && (reviewState === "approved" || syllabusApproved);
 
   const canAccessStep = useCallback((step: ArtifactWorkflowStep) => {
     if (step === 1) return true;
@@ -215,7 +217,9 @@ export default function ArtifactClientView({
   };
 
   const handleSaveContent = async () => {
-    if (!editingSection) return;
+    if (!editingSection || isSavingBaseContent) return;
+    setIsSavingBaseContent(true);
+    setBaseEditError(null);
 
     try {
       const updates: ArtifactContentUpdates = {};
@@ -235,18 +239,20 @@ export default function ArtifactClientView({
         };
       }
 
-      const result = await updateArtifactContentAction(artifact.id, updates);
+      const result = await updateArtifactContentAction(artifact.id, updates, typeof artifact.updated_at === "string" ? artifact.updated_at : undefined);
       if (!result.success) {
-        showToast(result.error || "Error al guardar.", "error");
+        setBaseEditError(result.error || "Error al guardar.");
         return;
       }
 
       setEditingSection(null);
-      setArtifact((current) => ({ ...current, ...updates }));
+      setArtifact((current) => ({ ...current, ...updates, ...(result.updatedAt ? { updated_at: result.updatedAt } : {}), ...(result.validation ? { validation_report: result.validation } : {}) }));
       showToast("Cambios guardados.", "success");
     } catch (error) {
       console.error(error);
-      showToast("Error de conexiҳn", "error");
+      setBaseEditError("No se confirmó el guardado. Comprueba la conexión y vuelve a intentarlo.");
+    } finally {
+      setIsSavingBaseContent(false);
     }
   };
 
@@ -266,6 +272,7 @@ export default function ArtifactClientView({
   };
 
   const handleCancelEdit = () => {
+    setBaseEditError(null);
     setEditingSection(null);
     setEditedContent(buildEditedContent(artifact));
   };
@@ -450,6 +457,8 @@ export default function ArtifactClientView({
           onRejectBase={handleRejectBase}
           onRegenerate={handleRegenerate}
           onSaveContent={handleSaveContent}
+          isSavingBaseContent={isSavingBaseContent}
+          baseEditError={baseEditError}
           profile={profile}
           assetsComplete={assetsComplete}
           publicationLessons={publicationLessons}

@@ -207,18 +207,20 @@ class SyllabusService {
   async updateModules(
     artifactId: string,
     modules: SyllabusModule[],
-  ): Promise<void> {
+    expectedContentVersion?: number,
+  ): Promise<number | undefined> {
     const response = await fetch("/api/syllabus", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "modules", artifactId, modules }),
+      body: JSON.stringify({ action: "modules", artifactId, modules, expectedContentVersion }),
     });
-    const payload = await parseSyllabusApiPayload(response);
+    const payload = await parseSyllabusApiPayload<{ contentVersion?: number }>(response);
     if (!response.ok) {
       throw new Error(
         getSyllabusApiError(payload, "No se pudieron actualizar los módulos."),
       );
     }
+    return payload?.contentVersion;
   }
 
   /**

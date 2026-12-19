@@ -8,3 +8,18 @@ En el navegador se compararon los componentes de HEAD y los corregidos con cuatr
 - Pasaron typecheck, OpenSpec, docs:check y git diff --check. ESLint focalizado detectó dos advertencias previas sobre dependencias de efectos. Se corrigieron, se retiraron las dos tolerancias y la comprobación focalizada posterior salió limpia.
 
 No se ejecutaron verify:pr completo, build ni generación pagada. No se modificó producción. La reproducción controlada demuestra el defecto de sincronización, pero no identifica la respuesta HTTP del curso original del tester.
+
+## Reproducción documental del 18 de diciembre de 2026
+
+En el curso híbrido «QA H1 — Gestión de solicitudes internas» (`940df7d1-1e20-42cd-af62-890e3e02ccd6`), la Base estaba aprobada y `manual-qa-h1.txt` mostraba texto disponible bajo «Solo mis archivos». La primera generación de Temario terminó con «La salida no superó la revisión de respaldo y citas» y Plan deshabilitado.
+
+La generación original validaba la estructura antes de una única auditoría documental, sin reescribir cuando esta encontraba afirmaciones sin respaldo. Tanto el worker como la ruta síncrona ahora utilizan el conjunto documental vigente, aclaran la naturaleza curricular de títulos, estimaciones y actividades, y pueden reescribir una vez con la explicación del auditor y el modelo alterno. La versión reescrita debe superar de nuevo estructura y respaldo antes de persistirse. La prueba cubre recuperación, rechazo reiterado y estructura inválida, sin recibo para las salidas rechazadas.
+
+Tras publicar `03f8a17e` en Netlify (despliegue `6b25889580fb5dc7635754e4`), el mismo curso generó cinco módulos y 15 lecciones con «Validación OK». Se aprobó Fase 2 y se abrió «Fase 3 de 8: Plan». La generación de planes de Hub quedó pendiente de guardar la agenda y el recorrido híbrido. Pasaron 103 pruebas de fuentes, la suite de Temario y Plan, TypeScript, ESLint focalizado y OpenSpec.
+
+## Rechazo e iteración en el curso QA H17
+
+- Architect confirmó «Temario rechazado. Se conservaron los módulos y los comentarios». La acción del panel inició la iteración 2/5. La auditoría documental rechazó la nueva salida y la interfaz conservó los cuatro módulos anteriores y mostró el motivo.
+- El botón superior inició la iteración 3/5. Terminó con «Validación OK» y la recarga conservó la versión nueva. Ambas acciones respondieron y la recuperación fue posible sin descartar el temario.
+- El código de iteración incorporó el temario anterior como contexto de revisión y conserva los comentarios durante la reescritura documental. Una prueba comprueba ese contexto en ambos prompts y que solo el resultado válido recibe un comprobante documental.
+- Pasaron `test:course-sources` (109 pruebas), `test:syllabus-duration`, `typecheck`, `openspec:validate` y `git diff --check`.

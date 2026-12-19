@@ -4,7 +4,7 @@ import { generatedSessionMaterialsSchema, sessionMaterialsSchema } from "../type
 import { buildSessionDocuments } from "../services/delivery-documents";
 import { deliveryReadiness } from "../services/delivery-readiness";
 import { materialIssues } from "../lib/delivery-policy";
-import { buildEnginePreparation } from "../services/delivery-live-payload";
+import { buildEnginePreparation, buildHybridSessionTemplate } from "../services/delivery-live-payload";
 import { renderDeliveryExport } from "../services/delivery-export";
 import { documentFixture } from "./delivery-documents.fixture";
 import { z } from "zod";
@@ -38,6 +38,36 @@ test("valida instrumentos, fuentes y contingencias", () => {
   material.documents!.contingencies[0].blockId = "ajeno";
   material.documents!.instruments[0].sourceRefs = ["ajena"];
   assert.equal(materialIssues(plan, material, ["source"]).length, 3);
+});
+test("valida la longitud combinada de cada práctica antes de aprobar o preparar el envío", () => {
+  const { workspace, session, plan, material, context } = documentFixture();
+  const practice = material.activities[0];
+  practice.instructions = "a".repeat(999);
+  practice.template = "b".repeat(999);
+
+  assert.deepEqual(materialIssues(plan, material, ["source"]), []);
+  assert.equal(buildHybridSessionTemplate(workspace, session.id, context).practices[0].instructions.length, 2000);
+
+  practice.template += "b";
+  workspace.document.materialsApproval!.content = deliveryHash(workspace.document.materials);
+  assert.equal(sessionMaterialsSchema.safeParse(material).success, true);
+  assert.equal(deliveryReadiness(workspace.document, context).materialsReady, false);
+  const issues = materialIssues(plan, material, ["source"], false);
+  assert.match(issues[0], /Práctica 1.*2001.*2000/);
+  assert.throws(() => buildHybridSessionTemplate(workspace, session.id, context), error =>
+    error instanceof Error && error.message.startsWith(session.title) && error.message.includes(issues[0]));
+  assert.equal(practice.template.length, 1000);
+});
+test("la plantilla identifica un encabezado demasiado largo antes de publicar", () => {
+  const { workspace, session, material, context } = documentFixture();
+  material.concepts[0].title = "a".repeat(160);
+  const valid = buildHybridSessionTemplate(workspace, session.id, context);
+  assert.equal(valid.preparation.documents?.find(document => document.kind === "participant_material")
+    ?.participant_sections[0].heading.length, 160);
+
+  material.concepts[0].title += "b";
+  assert.throws(() => buildHybridSessionTemplate(workspace, session.id, context),
+    /Material del participante, sección 1 de participantes: acorta el encabezado a 160 caracteres/);
 });
 test("cambiar documento, plan o fuentes invalida aprobación", () => {
   const { workspace, context, material, plan } = documentFixture();

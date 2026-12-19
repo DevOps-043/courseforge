@@ -44,3 +44,11 @@ Antes del piloto: aplicar `supabase/migrations/20261121010000_coordinated_materi
 Se conserva el código del auditor desde `validateSourceGrounding` hasta los adaptadores asíncrono, síncrono y el resumen del run. Se añade el evento `revision_contenido_rechazada` antes de propagar la excepción. Un catálogo común solo permite los cuatro códigos conocidos con texto fijo; un código desconocido no se copia al mensaje público.
 
 Verificación de esta corrección: 61 pruebas de sesiones, 79 de fuentes, 31 de generación asíncrona y 5 de recuperación aprobadas (176 sin repeticiones), con compilación TypeScript de sus suites. Incluye los cuatro rechazos a través del auditor real con proveedor simulado, ausencia de recibos rechazados y conservación de los códigos sin texto privado en los adaptadores. ESLint y `git diff --check` dirigidos aprobados. No cambia SQL ni inicia generación real. Los mensajes históricos permanecen iguales hasta un nuevo intento.
+
+## Vista previa del instructor en Materiales
+
+- Pasaron 20 pruebas de proyección, documentos y quizzes en el workspace web. Cubren borradores fuera de límites de entrega y exclusión de notas y respuestas en las vistas públicas.
+- Pasaron los cinco estados de la revisión de Producción en la prueba de renderizado.
+- Pasaron las comprobaciones de Chrome con datos simulados en Materiales de sesiones y en el flujo híbrido. Se comprobaron apertura por teclado, notas y respuestas, acceso a la versión desactualizada, sesión pendiente, editor existente y ausencia de desbordamiento a 375 px. Se revisaron capturas locales de móvil y escritorio.
+- La vista consulta el snapshot ya autorizado y conserva los comandos existentes. La comprobación autenticada en staging queda pendiente.
+- La compuerta `npm run verify:pr` pasó las etapas previas y llegó a 147 de 148 pruebas aprobadas en entrega. Se reprodujo el fallo anterior de carga reanudable de MP4, fuera de la vista de materiales.

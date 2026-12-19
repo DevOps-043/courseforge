@@ -2,6 +2,7 @@ import type { AgendaSession, CurriculumLesson, DeliveryConfig, DeliveryDocument,
 import { routeIssues, hybridPlanIssues } from "./hybrid-route";
 import { hybridScheduleIssues, sessionReviewIssues } from "./session-quality";
 import { sessionQuizIssues } from "./session-quiz-policy";
+import { practiceLengthIssues } from "./delivery-practice-policy";
 
 /** QA es derivado de la versión y las fuentes actuales. Solo se persiste el contenido validado. */
 export function reviewSessionMaterials(document: DeliveryDocument, session: AgendaSession, material: SessionMaterials, sourceIds: string[], lessons?: CurriculumLesson[]) {
@@ -53,7 +54,10 @@ export function planIssues(session: AgendaSession, plan: SessionPlan, config: De
   return issues;
 }
 export function materialIssues(plan: SessionPlan, material: SessionMaterials, sourceIds: string[], requireQuizzes = true) {
-  const issues: string[] = sessionQuizIssues(plan, material, sourceIds, requireQuizzes);
+  const issues = [
+    ...sessionQuizIssues(plan, material, sourceIds, requireQuizzes),
+    ...practiceLengthIssues(material.activities),
+  ];
   const knownSources = new Set(sourceIds);
   const refs = [...material.concepts, ...material.activities, ...material.slides].flatMap(item => item.sourceRefs);
   if (refs.some(ref => !knownSources.has(ref))) issues.push("El contenido cita fuentes no aprobadas o ajenas.");

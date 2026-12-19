@@ -145,10 +145,17 @@
 .agendaAlert { border-left: 4px solid var(--engine-accent-strong); }
 .agendaAlert a { text-decoration: underline; }
 .editor h3, .assignmentList legend { font-size: 17px; font-weight: 600; }
-.moduleGroup h4 { font-weight: 600; }
+.moduleGroup > summary { cursor: pointer; overflow-wrap: anywhere; }
+.moduleGroup > summary small { margin-inline-start: 8px; color: var(--engine-text-muted); }
+.moduleGroup[open] > summary { margin-bottom: 12px; }
+.agendaNavigation { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.agendaNavigation a, .routeResult a { text-decoration: underline; text-underline-offset: 3px; }
+.routeResult { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--engine-border); border-radius: 12px; }
+.routeResult .sessionTitle { overflow-wrap: anywhere; }
+.assignmentList, .routeResult h3 { scroll-margin-top: 16px; }
 .assignmentList select, .moduleGroup select { max-width: 100%; width: 100%; min-width: 0; padding: 10px; color: var(--engine-text); background: var(--engine-canvas); border: 1px solid var(--engine-border); border-radius: 8px; }
 .moduleGroup select:focus-visible, .assignmentList select:focus-visible { outline: 2px solid var(--engine-accent-strong); outline-offset: 3px; }
-.assignmentRow summary { cursor: pointer; }
+.assignmentRow summary { cursor: pointer; overflow-wrap: anywhere; }
 .assignmentRow [role="alert"] { grid-column: 1 / -1; font-weight: 600; }
 .agendaFilters, .destinationHelp { display: grid; gap: 12px; }
 .destinationHelp strong { display: block; color: var(--engine-text); }

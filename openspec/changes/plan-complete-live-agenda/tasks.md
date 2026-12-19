@@ -1,0 +1,5 @@
+- [x] Exponer AGENDA y preservar el editor local.
+- [x] Validar cobertura, configuración, identificadores protegidos y recorrido híbrido.
+- [x] Exportar agenda síncrona y proponer entrega conjunta cuando los destinos son inequívocos.
+- [x] Probar contratos y documentar la secuencia entre aplicaciones.
+- [ ] Verificar en piloto autorizado con cuenta docente y proveedores reales.

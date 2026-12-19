@@ -1,3 +1,4 @@
+import { academyAgenda } from "../lib/agenda-targets";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {load} from "../../../app/login/__tests__/source-test-loader";
@@ -61,7 +62,8 @@ test("reutiliza una preparación aprobada en dos aulas y distingue la revisión 
   const { workspace, target } = fixture();
   let ready = true;
   const posts: ReturnType<typeof buildEnginePreparation>[] = [];
-  const { deliverLivePreparation } = load<typeof import("../services/delivery-live")>(
+  const proposals: unknown[] = [];
+  const { deliverLivePreparation, sendLiveAgenda } = load<typeof import("../services/delivery-live")>(
     "src/domains/course-delivery/services/delivery-live.ts",
     {
       "../../course-sources/course-source-publication": { assertCourseSourcePublication: async () => null },
@@ -69,19 +71,29 @@ test("reutiliza una preparación aprobada en dos aulas y distingue la revisión 
       "./delivery-access": { requireDeliveryAccess: async () => ({
         admin: {}, tenant: { userId: id(6), organizationId: id(3), organizationSlug: target.organization_slug },
       }) },
-      "./delivery-repository": { readDeliveryWorkspace: async () => workspace, readDeliveryContext: async () => undefined },
+      "./delivery-repository": { readDeliveryWorkspace: async () => workspace, readDeliveryContext: async () => ({ title: "Curso", sources: [{ id: "source", lessonId: "lesson-1" }] }) },
       "./delivery-readiness": { deliveryReadiness: () => ({ materialsReady: ready }) },
       "../config/delivery-enabled": { deliveryEnabled: () => true },
       "./delivery-live-payload": { buildEnginePreparation },
+      "../lib/agenda-targets": { academyAgenda },
       "../types/engine-preparation.contract": {},
       "../types/engine-session-documents.contract": { ENGINE_PREPARATION_MAX_BYTES: 256 * 1024 },
     },
     { Uint8Array, AbortSignal, fetch: async (_url: URL, options: { body: string }) => {
+      const payload = JSON.parse(options.body);
+      if (payload.type === "agenda") {
+        proposals.push(payload);
+        return Response.json({ artifact_id: payload.artifact_id, revision: payload.revision });
+      }
       const post = JSON.parse(options.body) as ReturnType<typeof buildEnginePreparation>;
       posts.push(post);
       return Response.json({ delivered: true, session_id: post.session_id, engine_revision: post.manifest.revision });
     } },
   );
+  await sendLiveAgenda(workspace.artifact_id, workspace.revision);
+  assert.deepEqual(proposals, [{ type: "agenda", actor_id: id(6), organization_slug: "empresa",
+    artifact_id: id(1), revision: 7, title: "Curso", agenda: academyAgenda(workspace.document.agenda) }]);
+  await assert.rejects(sendLiveAgenda(workspace.artifact_id, 6), /revisión/);
   const second = { ...target, session_id: id(7) };
   for (const destination of [target, second]) {
     assert.equal((await deliverLivePreparation(workspace.artifact_id, workspace.revision, id(2), destination)).sessionId, destination.session_id);
@@ -91,6 +103,8 @@ test("reutiliza una preparación aprobada en dos aulas y distingue la revisión 
   assert.deepEqual(posts[1].manifest, posts[0].manifest);
   await assert.rejects(deliverLivePreparation(workspace.artifact_id, workspace.revision - 1, id(2), second), /Actualiza el estado/);
   ready = false;
+  await assert.rejects(sendLiveAgenda(workspace.artifact_id, 7), /aprobación/);
+  assert.equal(proposals.length, 1);
   await assert.rejects(deliverLivePreparation(workspace.artifact_id, workspace.revision, id(2), second), /aprueba los materiales/);
   assert.equal(posts.length, 2);
 });

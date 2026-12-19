@@ -4,11 +4,14 @@ import { EngineSelect } from "@/components/ui/EngineSelect";
 import { useState } from "react";
 import type { CourseDeliveryController } from "../hooks/useCourseDelivery";
 import styles from "./delivery-ui.module.css";
+import { deliverySessionPreview } from "../lib/delivery-session-preview";
+import { DeliveryPreviewSections } from "./DeliveryPreviewSections";
 import { DeliveryQuizEditor } from "./DeliveryQuizEditor";
 import { sessionQuizzesSchema, type SessionQuiz } from "../types/session-quiz.schemas";
 import { hybridPlanIssues } from "../lib/hybrid-route";
 import { planIssues, reviewSessionMaterials } from "../lib/delivery-policy";
-import type { SessionPlan } from "../types/delivery.schemas";
+import type { SessionMaterials, SessionPlan } from "../types/delivery.schemas";
+import { practiceLengthIssues } from "../lib/delivery-practice-policy";
 
 const LABELS: Record<string, string> = {
   taskCount: "Tareas complejas", exchangeFiles: "Intercambio de archivos", quizMinutes: "Minutos de quiz",
@@ -51,6 +54,20 @@ function ContentFields({ value, onChange, label }: { value: EditableValue; onCha
   </label>;
   return <label className={styles.field}>{label}<textarea rows={value.length > 180 ? 5 : 2} value={value} onChange={event => onChange(event.target.value)} /></label>;
 }
+function InstructorMaterialPreview({ controller, sessionId }: { controller: CourseDeliveryController; sessionId: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const sections = expanded ? deliverySessionPreview(controller.snapshot!.workspace, sessionId, "facilitator") : [];
+  return <details className={styles.fieldGroup} onToggle={event => setExpanded(event.currentTarget.open)}>
+    <summary>Vista previa del material del instructor</summary>
+    {expanded && <div className={styles.previewContent + " mt-3"}>
+      {sections.length > 0 ? <>
+        <p>Versión guardada de la sesión. Guarda tus cambios para verlos aquí.</p>
+        <DeliveryPreviewSections sections={sections} />
+      </> : <p role="status">Falta el plan guardado para mostrar la guía del instructor.</p>}
+    </div>}
+  </details>;
+}
+
 function SessionEditor({ controller, kind, sessionId, initial, plan, sources }: { controller: CourseDeliveryController; kind: "PLAN" | "MATERIALS"; sessionId: string; initial: EditableValue; plan?: SessionPlan; sources: { id: string; title: string }[] }) {
   const [value, setValue] = useState<EditableValue>(() => {
     if (kind !== "PLAN" || !plan || controller.snapshot!.workspace.document.config.mode !== "HYBRID") return initial;
@@ -64,6 +81,9 @@ function SessionEditor({ controller, kind, sessionId, initial, plan, sources }: 
   const record = value as Record<string, EditableValue>;
   const { quizzes: quizValues, ...otherFields } = record;
   const quizzes = (quizValues || []) as unknown as SessionQuiz[];
+  const practiceIssues = kind === "MATERIALS"
+    ? practiceLengthIssues((value as unknown as SessionMaterials).activities)
+    : [];
   async function save() {
     setError("");
     if (kind === "MATERIALS" && !sessionQuizzesSchema.safeParse(quizzes).success) {
@@ -74,6 +94,7 @@ function SessionEditor({ controller, kind, sessionId, initial, plan, sources }: 
     catch (failure) { setError(failure instanceof Error ? failure.message : "No se pudo guardar la sesión. Conserva los cambios y reintenta."); }
   }
   return <div className={styles.sessionBody}>
+    {kind === "MATERIALS" && <InstructorMaterialPreview controller={controller} sessionId={sessionId} />}
     {asyncQuiz && kind === "PLAN" && plan && <label className={styles.field}>Lección de Academy para el quiz
       <select value={String(record.quizLessonId || "")} onChange={event => setValue({ ...record, quizLessonId: event.target.value })}>
         <option disabled value="">Elige una lección vinculada</option>
@@ -95,15 +116,16 @@ function SessionEditor({ controller, kind, sessionId, initial, plan, sources }: 
           </label>)}
       </fieldset>)}
     <ContentFields value={kind === "MATERIALS" ? otherFields : value} onChange={next => setValue(kind === "MATERIALS" ? { ...(next as Record<string, EditableValue>), ...(quizValues !== undefined ? { quizzes: quizValues } : {}) } : next)} label={kind === "PLAN" ? "Conducción de la sesión" : "Contenido y preparación"} />
+    {practiceIssues.length > 0 && <p role="status">{practiceIssues.join(" ")}</p>}
     {error && <p role="alert">{error}</p>}
-    <div className={styles.actions}><button type="button" disabled={controller.busy} onClick={() => void save()}>Guardar cambios de sesión</button>
+    <div className={styles.actions}><button type="button" disabled={controller.busy || practiceIssues.length > 0} onClick={() => void save()}>Guardar cambios de sesión</button>
     <button type="button" disabled={controller.busy} onClick={() => { void controller.command({ action: "REGENERATE", operation: kind, sessionId } as Parameters<typeof controller.command>[0]).catch(() => {}); }}>Marcar para regenerar conservando esta versión</button></div></div>;
 }
 export function DeliveryContentEditor({ controller, kind }: { controller: CourseDeliveryController; kind: "PLAN" | "MATERIALS" }) {
   const document = controller.snapshot!.workspace.document;
   return <div className={styles.editor}>{!document.agenda.length && <p>La edición estará disponible cuando generes la agenda de sesiones.</p>}{document.agenda.map(session => {
     const content = kind === "PLAN" ? document.plans[session.id] : document.materials[session.id];
-    const stale = (kind === "PLAN" ? document.stalePlans : document.staleMaterials).includes(session.id);
+    const stale = content && (document.stalePlans.includes(session.id) || (kind === "MATERIALS" && document.staleMaterials.includes(session.id)));
     const material = document.materials[session.id];
     const missingQuizzes = kind === "MATERIALS" && material && !material.quizzes?.length;
     const sourceIds = [...new Set(material ? [...material.concepts, ...material.activities, ...material.slides, ...(material.quizzes || [])].flatMap(item => item.sourceRefs) : [])];
@@ -117,6 +139,7 @@ export function DeliveryContentEditor({ controller, kind }: { controller: Course
       {warnings.length > 0 && <aside role="status"><strong>Revisión de la versión guardada</strong>
         <ul>{warnings.map(message => <li key={message}>{message}</li>)}</ul>
       </aside>}
+      {kind === "MATERIALS" && !content && <p className={styles.sessionBody}>Todavía no hay materiales del instructor guardados para esta sesión.</p>}
       {content && <SessionEditor key={controller.snapshot!.workspace.revision} controller={controller} kind={kind} sessionId={session.id} initial={content as unknown as EditableValue} plan={document.plans[session.id]} sources={sources} />}
     </details>;
   })}</div>;

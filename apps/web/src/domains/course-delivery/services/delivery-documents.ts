@@ -6,8 +6,13 @@ import type { DeliveryContext } from "./delivery-repository";
 
 type Section = { heading: string; body: string };
 const section = (heading: string, body: string): Section => ({ heading, body });
-/** Deriva las salidas comunes del contenido aprobado y conserva las secciones reservadas. */
-export function buildSessionDocuments(
+/** Valida los documentos que se incluyen en el paquete de entrega. */
+export function buildSessionDocuments(...args: Parameters<typeof composeSessionDocuments>): EngineSessionDocument[] {
+  return composeSessionDocuments(...args).map(document => engineSessionDocumentSchema.parse(document));
+}
+
+/** Compone los documentos también para revisar borradores que aún requieren corrección. */
+export function composeSessionDocuments(
   workspace: DeliveryWorkspace,
   session: AgendaSession,
   plan: SessionPlan,
@@ -32,12 +37,12 @@ export function buildSessionDocuments(
     applicable = true,
     reason = "",
   ): EngineSessionDocument {
-    return engineSessionDocumentSchema.parse({
+    return {
       id: `${session.id}:${kind}`, kind, title: ENGINE_DOCUMENT_LABELS[kind],
       applicable, reason, block_ids: blocks, source_refs: sourceRefs,
       participant_sections: applicable ? participantSections : [],
       facilitator_sections: applicable ? facilitatorSections : [],
-    });
+    };
   }
   const agenda = workspace.document.agenda.map(item => section(item.title,
     `${item.minutes} min\n${item.objectives.join("\n")}\nEvidencia prevista: ${item.evidence}`));

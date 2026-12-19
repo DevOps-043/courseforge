@@ -15,6 +15,7 @@ import { assertAcademyMaterialsCurrent } from "./academy-scope.server";
 import { deliveryReadiness, planContentHash, sessionPlanInputHash, sessionMaterialInputHash } from "./delivery-readiness";
 import { updateInstructionalPlanStatusAction } from "../../plan/actions/plan.actions";
 import { applyMaterialsQaDecisionAction, submitMaterialsToQaAction } from "../../materials/actions/materials.actions";
+import { buildHybridSessionTemplate } from "./delivery-live-payload";
 
 function requireValid(issues: string[]) { if (issues.length) throw new Error(issues.join(" ")); }
 
@@ -173,6 +174,7 @@ export async function approveDelivery(admin: SupabaseClient, workspace: Delivery
       if (!document.materials[session.id].documents) throw new Error(`Actualiza los documentos de ${session.title} antes de aprobar materiales.`);
       requireValid(reviewSessionMaterials(document, session, document.materials[session.id],
         sessionSources(session, context.sources).map(source => source.id), context.lessons).qa_metadata.warnings);
+      buildHybridSessionTemplate(workspace, session.id, context);
     }
   }
   // Una intención de aprobación coordina las acciones QA existentes, sin reemplazar
@@ -217,16 +219,18 @@ export async function approveDelivery(admin: SupabaseClient, workspace: Delivery
 }
 export interface DeliveryRunUnit { id: string; ready: boolean; model?: string; error?: string; attempts?: number; generating?: boolean; retryable?: boolean }
 export interface DeliveryRunSnapshot {
+  locked?: string[];
   document: DeliveryWorkspace["document"];
   context: Pick<DeliveryContext, "title" | "modules" | "lessons" | "syllabusHash" | "nexusHash" | "sourcesHash" | "sources">;
   settings: Awaited<ReturnType<typeof resolveDeliverySettings>>;
 }
-export async function reserveDeliveryRun(admin: SupabaseClient, workspace: DeliveryWorkspace, operation: DeliveryOperation) {
+export async function reserveDeliveryRun(admin: SupabaseClient, workspace: DeliveryWorkspace, operation: DeliveryOperation, locked: string[] = []) {
   const context = await readDeliveryContext(admin, workspace.artifact_id, workspace.organization_id);
   const document = workspace.document;
   if (document.config.mode === "NEXUS") throw new Error("Selecciona modalidad sincrónica o híbrida antes de generar sesiones.");
   if (!context.syllabusApproved) throw new Error("Aprueba el temario antes de generar sesiones.");
-  if (operation === "AGENDA" && document.config.mode === "HYBRID" && document.hybridRoute) throw new Error("Edita el recorrido híbrido guardado antes de sustituir su distribución.");
+  if (locked.length && (operation !== "AGENDA" || document.syllabusHash !== context.syllabusHash ||
+    locked.some(id => !document.agenda.some(item => item.id === id)))) throw new Error("Revisa las sesiones protegidas y el temario vigente.");
   if (!context.lessons.length || context.lessons.length > DELIVERY_LIMITS.lessons) throw new Error("El temario supera los límites de lecciones admitidos o está vacío.");
   if (operation === "AGENDA" && (document.config.sessionCount || context.modules.length) > DELIVERY_LIMITS.sessions) throw new Error("Configura una cantidad de sesiones dentro del límite antes de generar la agenda.");
   if (operation !== "AGENDA" && document.syllabusHash !== context.syllabusHash) throw new Error("Regenera la agenda: el temario cambió.");
@@ -241,6 +245,7 @@ export async function reserveDeliveryRun(admin: SupabaseClient, workspace: Deliv
     }
   }
   const snapshot: DeliveryRunSnapshot = {
+    locked,
     document: structuredClone(document),
     context: { title: context.title, modules: context.modules, lessons: context.lessons, syllabusHash: context.syllabusHash, nexusHash: context.nexusHash, sourcesHash: context.sourcesHash, sources: context.sources },
     settings: await resolveDeliverySettings(admin, workspace.organization_id, operation),

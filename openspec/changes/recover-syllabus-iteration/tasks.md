@@ -3,3 +3,4 @@
 - [x] Verificar casos controlados y documentar límites.
 
 - [ ] Verificar el recorrido en un entorno autorizado con Supabase y el worker reales.
+- [x] Alinear los criterios documentales de Temario y permitir una reescritura guiada por el auditor en ambos puntos de generación.

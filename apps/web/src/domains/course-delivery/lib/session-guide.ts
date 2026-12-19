@@ -4,6 +4,7 @@ import { displayText } from "./session-quality";
 export const phases = ["Pre-sesión", "Consola en vivo", "Post-sesión"] as const;
 export interface SessionPreviewSection {
   title: string;
+  reserved?: boolean;
   body?: string;
   points?: string[];
   phase?: typeof phases[number];

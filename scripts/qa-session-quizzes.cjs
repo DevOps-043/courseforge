@@ -4,6 +4,7 @@ const { createServer } = require('node:http');
 const { createRequire } = require('node:module');
 const { resolve } = require('node:path');
 const { readFileSync, mkdirSync } = require('node:fs');
+const { documentFixture } = require('../apps/web/.tmp/course-delivery-tests/src/domains/course-delivery/__tests__/delivery-documents.fixture.js');
 const { build } = require('esbuild');
 const { compile } = require('@tailwindcss/node');
 const { Scanner } = require('@tailwindcss/oxide');
@@ -20,8 +21,10 @@ async function main() {
     import{sessionMaterialsSchema}from'./apps/web/src/domains/course-delivery/types/delivery.schemas';
     import styles from './apps/web/src/domains/course-delivery/components/delivery-ui.module.css';
     const id='10000000-0000-4000-8000-000000000001';
-    const material={concepts:[{title:'Evidencia',explanation:'Revisar',example:'Caso',misconceptions:[],sourceRefs:['source']}],activities:[{id:'block',title:'Caso',instructions:'Resuelve',template:'Plantilla',answer:'Reservada',criteria:['Justifica'],sourceRefs:['source']}],slides:[{title:'Tema',points:['Evidencia'],notes:'Reservadas',sourceRefs:['source']}],preparation:{understand:'Comprender',explain:'Explicar',conduct:'Conducir',deepen:'Profundizar',expand:'Ampliar'}};
-    const document={config:{mode:'SYNCHRONOUS'},agenda:[{id,title:'Sesión de QA',minutes:60,coverage:[{lessonId:'lesson'}]}],plans:{[id]:{blocks:[{id:'block',purpose:'Aplicar evidencia',minutes:60}],nexusLinks:[]}},materials:{[id]:material},staleMaterials:[],stalePlans:[]};
+    const document=${JSON.stringify(documentFixture().workspace.document)};
+    const material=document.materials[id];
+    delete material.quizzes;
+    document.agenda[0].title='Sesión de QA';
     let render;window.qa={calls:0,fail:false,saved:null,showSecond:()=>{const second='10000000-0000-4000-8000-000000000002';document.agenda.push({...document.agenda[0],id:second,title:'Otra sesión de QA'});document.plans[second]=document.plans[id];document.materials[second]=structuredClone(window.qa.saved);render()}};
     const controller={busy:false,snapshot:{workspace:{revision:1,document},sourceOptions:[{id:'source',title:'Guía de evidencia',lessonId:'lesson'}]},command:async command=>{window.qa.calls++;if(window.qa.fail)throw Error('Guardado simulado no disponible. Reintenta.');sessionMaterialsSchema.parse(command.value);window.qa.saved=command.value;document.materials[id]=command.value;controller.snapshot.workspace.revision++;render();return{revision:controller.snapshot.workspace.revision}}};
     window.qa.preview=()=>{
@@ -52,6 +55,23 @@ async function main() {
     await page.waitForFunction(() => document.body.textContent.includes('Quizzes pendientes'));
     await page.click('details > summary');
     const click = text => page.evaluate(text => { const button = [...document.querySelectorAll('button')].find(button => button.textContent.trim() === text); if (!button) throw Error(text); button.click(); }, text);
+    const instructorSummary = 'details details > summary';
+    await page.focus(instructorSummary);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => [...document.querySelectorAll('article')].some(article => article.textContent.includes('NOTA_RESERVADA')));
+    const preview = await page.evaluate(() => [...document.querySelectorAll('article')].map(article => article.textContent).join(' '));
+    for (const marker of ['NOTA_RESERVADA', 'SOLUCION_RESERVADA', 'RESPUESTA_RESERVADA', 'Falla de red']) {
+      assert.ok(preview.includes(marker), marker);
+    }
+    assert.equal(await page.evaluate(() => window.qa.calls), 0);
+    await page.setViewport({ width: 375, height: 900 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.screenshot({ path: resolve(output, 'instructor-preview-mobile.png'), fullPage: true });
+    await page.setViewport({ width: 1280, height: 1000 });
+    await page.screenshot({ path: resolve(output, 'instructor-preview.png'), fullPage: true });
+    await page.focus(instructorSummary);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => ![...document.querySelectorAll('article')].some(article => article.textContent.includes('NOTA_RESERVADA')));
     await page.screenshot({ path: resolve(output, 'historico.png'), fullPage: true });
     await click('Agregar pregunta'); await click('Guardar cambios de sesión');
     await page.waitForFunction(() => document.querySelector('[role=alert]')?.textContent.includes('Revisa los quizzes'));

@@ -110,4 +110,5 @@ export interface SyllabusRow extends TemarioEsp02 {
   iteration_count?: number;
   created_at?: string;
   updated_at?: string;
+  source_evidence_id?: string | null;
 }

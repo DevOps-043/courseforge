@@ -204,9 +204,9 @@ export function SyllabusGenerationContainer({
 
     // Keep the saved view intact on failure; the viewer retains the editable draft.
     setError(null);
-    await syllabusService.updateModules(artifactId, modules);
+    const contentVersion = await syllabusService.updateModules(artifactId, modules, temario.content_version);
     onSyllabusSaved?.();
-    setTemario(buildTemarioForReview({ ...temario, modules }, route, initialObjetivos));
+    setTemario(buildTemarioForReview({ ...temario, modules, content_version: contentVersion ?? temario.content_version }, route, initialObjetivos));
 
     try {
       await markDownstreamDirtyAction(artifactId, 2, "Temario");

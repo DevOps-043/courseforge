@@ -12,7 +12,7 @@ export function deliverySessionPreview(workspace: DeliveryWorkspace, sessionId: 
   const material = document.materials[sessionId];
   const plan = document.plans[sessionId];
   if (!session || !material || !plan) return [];
-  if (audience === "facilitator") return sessionGuide(session, plan, material, academyQuizzes(workspace.document.config));
+  if (audience === "facilitator") return sessionGuide(session, plan, material, academyQuizzes(workspace.document.config)).map(section => ({ ...section, reserved: true }));
   const content = participantMaterials(material);
   const sections: SessionPreviewSection[] = [];
   function add(title: string, body: string, points: string[] = []) {

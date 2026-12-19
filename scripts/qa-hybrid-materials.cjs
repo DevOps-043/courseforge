@@ -5,6 +5,7 @@ const {createRequire}=require('node:module');
 const {resolve}=require('node:path');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {build}=require('esbuild');
+const {documentFixture}=require('../apps/web/.tmp/course-delivery-tests/src/domains/course-delivery/__tests__/delivery-documents.fixture.js');
 const {compile}=require('@tailwindcss/node');
 const {Scanner}=require('@tailwindcss/oxide');
 const puppeteer=createRequire(resolve('apps/web/tools/controlled-hyperframes/package.json'))('puppeteer');
@@ -17,10 +18,10 @@ async function main(){
     'hooks/useMaterials':hooks,
     'materials.service':`export const materialsService={getLessonComponents:async()=>[]}`,
     'pipeline-dirty-actions':`export async function dismissUpstreamDirtyAction(){}`,
-    'DeliveryContentEditor':`export function DeliveryContentEditor(){return null}`,
     'DeliveryLivePanel':`export function DeliveryLivePanel(){return null}`,
     'DeliveryAgendaEditor':`export function DeliveryAgendaEditor(){return null}`,
     'DeliveryConfigurationFields':`export function DeliveryConfigurationFields(){return null}`,
+    'HybridPublicationPreflight':`export function HybridPublicationPreflight(){return null}`,
     'HybridRouteEditor':`export function HybridRouteEditor(){return null}`,
     'MaterialDetailsModal':`export function MaterialDetailsModal(){return null}`,
   };
@@ -33,7 +34,11 @@ async function main(){
     window.qa={hubCalls:0,academyCalls:0,retries:0,academy:{materials:null,loading:false,isGenerating:false,isValidating:false,isApproved:false,isReadyForQA:false,isStartingGeneration:false,generationStuckInfo:null,error:null,actionError:null,
       startGeneration:async()=>{window.qa.academyCalls++;window.qa.academy.materials={state:'PHASE3_GENERATING',lessons};window.qa.academy.isGenerating=true;render()},
       runFixIteration:async(id)=>{window.qa.retries++;lessons.find(x=>x.id===id).state='GENERATING';render()},refresh:async()=>{},validateLesson:async()=>{},markLessonForFix:async()=>{},forceResetGeneration:async()=>{}}};
-    const delivery={artifactId:'course',busy:false,error:'',refresh:async()=>{},snapshot:{enabled:true,syllabusApproved:true,canReview:false,settings:[],lessons:[],readiness:{planReady:true,materialsReady:false},workspace:{revision:1,document:{config:{mode:'HYBRID'},agenda:[{id:first,title:'Sesión pendiente'}]}},run:null},command:async()=>{window.qa.hubCalls++;delivery.error='Fallo simulado al iniciar Hub';render();throw Error('Fallo simulado')}};
+    const deliveryDocument=${JSON.stringify(documentFixture().workspace.document)};
+    deliveryDocument.config.mode="HYBRID";
+    deliveryDocument.staleMaterials=[first];
+    deliveryDocument.agenda.push({...deliveryDocument.agenda[0],id:second,title:"Sesión pendiente"});
+    const delivery={artifactId:'course',busy:false,error:'',refresh:async()=>{},snapshot:{enabled:true,syllabusApproved:true,canReview:false,settings:[],lessons:[],readiness:{planReady:true,materialsReady:false},workspace:{revision:1,document:deliveryDocument},run:null},command:async()=>{window.qa.hubCalls++;delivery.error='Fallo simulado al iniciar Hub';render();throw Error('Fallo simulado')}};
     window.qa.setHubState=(status)=>{delivery.error='';delivery.snapshot.run={id:first,operation:'MATERIALS',status,retry_units:[],units:[{id:first,ready:status==='COMPLETED',error:status==='FAILED'?'UNSUPPORTED_OUTPUT':undefined,retryable:status==='FAILED'?false:true,attempts:1,generating:status==='RUNNING'}]};render()};
     const root=createRoot(document.getElementById('root'));function App(){const[,update]=React.useState(0);render=()=>update(x=>x+1);return <HybridMaterialsWorkspace artifactId='course' delivery={delivery}/>};root.render(<App/>);`}});
   const server=createServer((req,res)=>{if(req.url==='/bundle.js'){res.setHeader('Content-Type','text/javascript');res.end(bundle.outputFiles.find(f=>f.path.endsWith('.js')).text);return}if(req.url==='/style.css'){res.setHeader('Content-Type','text/css');res.end(css+bundle.outputFiles.filter(f=>f.path.endsWith('.css')).map(f=>f.text).join('\n'));return}res.end('<!doctype html><html lang="es" class="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/style.css"><body style="background:var(--engine-canvas);color:var(--engine-text)"><main id="root" style="max-width:1080px;margin:auto;padding:16px"></main><script src="/bundle.js"></script></body></html>')});
@@ -48,6 +53,17 @@ async function main(){
     await click('Asíncronos · Academy');await click('Lección con fallo');await page.screenshot({path:resolve(output,'academy-before-retry.png'),fullPage:true});await click('Reintentar pendientes');await page.waitForFunction(()=>window.qa.retries===1);
     assert.equal(await page.evaluate(()=>window.qa.academy.isGenerating),true);assert.equal(await page.evaluate(()=>window.qa.academy.materials.lessons[1].state),'GENERATING');
     await page.screenshot({path:resolve(output,'academy-running-retry.png'),fullPage:true});await click('Síncronos · Hub');assert.equal(await page.evaluate(()=>window.qa.academyCalls),1);
+    await page.click('section[aria-label="Materiales síncronos de Hub"] details > summary');
+    await page.waitForFunction(() => document.body.textContent.includes('versión anterior conservada'));
+    const previewSummary = 'section[aria-label="Materiales síncronos de Hub"] details details > summary';
+    await page.click(previewSummary);
+    await page.waitForFunction(() => [...document.querySelectorAll('article h4')].some(item => item.textContent.startsWith('Notas ·')));
+    assert.ok(await page.$eval('section[aria-label="Materiales síncronos de Hub"]', node => node.textContent.includes('NOTA_RESERVADA')));
+    assert.equal(await page.evaluate(() => window.qa.hubCalls), 1);
+    await page.screenshot({path:resolve(output,'instructor-preview.png'),fullPage:true});
+    await page.click(previewSummary);
+    await page.evaluate(() => [...document.querySelectorAll('summary')].find(item => item.textContent.includes('Sesión pendiente')).click());
+    await page.waitForFunction(() => document.body.innerText.includes('Todavía no hay materiales del instructor guardados'));
     for(const [state,label] of Object.entries({RUNNING:'Generando materiales síncronos',QUEUED:'Generación síncrona en cola',FAILED:'Generación síncrona finalizada con errores',COMPLETED:'Generación síncrona completada',PAUSED:'Generación síncrona en pausa',CANCELLED:'Generación síncrona cancelada'})){
       await page.evaluate(state=>window.qa.setHubState(state),state);await page.waitForFunction(label=>document.body.textContent.includes(label),{},label);
       if(state==='FAILED'){

@@ -5,6 +5,7 @@ import type { CourseDeliveryController } from "../hooks/useCourseDelivery";
 import type { DeliveryAudience } from "../services/delivery-export";
 import { phases } from "../lib/session-guide";
 import { deliverySessionPreview } from "../lib/delivery-session-preview";
+import { DeliveryPreviewSections } from "./DeliveryPreviewSections";
 import { DeliverySessionDeck } from "./DeliverySessionDeck";
 import { DeliverySessionBrolls } from "./DeliverySessionBrolls";
 import styles from "./delivery-ui.module.css";
@@ -22,15 +23,7 @@ function SessionPreview({ controller, sessionId, expanded }: { controller: Cours
   const workspace = controller.snapshot!.workspace;
   const sections = deliverySessionPreview(workspace, sessionId, audience);
   const label = AUDIENCES.find(item => item.id === audience)!.label;
-  const content = sections.filter(item => !item.phase || item.phase === phase).map((item, index) => <article key={`${audience}-${index}`} className={styles.previewSection}>
-    <h4>{item.title}</h4>
-
-    {item.body && <p>{item.body}</p>}
-    {item.points?.length ? <ul>{item.points.map((point, position) => <li key={position}>{point}</li>)}</ul> : null}
-    {item.details?.map((detail, position) => <details key={position}>
-      <summary>{detail.title}</summary><p>{detail.body}</p>
-    </details>)}
-  </article>);
+  const content = <DeliveryPreviewSections key={audience} sections={sections.filter(item => !item.phase || item.phase === phase)} />;
   return <div className={styles.sessionBody}>
     <div className={styles.previewAudiences} role="group" aria-label="Vista del material">
       {AUDIENCES.map(item => <button key={item.id} type="button" aria-pressed={audience === item.id} aria-controls={panelId} onClick={() => setAudience(item.id)}>{item.label}</button>)}

@@ -283,7 +283,7 @@ test("bounded model retries receive dialogue contract feedback instead of repeat
     return new Response(JSON.stringify({ status: "completed", output_text: generated, output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: generated, annotations: [] }] }] }), { headers: { "content-type": "application/json" } });
   };
   const input = { ...dialogueInput, fix_instructions: "Conserva el objetivo de audio original" };
-  const result = await generateWithRetry(input, "[dialogue test]", ["gpt-5-test"], runtime);
+  const result = await generateWithRetry(input, "[dialogue test]", ["gpt-6-luna"], runtime);
   assert.equal(result.success, true);
   assert.equal(prompts.length, 2);
   assert.match(prompts[0], /Contrato de identificadores DIALOGUE/);
@@ -525,7 +525,7 @@ test("Nexus revisa de nuevo el componente corregido y guarda solo contenido conf
   const result = await generateLessonMaterials({
     execution, supabase: database, lesson,
     generationContext: { artifactId: "artifact", lessonPlans: [{ lesson_id: "lesson-1", lesson_title: "Lección", module_title: "Módulo", components: [{ type: "DIALOGUE" }] }], lessonSources: [], requiresSources: true, documentary: true, videoDurationPolicy: resolveVideoDurationPolicy(undefined) },
-    logPrefix: "[Prueba documental]", models: ["gpt-5-test"], modelRuntimeConfig: runtime,
+    logPrefix: "[Prueba documental]", models: ["gpt-6-luna"], modelRuntimeConfig: runtime,
   });
   assert.deepEqual(result, { success: true });
   assert.deepEqual(reviews, [original.title, corrected.title]);

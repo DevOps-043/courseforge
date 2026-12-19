@@ -1,6 +1,6 @@
 import { DELIVERY_LIMITS as limits } from "../config/delivery.config";
 import type { AgendaSession, CurriculumLesson, DeliveryConfig, HybridRoute } from "../types/delivery.schemas";
-import { assignLessonDestination, type LessonDestination } from "./hybrid-lesson-assignment";
+import { assignLessonDestination, type LessonAssignmentTargets, type LessonDestination } from "./hybrid-lesson-assignment";
 
 export type AgendaDraft = { agenda: AgendaSession[]; route: HybridRoute };
 export type Destination = Exclude<LessonDestination, "PENDING">;
@@ -90,7 +90,8 @@ export function assignGroup(
   destination: Destination,
   config: DeliveryConfig,
   ids: string[],
-  targets?: { sessionIds?: string[]; blockId?: string },
+  targets?: LessonAssignmentTargets,
+  moduleLessons = group,
 ) {
   let next = draft;
   if (destination !== "SYNCHRONOUS" && !targets?.blockId && !next.route.some((item) => item.kind === "ASYNCHRONOUS")) {
@@ -99,8 +100,9 @@ export function assignGroup(
   if (destination !== "ASYNCHRONOUS" && !targets?.sessionIds && !next.agenda.length) {
     next = addSegment(next, "SYNCHRONOUS", config, ids[1], group);
   }
+  const assignmentTargets = { ...targets, moduleLessonIds: new Set(moduleLessons.map(lesson => lesson.id)) };
   for (const lesson of group) {
-    next = assignLessonDestination(next.agenda, next.route, lesson, destination, targets);
+    next = assignLessonDestination(next.agenda, next.route, lesson, destination, assignmentTargets);
   }
   return next;
 }

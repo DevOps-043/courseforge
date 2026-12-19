@@ -22,3 +22,26 @@ La validación con Supabase y modelos reales corresponde a la fase 5. Sin public
 ## Verificación de integración local
 
 Pasó `npm run verify:pr` con código 0, incluidas las 133 pruebas de impartición. La primera ejecución en sandbox falló al buscar el manifiesto en una ruta temporal. Se reprodujo con `node --test scripts/capture-background-deployment.test.mjs` y pasó fuera de la sandbox sin modificar el verificador. También pasó ESLint focalizado sobre la prueba ampliada del worker.
+
+## Reproducción con proveedor real (18 de diciembre de 2026)
+
+Se creó el curso híbrido «QA H1 — Gestión de solicitudes internas» (`940df7d1-1e20-42cd-af62-890e3e02ccd6`) en Architect. El TXT ficticio `manual-qa-h1.txt` mostró «Texto disponible» con la política «Solo mis archivos». La generación de Base terminó en `ESCALATED` con el mensaje de respaldo insuficiente. Tras reintentar, Architect volvió a mostrar el rechazo.
+
+El esquema anterior pedía afirmar por qué el curso era único comparado con otros y resultados transformacionales, aunque la política documental restringe las afirmaciones a las fuentes. Es una incompatibilidad comprobable en el contrato de generación. El detalle de la afirmación concreta rechazada por el proveedor no está disponible en la interfaz, por lo que la causa exacta de esa ejecución sigue sin confirmarse.
+
+Se alinearon el esquema de Base documental, las reglas del generador, las del auditor y la reescritura acotada. Se mantienen los campos, las citas literales obligatorias, los límites de recuperación y el rechazo de afirmaciones sin respaldo. Las 101 pruebas de fuentes del workspace web pasaron, incluida la selección de esquema documental frente al web y la validación del rechazo. El cambio es local y debe comprobarse nuevamente con el mismo curso y proveedor tras su despliegue autorizado.
+
+## Segunda iteración con despliegue autorizado
+
+Netlify publicó el commit `a3aff0df` (despliegue `6b256bcd16f295b57bf5a20c`). El mismo curso, con el mismo manual, pasó de `ESCALATED` a `GENERATING` y volvió a `ESCALATED` por respaldo insuficiente. Temario permaneció deshabilitado.
+
+Se comprobó que la regeneración desechaba la explicación del auditor, reutilizaba la plantilla inicial y forzaba el modelo que había generado la salida rechazada. El nuevo intento utiliza una instrucción documental específica, la salida anterior y la explicación acotada del auditor como datos no confiables, e intenta primero otro modelo configurado. La revisión posterior conserva todos los controles originales. La prueba simula una promesa cuantitativa sin respaldo, exige que la corrección reciba el motivo y verifica que ni el texto rechazado ni el diagnóstico se persistan.
+
+Pasaron las 101 pruebas de fuentes del workspace web, `npm run typecheck`, ESLint de los archivos modificados, `npm run openspec:validate` (87 elementos) y `git diff --check`.
+
+Netlify publicó el commit `a30e3426` (despliegue `6b256d9e1360276b114a2e52`). Se reintentó Base del mismo curso en producción sin cambiar el manual ni su propósito. Se observó `GENERATING` y posteriormente `APPROVED`. Tras recargar, persistieron tres propuestas de título, cinco objetivos y una descripción acordes al manual; la ficha mostraba «Fase 1 Aprobada», «Continuar a Estructura» y Temario habilitado. Esta aceptación verifica la generación documental real hasta Base. No se inició otra etapa ni se publicó el curso.
+## H17 · Edición de una Base aprobada
+
+Se creó el curso híbrido documental «QA H17 — Edición de Base documental» (`835828b0-f3eb-4e31-89ba-08a2911b1230`) con el mismo manual ficticio de H1. La generación de Base se aprobó, pero reformular el primer objetivo no persistía. Se confirmó que la acción de servidor rechazaba cualquier edición documental y recomendaba regenerar incluso cuando la Base ya estaba aprobada.
+
+La edición utiliza una nueva revisión completa de las fuentes, validación estructural compartida con la generación, recibo de contenido exacto y escritura condicionada a la versión leída. La interfaz conserva la edición y muestra el error cuando la revisión falla. Se ejecutaron 106 pruebas de fuentes, incluidas las de respaldo aceptado, rechazado y conflicto de versión. La prueba real posterior al despliegue sigue pendiente.

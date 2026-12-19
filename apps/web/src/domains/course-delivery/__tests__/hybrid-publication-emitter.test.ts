@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
 import { test } from "node:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { hybridThumbnailPath } from "../../publication/contracts/hybrid-publication-package";
 import { buildHybridPublicationPackage } from "../../publication/lib/hybrid-publication-payload";
 import { createHybridPublicationFileResolver, openHybridPublicationAsset } from "../../publication/lib/hybrid-publication-asset.server";
 import { HYBRID_ASSET_MAX_BYTES, HYBRID_VIDEO_MAX_BYTES } from "../../publication/contracts/hybrid-publication-preparation";
@@ -58,6 +59,38 @@ function input() {
     resolveFile: async () => { throw new Error("Archivo sin custodia"); },
   };
 }
+
+test("envía la portada opcional y rechaza URL externas o de otro artefacto", async () => {
+  const source = input();
+  const legacy = await buildHybridPublicationPackage(source);
+  assert.equal(legacy.course.thumbnail_url, undefined);
+  const { organization_id: orgId, artifact_id: artifactId } = legacy.source;
+  const host = "https://example.supabase.co";
+  const path = "organizations/" + orgId + "/artifacts/" + artifactId + "/" + id(123) + ".png";
+  const thumbnailUrl = host + "/storage/v1/object/public/thumbnails/" + path;
+  const withCover = (url: string) => ({ ...source, publication: {
+    ...source.publication, request: { ...source.publication.request, thumbnail_url: url },
+  } });
+  assert.equal(hybridThumbnailPath(thumbnailUrl, orgId, artifactId), path);
+  assert.equal((await buildHybridPublicationPackage(withCover(thumbnailUrl))).course.thumbnail_url, thumbnailUrl);
+  for (const url of [thumbnailUrl.replace(artifactId, id(442)), thumbnailUrl.replace(host, "https://other.example"),
+    thumbnailUrl + "?token=x", thumbnailUrl + "\n"]) {
+    await assert.rejects(buildHybridPublicationPackage(withCover(url)), /La portada no pertenece al taller/);
+  }
+});
+
+test("negocia portadas antes de aceptar la capacidad del receptor", async () => {
+  const request = { actor_id: id(1), organization_id: id(2), organization_slug: "empresa-prueba",
+    instructor_email: "instructor@example.test", course_thumbnail: true as const };
+  const response = { version: "2.0", instructor_id: id(3) };
+  const options = { base: "https://academy.example.test", key };
+  await assert.rejects(negotiateHybridPublication(request, {
+    ...options, fetch: async () => Response.json(response),
+  }), /no puede recibir la portada/);
+  assert.equal((await negotiateHybridPublication(request, {
+    ...options, fetch: async () => Response.json({ ...response, course_thumbnail: true }),
+  })).course_thumbnail, true);
+});
 
 test("arma el paquete desde currículo, tramo de Academy y preparación aprobada", async () => {
   const source = input();

@@ -11,9 +11,30 @@ El sistema SHALL conservar los campos del borrador documental, controlar cambios
 - **WHEN** el autor mueve una lección o solicita una iteración
 - **THEN** el movimiento conserva los identificadores y la iteración espera la respuesta de inicio antes de consultar el estado
 
+#### Scenario: Reordenar un temario documental (H-07)
+- **WHEN** el autor arrastra un módulo o una lección de un temario respaldado por documentos
+- **THEN** el sistema conserva las identidades y verifica las citas vigentes para emitir un recibo vinculado al nuevo orden
+- **AND** guarda el orden y su recibo conjuntamente, rechaza revisiones obsoletas y exige una nueva revisión documental si cambia el contenido o el respaldo pierde vigencia
+- **AND** al recargar se recupera el orden guardado
+
 #### Scenario: Preparar la entrega
 - **WHEN** el autor organiza la agenda
 - **THEN** identifica destinos por módulo y distingue la programación posterior en Academy
+
+#### Scenario: Deshacer varias altas seguidas en el borrador (H-09)
+- **WHEN** el autor añade una sesión de Hub y un tramo de Academy al recorrido híbrido
+- **THEN** puede deshacer ambas altas en orden inverso desde los controles para añadir tramos
+- **AND** el editor conserva el foco en los controles al añadir, y omite los tramos retirados individualmente del borrador
+
+#### Scenario: Revisar la distribución de un vistazo (H-10)
+- **WHEN** el autor abre la agenda híbrida o revisa una propuesta
+- **THEN** puede saltar al recorrido desde los controles de asignación y revisar las lecciones en módulos plegables
+- **AND** el recorrido muestra el nombre y el destino de cada tramo, junto con los conteos y las duraciones por modalidad
+
+#### Scenario: Elegir destinos y retomar una modalidad (H-11)
+- **WHEN** el autor reparte las lecciones entre Hub y Academy
+- **THEN** el editor explica los destinos con ejemplos y permite aplicar uno al módulo y ajustar cada lección
+- **AND** cuando incorpora una modalidad sin un tramo elegido, prioriza los tramos existentes con lecciones del mismo módulo y muestra la sesión de Hub cuando hay una sola
 
 #### Scenario: Trasladar con teclado
 - **WHEN** el autor usa las flechas en los extremos de un módulo

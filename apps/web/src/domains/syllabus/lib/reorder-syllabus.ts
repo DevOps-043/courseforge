@@ -15,14 +15,18 @@ export function adjacentPosition(modules: SyllabusModule[], from: Position, delt
   return { module: index, lesson: delta < 0 ? neighbor.lessons.length : 0 };
 }
 
-export function reorderSyllabus(modules: SyllabusModule[], from: Position, to: Position) {
+export function withSyllabusIdentities(modules: SyllabusModule[]) {
   // Los recorridos históricos usan la posición original como identificador implícito.
-  const next = modules.map((module, mi) => ({
+  return modules.map((module, mi) => ({
     ...module, id: module.id || `mod-${mi}`,
     lessons: module.lessons.map((lesson, li) => ({
       ...lesson, id: lesson.id || `lesson-${mi + 1}-${li + 1}`,
     })),
   }));
+}
+
+export function reorderSyllabus(modules: SyllabusModule[], from: Position, to: Position) {
+  const next = withSyllabusIdentities(modules);
   const source = next[from.module];
   const target = next[to.module];
   if (!source || !target) return modules;

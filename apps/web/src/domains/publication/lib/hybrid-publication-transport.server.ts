@@ -10,6 +10,7 @@ const capabilitiesSchema = z.object({
   version: z.literal(HYBRID_PUBLICATION_VERSION),
   instructor_id: z.uuid(),
   max_video_bytes: z.number().int().positive().optional(),
+  course_thumbnail: z.literal(true).optional(),
 }).strict();
 const capabilityRequestSchema = z.object({
   actor_id: z.uuid(),
@@ -17,6 +18,7 @@ const capabilityRequestSchema = z.object({
   organization_slug: z.string().max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   instructor_email: z.string().trim().toLowerCase().max(254).email(),
   large_video: z.literal(true).optional(),
+  course_thumbnail: z.literal(true).optional(),
 }).strict();
 
 type TransportOptions = { base?: string; key?: string; storageBase?: string; fetch?: typeof fetch; timeoutMs?: number };
@@ -100,7 +102,18 @@ export async function negotiateHybridPublication(
   options: TransportOptions = {},
 ) {
   const request = { type: "capabilities", ...capabilityRequestSchema.parse(input) };
-  return capabilitiesSchema.parse(await signedRequest(request, options));
+  const result = await signedRequest(request, options).catch((error: unknown) => {
+    if (input.course_thumbnail && error instanceof HybridPublicationHttpError &&
+        [400, 422, 503].includes(error.status)) {
+      throw new Error("Academy todavía no puede recibir la portada de este taller.");
+    }
+    throw error;
+  });
+  const capabilities = capabilitiesSchema.parse(result);
+  if (input.course_thumbnail && !capabilities.course_thumbnail) {
+    throw new Error("Academy todavía no puede recibir la portada de este taller.");
+  }
+  return capabilities;
 }
 
 export const hybridReceiptSchema = z.object({

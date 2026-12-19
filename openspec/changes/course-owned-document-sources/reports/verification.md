@@ -46,3 +46,10 @@ No se aplicó SQL remoto ni se desplegó. El piloto en staging queda pendiente,
 incluido el disparo periódico firmado en despliegues de rama y la recuperación
 tras interrumpir una invocación real. El verificador final de Base conserva su
 contrato y se revisará en la siguiente entrega.
+## Plan híbrido con el manual ficticio
+
+En «QA H1 — Gestión de solicitudes internas», Architect guardó cinco sesiones de 90 minutos y un recorrido compartido de 15 lecciones. Hub falló inicialmente con `CLAIM_NOT_IN_OUTPUT` y llegó a guardar tres planes con la selección de afirmaciones literales por índice. La recuperación ante `UNSUPPORTED_OUTPUT` permitió reanudar y guardar los dos restantes sin regenerar los tres ya guardados.
+
+Academy rechazó el plan completo incluso después de reescribirlo una vez. Con el despliegue `cbe70da1` (`6b25916173ec7ee1dba46333`), el worker auditó y corrigió cada módulo, guardó 15 lecciones y emitió un único recibo vinculado al plan consolidado. Se aprobó el plan conjunto y se abrió la fase 4, Fuentes. La prueba terminó en esa pantalla.
+
+Pasaron 105 pruebas de fuentes, 7 casos específicos de Hub, la suite de Temario y Plan, TypeScript, OpenSpec y `git diff --check`.

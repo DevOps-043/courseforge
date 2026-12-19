@@ -115,6 +115,7 @@ export default function PublicationClientView({
         buildInitialSelectedLessons(lessons, initialMappings, existingRequest),
     );
     const [isSaving, setIsSaving] = useState(false);
+    const [isUploadingCover, setIsUploadingCover] = useState(false);
     const [isPublishing, setIsPublishing] = useState(false);
     const [isResetting, setIsResetting] = useState(false);
     const [isResetModalOpen, setIsResetModalOpen] = useState(false);
@@ -162,7 +163,7 @@ export default function PublicationClientView({
     const missingSlug = !courseData.slug;
     const missingThumbnail = !hybrid && !courseData.thumbnail_url;
     const isMetadataComplete = !missingEmail && !missingSlug && !missingThumbnail;
-    const isReady = isMetadataComplete && publicationBlock === null && !awaitingAcademy;
+    const isReady = isMetadataComplete && publicationBlock === null && !awaitingAcademy && !isUploadingCover;
     const publicationStatus = hybrid
         ? existingRequest?.hybrid_receipt_status ?? (queued || isPublishSuccessModalOpen ? 'QUEUED'
             : existingRequest?.status && ['SENT', 'APPROVED', 'REJECTED'].includes(existingRequest.status)
@@ -271,6 +272,7 @@ export default function PublicationClientView({
     };
 
     const handleSaveDraft = async () => {
+        if (isUploadingCover) return;
         setIsSaving(true);
 
         try {
@@ -382,7 +384,7 @@ export default function PublicationClientView({
                 metadataRequiredCount={metadataRequiredCount}
                 selectedLessonsCount={hybrid ? requiredAcademyLessons - missingAcademyVideos.length : selectedLessons.size}
                 selectableLessonsCount={hybrid ? requiredAcademyLessons : selectableLessonsCount}
-                isSaving={isSaving}
+                isSaving={isSaving || isUploadingCover}
                 isPublishing={isPublishing}
                 isResetting={isResetting}
                 onReset={() => setIsResetModalOpen(true)}
@@ -419,8 +421,10 @@ export default function PublicationClientView({
                     <CourseDataForm
                         artifactId={artifactId}
                         hybrid={hybrid}
-                        initialData={courseData}
+                        data={courseData}
                         onDataChange={setCourseData}
+                        onUploadChange={setIsUploadingCover}
+                        disabled={isSaving || isPublishing || queued || awaitingAcademy}
                         lockedEmail={lockedEmail ?? undefined}
                     />
                 </aside>
@@ -444,7 +448,7 @@ export default function PublicationClientView({
                 missingDurations={missingDurations.map(lesson => lesson.title)}
                 blocker={publicationBlock || (missingEmail || missingSlug ? 'Completa el correo del instructor y el slug en los datos del curso.' : null)}
                 canSend={isReady}
-                busy={isSaving || isPublishing}
+                busy={isSaving || isPublishing || isUploadingCover}
             /> : <ConfirmationModal
                 isOpen={isPublishConfirmModalOpen}
                 onClose={() => setIsPublishConfirmModalOpen(false)}

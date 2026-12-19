@@ -1,5 +1,6 @@
 "use client";
 
+import { academyAgenda, matchAgendaTargets } from "../lib/agenda-targets";
 import { EngineSelect } from "@/components/ui/EngineSelect";
 import { useId, useRef, useState, type FormEvent } from "react";
 import type { CourseDeliveryController } from "../hooks/useCourseDelivery";
@@ -29,10 +30,61 @@ export function DeliveryLivePanel({controller}:{controller:CourseDeliveryControl
     catch(error){setFailed(true);setNotice(error instanceof Error?error.message:"No se confirmó la entrega.");}
     finally{pending.current=false;setPhase("idle");}
   }
+  async function sendAgenda() {
+    if (pending.current || !window.confirm("¿Enviar títulos, objetivos y duración a tu cuenta de Academy? Se actualizará la propuesta de este curso sin programar sesiones.")) return;
+    pending.current = true;
+    setFailed(false);
+    setPhase("delivering");
+    setNotice("");
+    try {
+      await controller.command({ action: "SEND_AGENDA" });
+      setNotice("Agenda disponible en In Live. Selecciona el curso de destino para revisar y aprobar el calendario.");
+    } catch (error) {
+      setFailed(true);
+      setNotice(error instanceof Error ? error.message : "No se confirmó la agenda.");
+    } finally { pending.current = false; setPhase("idle"); }
+  }
+  function exportAgenda() {
+    const agenda = academyAgenda(snapshot!.workspace.document.agenda);
+    const url = URL.createObjectURL(new Blob([JSON.stringify(agenda)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "agenda-soflia.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  const selectedCourse = targets.find(item => item.session_id === destination)?.course_id;
+  const matches = selectedCourse && snapshot.workspace.document.config.mode === "SYNCHRONOUS"
+    ? matchAgendaTargets(snapshot.workspace.document.agenda, targets, selectedCourse) : [];
+  async function deliverAll() {
+    if (pending.current || !matches.length || !window.confirm("¿Sustituir la preparación de todas las aulas indicadas con los materiales aprobados?")) return;
+    pending.current = true;
+    setPhase("delivering");
+    setFailed(false);
+    let completed = 0;
+    try {
+      for (const { sourceId, target } of matches) {
+        setNotice("Entregando " + (completed + 1) + " de " + matches.length + " · " + target.title);
+        await controller.command({ action: "DELIVER", sourceSessionId: sourceId, target: {
+          organization_slug: snapshot!.organizationSlug, session_id: target.session_id, course_id: target.course_id,
+        } });
+        completed++;
+      }
+      setNotice("Preparación entregada a todas las aulas.");
+    } catch (error) {
+      setFailed(true);
+      setNotice(completed + " entregas confirmadas. " + (error instanceof Error ? error.message : "Revisa las pendientes."));
+    } finally { pending.current = false; setPhase("idle"); }
+  }
   const busy = controller.busy || phase !== "idle";
   return <form onSubmit={event=>void deliver(event)} className={styles.transfer} aria-busy={phase !== "idle"}>
     <header><p className={styles.eyebrow}>Entrega al aula</p><h3>Prepara tu sesión en Hub</h3>
     <p>Elige un aula para enviar la preparación aprobada. Puedes elegir otra aula y usar el mismo contenido en una nueva edición. Las notas y respuestas quedan reservadas para instructores autorizados.</p></header>
+    {snapshot.workspace.document.config.mode === "SYNCHRONOUS" && <div>
+      <button type="button" className={styles.primary} disabled={busy} onClick={() => void sendAgenda()}>Enviar agenda completa a Academy</button>
+      <button type="button" onClick={exportAgenda} disabled={busy}>Descargar agenda para programar en Academy</button>
+      <p>En In Live, selecciona la agenda recibida o importa el archivo y aprueba las fechas del curso. El archivo solo incluye títulos, objetivos, duración e identificadores.</p>
+    </div>}
     <ol className={styles.transferSteps} aria-label="Recorrido de la preparación"><li>1. Architect · Preparar</li><li>2. Academy · Validar</li><li>3. Hub · Impartir</li></ol>
     <div className={styles.transferFields}>
       <div>
@@ -69,6 +121,11 @@ export function DeliveryLivePanel({controller}:{controller:CourseDeliveryControl
         />
       </div>
     </div>
+    {matches.length > 0 && <div>
+      <p>La agenda coincide con estas aulas del curso seleccionado. Comprueba cada destino antes de entregar.</p>
+      <ol>{matches.map(({target}) => <li key={target.session_id}>{target.title} · {new Date(target.starts_at).toLocaleString("es-MX")}</li>)}</ol>
+      <button type="button" className={styles.primary} disabled={busy} onClick={() => void deliverAll()}>Entregar toda la agenda a estas aulas</button>
+    </div>}
     <p>La entrega sustituye la preparación previa de la sesión elegida. Academy valida su estado y protege las respuestas y entregas existentes.</p>
     <div className={styles.actions}>
       <button type="button" disabled={busy} onClick={()=>void load()}>{phase === "loading" ? "Consultando sesiones…" : "Consultar mis sesiones de Academy"}</button>

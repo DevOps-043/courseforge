@@ -159,15 +159,16 @@ test("configuración hereda etapa y nunca lee organizaciones ajenas", async () =
   const database = settingsDatabase({ models: [baseModel, { ...baseModel, organization_id: "otra", model_name: "gpt-4o" }] });
   const resolved = await resolveDeliverySettings(database.admin, "org", "AGENDA");
   assert.equal(resolved.inherited, true); assert.equal(resolved.settingType, "SYLLABUS");
+  assert.equal(resolved.model.fallback_model, "gpt-6.2-sol");
   assert.ok(!database.scopes.includes("otra"));
 });
 test("configuración propia global precede a herencia; prompt de organización precede global", async () => {
   const database = settingsDatabase({
-    models: [baseModel, { ...baseModel, setting_type: "SYNCHRONOUS_AGENDA", model_name: "gpt-4o" }],
+    models: [baseModel, { ...baseModel, setting_type: "SYNCHRONOUS_AGENDA", model_name: "gpt-6.3-astra" }],
     prompts: [{ code: "SYNCHRONOUS_AGENDA", organization_id: "org", is_active: true, content: "Mi prompt", version: "1.0.2" }],
   });
   const resolved = await resolveDeliverySettings(database.admin, "org", "AGENDA");
-  assert.equal(resolved.inherited, false); assert.equal(resolved.model.model_name, "gpt-4o");
+  assert.equal(resolved.inherited, false); assert.equal(resolved.model.model_name, "gpt-6.3-astra");
   assert.equal(resolved.prompt.source, "organization"); assert.equal(resolved.prompt.version, "1.0.2");
 });
 test("error de lectura no permite fallback silencioso ni defaults de modelo", async () => {
@@ -180,7 +181,7 @@ test("configuración usa OpenAI con modelos heredados y normaliza el respaldo id
   }).admin, "org", "AGENDA");
   assert.equal(migrated.model.model_name, "gpt-6.1-terra");
   assert.equal(migrated.model.fallback_model, "gpt-6.2-sol");
-  const resolved = await resolveDeliverySettings(settingsDatabase({ models: [{ ...baseModel, model_name: "gpt-4o", fallback_model: "gpt-4o" }] }).admin, "org", "AGENDA");
+  const resolved = await resolveDeliverySettings(settingsDatabase({ models: [{ ...baseModel, model_name: "gpt-6-luna", fallback_model: "gpt-6-luna" }] }).admin, "org", "AGENDA");
   assert.equal(resolved.model.fallback_model, null);
 });
 test("instantánea de configuración conserva prompt y hash aunque se cambie el registro", async () => {

@@ -1,5 +1,8 @@
-import { prepareCourseGeneration, attestCourseGeneration } from "@/domains/course-sources/course-source-generation.service";
-import { courseSourcePrompt } from "@/domains/course-sources/course-source-generation";
+import { prepareCourseGeneration } from "@/domains/course-sources/course-source-generation.service";
+import { attestGeneratedSyllabus } from "@/domains/syllabus/lib/syllabus-documentary-recovery";
+import { attestEditedDocumentarySyllabus } from "@/domains/syllabus/services/syllabus-documentary-edit";
+import { readCourseSourcePolicy } from "@/domains/course-sources/course-source-review.service";
+import { CourseSourceError, sourcePersistenceError } from "@/domains/course-sources/course-source-error";
 import { authorizationUnavailableResponse } from "@/lib/server/authorization-unavailable-response";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import OpenAI from "openai";
@@ -7,6 +10,7 @@ import { SYLLABUS_PROMPT } from "@/domains/syllabus/config/syllabus.config";
 import {
   buildSyllabusResearchPrompt,
   buildSyllabusGenerationPrompt,
+  buildSyllabusIterationContext,
   calculateSyllabusEstimatedHours,
   parseSyllabusResponseText,
   SyllabusOutputValidationError,
@@ -194,10 +198,13 @@ export async function PATCH(request: Request) {
     }
 
     if (parsedRequest.data.action === "modules") {
+      const { artifactId, modules, expectedContentVersion } = parsedRequest.data;
+      const policy = await readCourseSourcePolicy(authorization.admin, artifactId);
+      const documentary = Boolean(policy && policy.policy !== "WEB_ONLY");
       const { data: origin, error: originError } = await readSyllabusWithOrigin(
         authorization.admin,
-        parsedRequest.data.artifactId,
-        "state",
+        artifactId,
+        documentary ? "state,modules,source_summary,source_evidence_id,updated_at" : "state,updated_at",
       );
       if (originError) throw originError;
       if (origin?.input_mode === "PROVIDED_SYLLABUS")
@@ -208,24 +215,42 @@ export async function PATCH(request: Request) {
           message:
             "Edita y confirma la estructura desde la revisión del temario importado.",
         });
-      const { data, error } = await authorization.admin
+      if (!origin) return apiErrorResponse({ code: API_ERROR_CODE.resourceNotFound, message: "Temario no encontrado.", requestId, status: 404 });
+      if (origin.state === "STEP_GENERATING" || (expectedContentVersion !== undefined && expectedContentVersion !== origin.content_version)) {
+        return apiErrorResponse({ code: API_ERROR_CODE.conflict, message: "El temario cambió o se está generando. Recarga antes de editar.", requestId, status: 409 });
+      }
+      const receipt = documentary
+        ? await attestEditedDocumentarySyllabus(authorization.admin, artifactId, authorization.tenant.organizationId, origin, modules)
+        : null;
+      let update = authorization.admin
         .from("syllabus")
         .update({
-          modules: parsedRequest.data.modules,
+          modules,
+          ...(receipt ? {
+            source_evidence_id: receipt,
+            source_summary: { ...origin.source_summary, course_source_evidence_id: receipt },
+          } : {}),
           updated_at: new Date().toISOString(),
         })
-        .eq("artifact_id", parsedRequest.data.artifactId)
-        .select("id")
+        .eq("artifact_id", artifactId)
+        .eq("state", origin.state);
+      if (origin.content_version !== undefined) update = update.eq("content_version", origin.content_version);
+      if (origin.updated_at) update = update.eq("updated_at", origin.updated_at);
+      const { data, error } = await update
+        .select(origin.content_version !== undefined ? "id,content_version" : "id")
+        .returns<{ id: string; content_version?: number }[]>()
         .maybeSingle();
+      if (error && documentary) sourcePersistenceError(error);
       if (error) throw error;
       if (!data) {
         return apiErrorResponse({
-          code: API_ERROR_CODE.resourceNotFound,
-          message: "Temario no encontrado.",
+          code: API_ERROR_CODE.conflict,
+          message: "El temario cambió durante el guardado. Recarga antes de editar.",
           requestId,
-          status: 404,
+          status: 409,
         });
       }
+      return apiSuccessResponse({ updated: true, contentVersion: data.content_version }, { requestId });
     } else {
       let approvalVersion: number | undefined;
       let validatedApproval:
@@ -375,6 +400,10 @@ export async function PATCH(request: Request) {
   } catch (error) {
     const unavailable = authorizationUnavailableResponse(error, requestId);
     if (unavailable) return unavailable;
+    if (error instanceof CourseSourceError) return apiErrorResponse({
+      code: error.status >= 500 ? API_ERROR_CODE.dependencyUnavailable : API_ERROR_CODE.conflict,
+      message: error.message, requestId, retryable: error.status >= 500, status: error.status,
+    });
     createOperationalLogger("syllabus.update", {
       correlationId: requestId,
     }).error("syllabus.update_failed", error);
@@ -505,7 +534,7 @@ export async function POST(request: Request) {
     reservationAdmin = admin;
 
     const { data: currentSyllabus, error: syllabusLookupError } =
-      await readSyllabusWithOrigin(admin, artifactId, "iteration_count,state");
+      await readSyllabusWithOrigin(admin, artifactId, "iteration_count,state,modules");
 
     if (syllabusLookupError) {
       throw syllabusLookupError;
@@ -676,6 +705,7 @@ export async function POST(request: Request) {
       tenant.organizationId,
     );
     const promptTemplate = promptOverride?.trim() || resolvedPrompt.content;
+    const iterationContext = buildSyllabusIterationContext(currentSyllabus?.modules, iterationInstructions);
     const finalPrompt =
       buildSyllabusGenerationPrompt({
         promptTemplate,
@@ -684,10 +714,9 @@ export async function POST(request: Request) {
         route,
         researchContext,
         sourceDocuments,
-      }) +
-      (iterationInstructions?.trim()
-        ? `\n\nRETROALIMENTACION PARA ESTA ITERACION:\n${iterationInstructions.trim()}\nRegenera el temario completo aplicando esta retroalimentacion.`
-        : "") + courseSourcePrompt(sourceContext);
+        courseContext: sourceContext,
+        additionalContext: iterationContext,
+      });
 
     const generationText = await generateSyllabusJson({
       clients,
@@ -704,6 +733,16 @@ export async function POST(request: Request) {
       content.modules,
       videoDurationPolicy,
     );
+    const initialValidation = runAllValidations(content.modules, objetivos);
+    if (!initialValidation.passed) throw new SyllabusOutputValidationError(initialValidation.checks.filter(check => !check.pass).map(check => check.message));
+    const grounded = await attestGeneratedSyllabus({
+      admin, context: sourceContext, modules: content.modules, model: mainModelName,
+      models: [mainModelName, searchModelName], ideaCentral, objetivos, videoDurationPolicy, iterationContext,
+      regenerate: (prompt, model, timeoutMs) => generateSyllabusJson({
+        clients, model, prompt, timeoutMs, temperature: syllabusSettings.temperature,
+      }),
+    });
+    content.modules = grounded.modules;
     content.total_estimated_hours = calculateSyllabusEstimatedHours(
       content.modules,
       videoDurationPolicy,
@@ -716,7 +755,7 @@ export async function POST(request: Request) {
       search_sources: researchMetadata?.groundingMetadata || null,
       models_used: {
         search: searchModelName,
-        architect: mainModelName,
+        architect: grounded.model,
       },
       files: sourceDocuments.map((document) => ({
         character_count: document.characterCount,
@@ -757,7 +796,7 @@ export async function POST(request: Request) {
       },
     };
 
-    const sourceEvidenceId = await attestCourseGeneration(admin, sourceContext, content.modules, [mainModelName, searchModelName]);
+    const sourceEvidenceId = grounded.sourceEvidenceId;
     const { data: savedSyllabus, error: saveError } = await admin
       .from("syllabus")
       .update({

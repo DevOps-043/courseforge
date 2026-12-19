@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { COURSE_TEXT_MODELS, resolveOpenAiTextModels } from "../../../shared/ai/text-model-provider";
-import { getVideoStudioModelProvider, VIDEO_STUDIO_MODEL_IDS } from "./video-studio-model-options";
+import { VIDEO_STUDIO_MODEL_IDS } from "./video-studio-model-options";
 
 export const hyperframesGenerationSettingsSchema = z.object({
   agentAssistedGenerationEnabled: z.boolean().default(true),
@@ -69,10 +69,8 @@ export async function saveHyperframesGenerationSettings(params: {
 }
 
 function mapSettingsRow(row: Record<string, unknown>): HyperframesGenerationSettings {
-  const agent = typeof row.agent_model === "string" && getVideoStudioModelProvider(row.agent_model)
-    ? row.agent_model : null;
-  const backup = typeof row.fallback_model === "string" && getVideoStudioModelProvider(row.fallback_model)
-    ? row.fallback_model : null;
+  const agent = typeof row.agent_model === "string" ? row.agent_model : null;
+  const backup = typeof row.fallback_model === "string" ? row.fallback_model : null;
   const { model: agentModel, fallbackModel } = resolveOpenAiTextModels(agent, backup);
   return hyperframesGenerationSettingsSchema.parse({
     agentAssistedGenerationEnabled: row.agent_assisted_generation_enabled,

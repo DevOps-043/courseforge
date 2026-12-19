@@ -208,6 +208,7 @@ export async function buildHybridPublicationPackage(input: {
     course: {
       title: publication.artifact.title, slug: request.slug, description: getArtifactDescription(publication.artifact),
       instructor_id: input.instructorId, category: request.category, level: request.level,
+      ...(request.thumbnail_url ? { thumbnail_url: request.thumbnail_url } : {}),
     },
     delivery: {
       mode: "HYBRID", approach: document.config.approach, curriculum, academy_lesson_ids: scope.lessonIds, sessions,

@@ -19,7 +19,7 @@ async function main() {
   workspace.document.hybridRoute=[{kind:'ASYNCHRONOUS',id:'10000000-0000-4000-8000-000000000002',title:'Preparación individual',minutes:60,lessonIds:['lesson','async-only']},{kind:'SYNCHRONOUS',sessionId:id}];
   const lessons=[context.lessons[0],{id:'live-only',title:'Caso de aplicación en equipo',module:'Módulo de práctica',objective:'Aplicar criterios'},
     {id:'async-only',title:'Preparación individual de conceptos',module:'Módulo de fundamentos',objective:'Comprender conceptos'}];
-  const controller={snapshot:{workspace,lessons,syllabusApproved:true,syllabusHash:workspace.document.syllabusHash},busy:false};
+  const controller={snapshot:{workspace,settings:[],lessons,syllabusApproved:true,syllabusHash:workspace.document.syllabusHash},busy:false};
   let $=load(render(controller));
   const choices=$('select').filter((_,element)=>$(element).find('option[value=PENDING][disabled]').length>0);
   assert.equal(choices.length,3);

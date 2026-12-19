@@ -28,13 +28,14 @@ describe("HyperFrames generation settings", () => {
     assert.equal(hyperframesGenerationSettingsSchema.safeParse({ agentModel: "gemini-2.5-flash" }).success, false);
     assert.equal(hyperframesGenerationSettingsSchema.safeParse({ agentModel: "gemini-3.6-flash" }).success, false);
     assert.equal(hyperframesGenerationSettingsSchema.safeParse({ agentModel: "gemini-2.0-flash" }).success, false);
-    assert.equal(hyperframesGenerationSettingsSchema.safeParse({ agentModel: "gpt-4.1-mini" }).success, true);
-    assert.equal(hyperframesGenerationSettingsSchema.safeParse({ agentModel: "gpt-5.6-terra" }).success, true);
-    assert.equal(hyperframesGenerationSettingsSchema.safeParse({ agentModel: "o3-mini" }).success, true);
+    assert.equal(hyperframesGenerationSettingsSchema.safeParse({ agentModel: "gpt-4.1-mini" }).success, false);
+    assert.equal(hyperframesGenerationSettingsSchema.safeParse({ agentModel: "gpt-5.6-terra" }).success, false);
+    assert.equal(hyperframesGenerationSettingsSchema.safeParse({ agentModel: "o3-mini" }).success, false);
     assert.equal(hyperframesGenerationSettingsSchema.safeParse({ agentModel: "gpt-unlisted-model" }).success, false);
-    assert.equal(hyperframesGenerationSettingsSchema.safeParse({ agentModel: "gpt-5.6-terra", fallbackModel: "gemini-3.5-flash" }).success, false);
-    assert.equal(hyperframesGenerationSettingsSchema.safeParse({ agentModel: "gpt-5.6-terra", fallbackModel: "gpt-5.6-terra" }).success, false);
-    assert.equal(hyperframesGenerationSettingsSchema.safeParse({ agentModel: "gpt-5.6-terra", fallbackModel: "unknown-model" }).success, false);
+    assert.equal(hyperframesGenerationSettingsSchema.safeParse({ agentModel: "gpt-6.3-astra", fallbackModel: "gemini-3.5-flash" }).success, false);
+    assert.equal(hyperframesGenerationSettingsSchema.safeParse({ agentModel: "gpt-6.3-astra", fallbackModel: "gpt-6.3-astra" }).success, false);
+    assert.equal(hyperframesGenerationSettingsSchema.safeParse({ agentModel: "gpt-6.3-astra", fallbackModel: "gpt-6-luna" }).success, true);
+    assert.equal(hyperframesGenerationSettingsSchema.safeParse({ agentModel: "gpt-6.3-astra", fallbackModel: "unknown-model" }).success, false);
   });
 
   it("returns the model persisted for the requested organization without replacing it with the default", async () => {
@@ -48,9 +49,9 @@ describe("HyperFrames generation settings", () => {
         return {
           data: {
             agent_assisted_generation_enabled: true,
-            agent_model: "gpt-5.6-terra",
+            agent_model: "gpt-6-luna",
             automatic_generation_enabled: true,
-            fallback_model: "gemini-3.5-flash",
+            fallback_model: "gpt-4o-mini",
             temperature: 0.3,
           },
           error: null,
@@ -70,7 +71,7 @@ describe("HyperFrames generation settings", () => {
       supabase: supabase as never,
     });
 
-    assert.equal(settings.agentModel, "gpt-5.6-terra");
+    assert.equal(settings.agentModel, "gpt-6-luna");
     assert.equal(settings.fallbackModel, "gpt-6.2-sol");
     assert.deepEqual(observedFilters, [["organization_id", "organization-a"]]);
   });

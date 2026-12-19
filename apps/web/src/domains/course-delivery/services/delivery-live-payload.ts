@@ -1,12 +1,15 @@
 import { createHash } from "node:crypto";
 import { enginePreparationSchema, enginePreparationRevision, engineSessionTemplateSchema } from "../types/engine-preparation.contract";
 import type { DeliveryWorkspace } from "../types/delivery.schemas";
-import { buildSessionDocuments } from "./delivery-documents";
+import { composeSessionDocuments } from "./delivery-documents";
 import type { DeliveryContext } from "./delivery-repository";
 import { hybridPlanIssues } from "../lib/hybrid-route";
 import { academyQuizzes, sessionReviewIssues } from "../lib/session-quality";
 import { sessionQuizIssues } from "../lib/session-quiz-policy";
 import { planIssues, sessionSources } from "../lib/delivery-policy";
+import { practiceInstructionsForDelivery, practiceLengthIssues } from "../lib/delivery-practice-policy";
+
+export class DeliveryTemplateValidationError extends Error {}
 
 type SessionContext = Pick<DeliveryContext, "sources"> & Partial<Pick<DeliveryContext, "lessons">>;
 
@@ -28,6 +31,8 @@ function sessionContent(
   if (material.documents && !context) throw new Error("Verifica las fuentes antes de preparar los documentos.");
   const quizIssues = sessionQuizIssues(plan, material, context ? sessionSources(session, context.sources).map(source => source.id) : undefined);
   if (quizIssues.length) throw new Error(quizIssues.join(" "));
+  const practiceIssues = practiceLengthIssues(material.activities);
+  if (practiceIssues.length) throw new DeliveryTemplateValidationError(`${session.title}. ${practiceIssues.join(" ")}`);
 
   const issues = [...planIssues(session, plan, workspace.document.config, context?.lessons), ...hybridPlanIssues(workspace.document, session, plan), ...sessionReviewIssues(workspace.document, session, material, context?.lessons)];
   if (issues.length) throw new Error("Revisa tiempos y contenido. " + issues.join(" "));
@@ -42,7 +47,7 @@ function sessionContent(
   const practices = material.activities.map(activity => ({
     id: stableId(`${sourceSessionId}:activity:${activity.id}`),
     title: activity.title,
-    instructions: activity.instructions + "\n\n" + activity.template,
+    instructions: practiceInstructionsForDelivery(activity),
   }));
   const practiceIds = new Map(material.activities.map((activity, index) => [activity.id, practices[index].id]));
   return {
@@ -52,7 +57,7 @@ function sessionContent(
       question: quiz.question, options: quiz.options, correct: quiz.correct,
     })),
     preparation: {
-      ...(material.documents && context ? { documents: buildSessionDocuments(workspace, session, plan, material, context) } : {}),
+      ...(material.documents && context ? { documents: composeSessionDocuments(workspace, session, plan, material, context) } : {}),
       minutes: session.minutes,
       blocks: plan.blocks.map(block => ({
         id: block.id, purpose: block.purpose, minutes: block.minutes,
@@ -66,7 +71,26 @@ function sessionContent(
 }
 
 export function buildHybridSessionTemplate(workspace: DeliveryWorkspace, sessionId: string, context: SessionContext) {
-  return engineSessionTemplateSchema.parse(sessionContent(workspace, sessionId, context));
+  const content = sessionContent(workspace, sessionId, context);
+  const result = engineSessionTemplateSchema.safeParse(content);
+  if (result.success) return result.data;
+  const session = workspace.document.agenda.find(item => item.id === sessionId);
+  const issues = result.error.issues.map(issue => {
+    const [area, group, index, audience, sectionIndex, field] = issue.path;
+    const document = area === "preparation" && group === "documents" && typeof index === "number"
+      ? content.preparation.documents?.[index]
+      : undefined;
+    if (document && (audience === "participant_sections" || audience === "facilitator_sections") &&
+        typeof sectionIndex === "number" && field === "heading" && issue.code === "too_big") {
+      const scope = audience === "participant_sections" ? "participantes" : "instructor";
+      return `${document.title}, sección ${sectionIndex + 1} de ${scope}: acorta el encabezado a ${issue.maximum} caracteres como máximo.`;
+    }
+    const location = issue.path.map(String).join(".") || "preparación";
+    return issue.code === "too_big"
+      ? `${location}: supera el máximo permitido (${issue.maximum}).`
+      : `${location}: no cumple el contrato de preparación.`;
+  });
+  throw new DeliveryTemplateValidationError(`${session?.title || "Sesión"}. ${issues.join(" ")}`);
 }
 
 export function buildEnginePreparation(

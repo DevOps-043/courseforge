@@ -6,6 +6,16 @@ La funcionalidad exige habilitación explícita. La [evidencia de ejecución](..
 
 El [análisis](../architecture/synchronous-hybrid-course-flow-analysis.md) conserva la intención y el [plan](../architecture/synchronous-hybrid-course-implementation-plan.md) las entregas. Este documento describe los contratos implementados y sus límites.
 
+## Agenda completa con LIA
+
+En Temario, con la modalidad guardada y el temario aprobado, elige **Generar agenda completa con LIA**. La ejecución AGENDA utiliza el modelo y el prompt de la organización. Si hay una distribución guardada, protege las sesiones que desees mantener antes de confirmar la regeneración. Los cambios locales deben guardarse o descartarse primero. La alternativa sin IA conserva la propuesta local.
+
+La generación comprueba cobertura principal, referencias, cantidad, duración configurada y títulos aptos para In Live. En híbridos se construye el estudio previo desde la cobertura o se conserva el recorrido guardado. Una salida inválida no sustituye el documento. La generación correcta guarda la distribución, deja planes y materiales pendientes de revisión y no reserva aulas.
+
+Tras aprobar materiales, en Entrega envía la agenda síncrona a tu cuenta de Academy por la conexión firmada o descarga la copia JSON. Contiene solo versión 1 y sesiones con id, título, minutos y descripción derivada de los objetivos. En Academy abre **In Live → Programar un curso síncrono desde Architect**, selecciona el curso y elige la agenda recibida o importa el archivo. El envío directo exige la migración de propuestas de Learning y permisos docentes en la misma organización. Para cursos híbridos usa directamente **Talleres híbridos** tras aprobar y activar la publicación.
+
+En Academy revisa las fechas, los días excluidos, la disponibilidad y la zona. La confirmación crea las aulas. Para entregar materiales de un curso síncrono, consulta las sesiones en Architect y selecciona un aula de destino. Si los títulos son únicos y corresponden en orden al mismo curso, revisa la lista y confirma la entrega conjunta. Si existen duplicados, faltan aulas o el catálogo no muestra todas, permanece disponible la entrega individual. Verifica las entregas confirmadas si se interrumpe la operación.
+
 ## Actualizar estado de impartición
 
 El botón consulta la modalidad, las sesiones y el progreso de impartición del curso activo. La hora indica cuándo terminó la consulta manual, incluso si la revisión sigue igual. Si falla, el panel conserva los últimos datos disponibles y permite reintentar. Consultar el estado no guarda ajustes ni inicia la generación de Base.
@@ -40,7 +50,7 @@ En Temario, aprueba el temario y pulsa «Proponer agenda». La propuesta se calc
 
 En «Taller complementario» se comparte cada lección y se propone estudio previo en Academy. En «Versión en vivo de la clase» todas van a Hub y solo la primera se comparte con Academy. Cada tramo de estudio parte de 60 minutos editables. El modo síncrono distribuye solo sesiones en Hub. Puedes aplicar un destino al módulo y hacer excepciones por lección. Si un tramo queda vacío, asígnale lecciones o quítalo antes de guardar. Repetir la propuesta requiere confirmación. El borrador local se pierde al abandonar la pantalla sin guardar.
 
-La consulta de impartición devuelve syllabusHash para el temario actual y moduleIndex para distinguir módulos homónimos. SAVE admite syllabusHash opcional. El editor lo envía con AGENDA o HYBRID_ROUTE. Si cambió el temario, solo se sustituye la agenda sobre la huella aprobada vigente, con nueva revisión de planes y materiales. Los clientes anteriores conservan la comprobación de temario. Tras publicar, fecha y hora se programan en Academy. Los participantes se gestionan en In Live y el instructor depende de la asignación del curso y los permisos.
+La consulta de impartición devuelve syllabusHash para el temario actual y moduleIndex para distinguir módulos homónimos. SAVE admite syllabusHash opcional. El editor lo envía con AGENDA o HYBRID_ROUTE. Si cambió el temario, solo se sustituye la agenda sobre la huella aprobada vigente, con nueva revisión de planes y materiales. Los clientes anteriores conservan la comprobación de temario. En la publicación híbrida, indica el correo del instructor en **Publicar**. Con el taller aprobado y activado, elige la fecha y hora en **Academy → Talleres híbridos → Programar una edición** y comprueba la zona horaria. El detalle de la edición en **In Live** muestra los participantes y el acceso al aula de Hub.
 
 En Temario, «Destino de cada lección» reúne en una sola sección las opciones solo síncrona, solo asíncrona o compartida, sus sesiones de Hub y su tramo Academy. El resumen separa cantidades y pendientes antes de guardar. Los tramos conservan sus ajustes de orden, tiempos, objetivos y evidencia, con una lista de temas de solo lectura. Una elección modifica el borrador. Al guardar el recorrido, Architect conserva los planes vigentes si la agenda de su sesión sigue igual y los vínculos de estudio son compatibles. Los materiales de esos planes se pueden volver a aprobar sin generarlos de nuevo. Los cambios de cobertura, agenda, plan o fuentes se comprueban antes de aprobar la preparación afectada. La huella de Academy se conserva si el temario y los módulos que recibe su generador siguen idénticos. Cambiar las lecciones asíncronas vuelve a exigir la validación de esa distribución. La entrega en otra aula de Academy admite reutilizar la misma preparación aprobada. No se seleccionan lecciones de un taller de prueba como regla para nuevos cursos.
 
@@ -171,6 +181,8 @@ firmado puede registrar `nonce_consumido`. Es protección de replay, no evidenci
 de éxito: corregir el fallo inicial y usar el reintento explícito, que firma una
 solicitud nueva para el mismo job. No desactivar el control de nonce.
 
+En **Materiales**, abre la sesión y selecciona **Vista previa del material del instructor**. Para cursos híbridos, entra primero en **Síncronos · Hub**. La vista muestra la versión guardada, incluidas notas, respuestas reservadas e instrumentos disponibles. Si una sesión requiere corrección, guarda los cambios o márcala para regenerar desde la misma tarjeta. Las versiones pendientes de actualizar siguen visibles para revisión.
+
 En Producción, las sesiones de Hub se revisan en tarjetas desplegables dentro del
 curso. Cada sesión ofrece Presentación, Guía del facilitador y Material del
 participante; el estado muestra contenido pendiente o desactualizado y la revisión
@@ -196,7 +208,7 @@ Netlify. No iniciar HeyGen para verificar estos contratos.
 
 ## Retomar y revisar un taller híbrido
 
-En creación, guarda un borrador sin IA para conservar los datos y cargar documentos. Desde la lista vuelve al mismo curso, guarda los cambios y procesa las fuentes antes de generar Base. El identificador de referencia del formulario se conserva aparte del identificador documental. La portada se carga en Publicar para el flujo asíncrono convencional. El envío híbrido no incluye ese campo.
+En creación, guarda un borrador sin IA para conservar los datos y cargar documentos. Desde la lista vuelve al mismo curso, guarda los cambios y procesa las fuentes antes de generar Base. El identificador de referencia del formulario se conserva aparte del identificador documental. En Publicar puedes subir una portada opcional para el curso híbrido. El borrador conserva la imagen elegida y Academy la muestra después de aprobar la revisión. Una revisión sin imagen conserva la portada vigente.
 
 En Temario, arrastra los módulos y lecciones o usa las flechas. Las flechas también permiten mover la primera o última lección al módulo vecino si ambos conservan entre una y veinte lecciones. El orden se guarda al moverlas. Si falla el guardado, se conserva el orden anterior. Al cambiarlo, revisa la agenda y los planes existentes. Si rechazas una propuesta generada, puedes regenerarla con las notas de revisión dentro del límite de iteraciones. Aprueba el temario antes de preparar la agenda. Crea los tramos de Hub y Academy, asigna las lecciones por módulo y guarda el recorrido.
 

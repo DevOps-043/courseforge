@@ -1,0 +1,5 @@
+# H-11 · Reparto de lecciones entre Hub y Academy
+
+- El reporte pedía instrucciones o ejemplos para distinguir «Solo Hub», «Solo Academy» y «Compartida». En el curso QA H17, las tres opciones existían, pero el selector de Hub solo mostraba el número de sesiones. Al cambiar la lección 2.2 de «Compartida» a «Solo Academy» y de vuelta, Architect la trasladó de la sesión 2 de Hub a la sesión 1. Se descartó el borrador.
+- La agenda explica cómo aplicar un destino a todo el módulo y cómo ajustar excepciones. La ayuda incluye ejemplos para cada destino y el control muestra el título si hay una sola sesión de Hub. Al recuperar una modalidad, el editor conserva el destino explícito o vigente y prioriza los tramos con otras lecciones del mismo módulo. Si no los hay, conserva la primera opción existente como respaldo.
+- En Chrome local, el componente real volvió a asignar la lección del módulo 2 a la sesión 2 de Hub y al tramo 2 de Academy. La regresión automatizada cubre ambas transiciones desde una modalidad exclusiva y el respeto de los destinos elegidos explícitamente. Pasaron las 18 pruebas focalizadas de agenda, asignaciones y recorrido.

@@ -45,3 +45,15 @@ Se integraron 3dcd578c y e8f3c3a5 en el checkout principal. El editor de agenda 
 - Chrome con componentes reales, controlador y persistencia simulados en una pestaña local de prueba. A 1100 y 390 px se verificó fallo sin cambio del orden, traslado entre módulos, recarga en Temario y cuatro sesiones de 90 minutos con seis lecciones compartidas. Se probó arrastre de escritorio, teclado, asignación por módulo con excepción, foco al añadir, deshacer, cancelar la salida y modo síncrono. A 390 px las acciones del encabezado quedaban recortadas. Tras ajustar el diseño, el contenedor no desborda. El borrador mostró el aviso nativo, conservó los datos al cancelar y, después de un fallo simulado y reintento, recuperó los cuatro campos sin un segundo aviso.
 - El servidor Next local devolvió 500 en /login por falta de NEXT_PUBLIC_SUPABASE_URL. Se cerró ese proceso. La prueba aislada usa datos ficticios y no acredita autenticación, persistencia en Supabase ni ejecución con worker real. No hubo uso de credenciales, generación pagada, SQL remoto, publicación, push ni despliegue.
 - Pendientes de validación autorizada con servicios reales H1, H-02, H-08 y H-13, comprobación con el tester, dispositivo táctil físico y confirmación de agrupación documental y permisos de inscripción en Academy. No se archivaron los cambios.
+
+## H-07: persistencia del orden documental
+
+- Se reprodujo en el curso QA H17 con manual ficticio: mover un módulo desde Temario devolvía un error de guardado y al recargar persistía el orden anterior. La guarda de fuentes exige un recibo para el JSON exacto del temario.
+- Se actualizó el arrastre por el asa para admitir ratón y puntero táctil. La API verifica la revisión vigente, conserva las identidades y emite un nuevo recibo al reordenar usando las citas verificadas. Si cambia contenido, se vuelve a comprobar el respaldo documental.
+- Pasaron `test:course-sources` (109 pruebas, incluidas tres de regresión), `test:syllabus-duration` y `typecheck`.
+
+## H-09: deshacer altas consecutivas
+
+- En Architect, se aprobó el Temario del curso QA H17 para habilitar la agenda. Una sesión de Hub añadida sola se pudo deshacer junto a los botones de alta. Al añadir Hub y después Academy, deshacer Academy retiró ese tramo y ocultó el botón aunque seguía la sesión de Hub. Se retiró esa sesión desde su tarjeta y se dejó vacío el borrador.
+- El editor conserva ahora el orden de los tramos añadidos y mantiene los controles accesibles mientras se abren las nuevas tarjetas. En Chrome local, con el componente real y datos de prueba, deshacer dos veces retiró Academy y luego Hub y devolvió ambos totales a cero. Quitar Academy directamente desde su tarjeta conservó la opción de deshacer Hub.
+- Pasaron 17 pruebas focalizadas de propuesta de agenda, asignaciones y recorrido híbrido, además de TypeScript, ESLint focalizado y OpenSpec. La suite completa de impartición falló en pruebas de resolución de módulos en acciones de artefactos y de carga MP4. Esa suite no carga el componente modificado.

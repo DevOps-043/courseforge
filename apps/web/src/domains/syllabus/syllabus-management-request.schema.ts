@@ -66,6 +66,7 @@ export const syllabusManagementRequestSchema = z.discriminatedUnion("action", [
       action: z.literal("modules"),
       artifactId: z.string().uuid(),
       modules: syllabusModulesSchema,
+      expectedContentVersion: z.number().int().nonnegative().optional(),
     })
     .strict(),
 ]);
