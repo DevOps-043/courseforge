@@ -29,9 +29,8 @@ import {
   instructionalPlanContextPromptDefault,
 } from "@/shared/config/prompts/pipeline.prompts";
 import { isGenerationStale } from "@/lib/pipeline-generation-policy";
-import { getInstructionalPlanCompletenessIssues } from "../lib/plan-completeness";
+import { setInstructionalPlanStatus } from "../services/plan-status.service";
 import { readAcademyScope } from "../../course-delivery/services/academy-scope.server";
-import { assertAcademyPlans } from "../../course-delivery/lib/academy-scope";
 
 export async function generateInstructionalPlanAction(
   artifactId: string,
@@ -237,56 +236,13 @@ export async function updateInstructionalPlanStatusAction(
     return { success: false, error: "Artifact not found or inaccessible" };
   }
 
-  const { admin } = authorized;
-  if (status === "STEP_APPROVED") {
-    const [planResult, syllabusResult] = await Promise.all([
-      admin
-        .from("instructional_plans")
-        .select("lesson_plans")
-        .eq("artifact_id", artifactId)
-        .single(),
-      admin
-        .from("syllabus")
-        .select("modules")
-        .eq("artifact_id", artifactId)
-        .single(),
-    ]);
-    if (planResult.error) {
-      return { success: false, error: planResult.error.message };
-    }
-    if (syllabusResult.error) {
-      return { success: false, error: syllabusResult.error.message };
-    }
-    const scope = await readAcademyScope(admin, artifactId, authorized.artifact.organization_id || undefined);
-    try { assertAcademyPlans(scope, planResult.data.lesson_plans); }
-    catch (error) { return { success: false, error: getErrorMessage(error) }; }
-    const completenessIssues = getInstructionalPlanCompletenessIssues(scope.modules, planResult.data.lesson_plans);
-    if (completenessIssues.length > 0) {
-      return {
-        success: false,
-        error: `No se puede aprobar un plan incompleto. ${completenessIssues.join(" ")}`,
-      };
-    }
-  }
-  const { error } = await admin
-    .from("instructional_plans")
-    .update({
-      state: status,
-      approvals: {
-        notes: feedback || "",
-        reviewed_at: new Date().toISOString(),
-        reviewed_by: authUser.email || "user",
-        architect_status: status === "STEP_APPROVED" ? "APPROVED" : "REJECTED",
-      },
-    })
-    .eq("artifact_id", artifactId);
-
-  if (error) {
-    console.error("[PlanActions] Error updating status:", error);
-    return { success: false, error: error.message };
-  }
-
-  return { success: true };
+  return setInstructionalPlanStatus(authorized.admin, {
+    artifactId,
+    organizationId: authorized.artifact.organization_id || undefined,
+    status,
+    feedback,
+    reviewerEmail: authUser.email,
+  });
 }
 
 export async function updateInstructionalPlanContentAction(

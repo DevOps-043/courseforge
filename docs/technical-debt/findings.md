@@ -260,15 +260,24 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 
 - **Seguimiento impartición (2026-12-19):** `delivery-generation.ts` ya no importa
   `netlify/functions/shared/bootstrap` (commit `a9227be2`): `resolveAiModel` vive en
-  `src/shared/ai/openai-text-model.ts` y bootstrap lo reexporta. **Pendiente:**
-  `approveDelivery` (`course-delivery/services/delivery-commands.ts`) importa las
-  Server Actions `updateInstructionalPlanStatusAction`, `submitMaterialsToQaAction` y
-  `applyMaterialsQaDecisionAction`. Funciona y conserva permisos y validadores, pero el
-  dominio depende del transporte. Corrección: extraer casos de uso de aprobación de plan
-  y QA de materiales que acepten identidad y organización ya verificadas, y dejar las
-  acciones como adaptadores. Toca la autorización de `plan` y `materials`; esfuerzo L.
-  Aceptación: `course-delivery` no importa `**/actions/**` y las suites de plan,
-  materiales e impartición conservan los casos de permiso denegado.
+  `src/shared/ai/openai-text-model.ts` y bootstrap lo reexporta. **Resuelto
+  (2026-12-19):** `approveDelivery` ya no importa Server Actions. Los casos de uso
+  `setInstructionalPlanStatus` (`plan/services/plan-status.service.ts`) y
+  `readOrganizationMaterials`, `submitMaterialsToQa` y `applyMaterialsQaDecision`
+  (`materials/services/materials-qa.service.ts`, que también aloja
+  `updateMaterialsState` y `countNonApprovableLessons`) reciben cliente y organización
+  ya verificados y conservan los validadores (alcance Academy, completitud, lecciones
+  aprobables y escritura condicionada por versión, estado y fecha). Las acciones quedan
+  como adaptadores que resuelven sesión, rol revisor y artefacto antes de delegar; la
+  ruta de impartición ya exige rol revisor y organización (`requireDeliveryAccess`).
+  `approveDelivery` lee el paquete filtrado por organización, lo relee tras enviarlo a
+  QA y registra como revisor el correo del tenant, como hacía la acción.
+  `delivery-approval-services.test.ts` cubre la guardia de capas (servicios, lib,
+  config y tipos de impartición no importan `actions/`), los casos de uso y los rechazos
+  de las acciones (sin sesión, sin rol revisor, artefacto o paquete ajeno) sin delegar;
+  `academy-scope.test.ts` cubre la orquestación híbrida. Mutaciones sembradas (omitir la
+  relectura, omitir el rol en la acción de plan) hacen fallar la suite. Los componentes
+  de impartición siguen usando sus propias acciones, lo que es correcto para la UI.
 - **Estado actualizado (2026-11-05): resuelto pendiente de verificación en CI.**
   F3.5.e conserva 8.923 aristas, cero ciclos/desconocidos y dos casos de bundler
   comprobados. Trece canarios y grafos iguales en Node 24/22; verify:pr aprobado.

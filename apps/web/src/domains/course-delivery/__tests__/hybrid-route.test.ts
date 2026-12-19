@@ -71,7 +71,7 @@ test("guardar el recorrido valida antes de persistir y conserva revisión y cont
     "./delivery-live-payload": { buildHybridSessionTemplate },
     "../lib/academy-scope": academyPolicy,
     "./academy-scope.server": {},
-    "../../plan/lib/plan-completeness": {}, "../../plan/actions/plan.actions": {}, "../../materials/actions/materials.actions": {},
+    "../../plan/lib/plan-completeness": {}, "../../plan/services/plan-status.service": {}, "../../materials/services/materials-qa.service": {},
     "./delivery-repository": {
       readDeliveryContext: async () => ({ syllabusApproved: true, syllabusHash, lessons, modules }),
       saveDeliveryWorkspace: async (_admin: object, previous: typeof workspace, next: typeof document) => {

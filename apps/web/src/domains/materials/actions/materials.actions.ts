@@ -2,7 +2,7 @@
 
 import { getErrorMessage } from "@/lib/errors";
 import { materialGenerationError } from "@/lib/material-generation-error";
-import { readAcademyScope, assertAcademyMaterialsCurrent } from "../../course-delivery/services/academy-scope.server";
+import { readAcademyScope } from "../../course-delivery/services/academy-scope.server";
 import { assertAcademyPlans } from "../../course-delivery/lib/academy-scope";
 import { getAuthorizedMaterialComponentAdmin } from "@/lib/server/artifact-action-auth";
 import { markDownstreamDirtyAction } from "@/lib/server/pipeline-dirty-actions";
@@ -14,8 +14,9 @@ import {
   type VideoDurationPolicy,
 } from "@/domains/video-duration/video-duration-policy";
 import { applyVideoDurationContractToPlanComponent } from "@/domains/video-duration/video-duration-plan";
-import type { Esp05StepState, QADecision } from "../types/materials.types";
+import type { Esp05StepState } from "../types/materials.types";
 import { markMaterialsGenerationFailed } from "../services/materials-generation-recovery";
+import { applyMaterialsQaDecision, submitMaterialsToQa } from "../services/materials-qa.service";
 import { materialRetryFailure } from "../lib/material-retry-error";
 import {
   createMaterialsActionError,
@@ -28,13 +29,11 @@ import {
   callMaterialsNetlifyFunction,
 } from "./materials-action-helpers";
 import {
-  countNonApprovableLessons,
   fetchArtifactComponentsSnapshot,
   fetchArtifactMaterialsRecord,
   fetchLessonComponentsSnapshot,
   fetchMaterialsSnapshot,
   fetchResettableMaterialsRecord,
-  updateMaterialsState,
   startGenerationMaterialsRecord,
 } from "./materials-action-db";
 
@@ -395,41 +394,7 @@ export async function submitMaterialsToQaAction(materialsId: string) {
   if (!context.ok) {
     return context.errorResult;
   }
-  try { await assertAcademyMaterialsCurrent(context.admin, context.artifactId); }
-  catch (error) { return createMaterialsActionError(getErrorMessage(error)); }
-
-  const { count, error } = await countNonApprovableLessons(
-    context.admin,
-    materialsId,
-  );
-
-  if (error) {
-    console.error("[MaterialsActions] Error loading lessons for QA:", error);
-    return createMaterialsActionError(error.message);
-  }
-
-  if (count > 0) {
-    return createMaterialsActionError(
-      `${count} lecciones no estan listas para QA`,
-    );
-  }
-
-  const { error: updateError } = await updateMaterialsState(
-    context.admin,
-    materialsId,
-    "PHASE3_READY_FOR_QA",
-    context.materials,
-  );
-
-  if (updateError) {
-    console.error(
-      "[MaterialsActions] Error submitting materials to QA:",
-      updateError,
-    );
-    return createMaterialsActionError(updateError.message);
-  }
-
-  return { success: true as const };
+  return submitMaterialsToQa(context.admin, { artifactId: context.artifactId, materials: context.materials });
 }
 
 export async function applyMaterialsQaDecisionAction(
@@ -441,50 +406,13 @@ export async function applyMaterialsQaDecisionAction(
   if (!context.ok) {
     return context.errorResult;
   }
-
-  if (decision === "APPROVED") {
-    try { await assertAcademyMaterialsCurrent(context.admin, context.artifactId); }
-    catch (error) { return createMaterialsActionError(getErrorMessage(error)); }
-    if (context.materials.state !== "PHASE3_READY_FOR_QA") {
-      return createMaterialsActionError(
-        "No se pueden aprobar materiales que todavía no están listos para QA.",
-      );
-    }
-    const { count, error: countError } = await countNonApprovableLessons(
-      context.admin,
-      materialsId,
-    );
-    if (countError) {
-      return createMaterialsActionError(countError.message);
-    }
-    if (count > 0) {
-      return createMaterialsActionError(
-        `${count} lecciones todavía no cumplen todos los controles de completitud.`,
-      );
-    }
-  }
-
-  const qaDecision: QADecision = {
+  return applyMaterialsQaDecision(context.admin, {
+    artifactId: context.artifactId,
+    materials: context.materials,
     decision,
     notes,
-    reviewed_by: context.authUser.email || context.authUser.userId,
-    reviewed_at: new Date().toISOString(),
-  };
-
-  const { error } = await updateMaterialsState(
-    context.admin,
-    materialsId,
-    decision === "APPROVED" ? "PHASE3_APPROVED" : "PHASE3_REJECTED",
-    context.materials,
-    qaDecision,
-  );
-
-  if (error) {
-    console.error("[MaterialsActions] Error applying QA decision:", error);
-    return createMaterialsActionError(error.message);
-  }
-
-  return { success: true as const };
+    reviewedBy: context.authUser.email || context.authUser.userId,
+  });
 }
 
 export async function forceResetMaterialsGenerationAction(artifactId: string) {

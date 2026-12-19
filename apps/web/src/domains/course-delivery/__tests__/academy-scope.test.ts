@@ -130,18 +130,62 @@ test("QA acepta cuatro lecciones completas y distingue por lección y componente
     "../../materials/lib/material-component-versions": { selectLatestComponentsByType },
     "../../materials/lib/material-component-distribution": { materialComponentDistributionIssue },
   });
-  const commands = load<typeof import("../services/delivery-commands")>("src/domains/course-delivery/services/delivery-commands.ts", { "../lib/delivery-sql-error": { deliverySqlError },
+  const commandStubs: Record<string, unknown> = { "../lib/delivery-sql-error": { deliverySqlError },
     "../../course-sources/course-source-settings": { readCourseSourcePolicy: async () => null },
     "../config/delivery.config": {}, "../types/delivery.schemas": {}, "../lib/delivery-policy": deliveryPolicy,
     "../lib/delivery-hash": { deliveryHash }, "./delivery-repository": { readDeliveryContext: async () => context },
     "./delivery-settings": {}, "../lib/hybrid-route": {}, "../lib/academy-scope": academyPolicy,
     "./academy-scope.server": service, "./delivery-readiness": readiness,
     "./delivery-live-payload": { buildHybridSessionTemplate },
-    "../../plan/actions/plan.actions": {}, "../../materials/actions/materials.actions": {},
-  }, { structuredClone });
+    "../../plan/services/plan-status.service": {}, "../../materials/services/materials-qa.service": {},
+  };
+  const loadCommands = (overrides: Record<string, unknown> = {}) => load<typeof import("../services/delivery-commands")>(
+    "src/domains/course-delivery/services/delivery-commands.ts", { ...commandStubs, ...overrides }, { structuredClone });
+  const commands = loadCommands();
   assert.equal(readiness.deliveryReadiness(document, context).materialsReady, false);
   assert.equal(await commands.approveDelivery(admin, workspace, "MATERIALS", "reviewer"), 3);
   assert.equal(readiness.deliveryReadiness(savedDocuments[0], context).materialsReady, true);
+
+  // La aprobación híbrida coordina los casos de uso de plan y QA, nunca Server Actions:
+  // envía a QA, relee el paquete de la organización y decide sobre la versión releída.
+  const calls: unknown[][] = [];
+  let materialsState = "PHASE3_DRAFT";
+  const qa = {
+    readOrganizationMaterials: async (_admin: unknown, id: string, organization: string) => {
+      calls.push(["leer", id, organization]);
+      return { id, state: materialsState, version: calls.length, updated_at: `t${calls.length}` };
+    },
+    submitMaterialsToQa: async (_admin: unknown, input: { artifactId: string; materials: { state: string } }) => {
+      calls.push(["enviar", input.artifactId, input.materials.state]); materialsState = "PHASE3_READY_FOR_QA"; return { success: true };
+    },
+    applyMaterialsQaDecision: async (_admin: unknown, input: { materials: { state: string; version: number }; decision: string; reviewedBy: string }) => {
+      calls.push(["decidir", input.materials.state, input.materials.version, input.decision, input.reviewedBy]);
+      return qaFailure ? { success: false, error: qaFailure } : { success: true };
+    },
+  };
+  let qaFailure = "";
+  const pending = { ...context, materials: { id: "materials", state: "PHASE3_DRAFT" } };
+  const planCalls: unknown[] = [];
+  const hybrid = loadCommands({
+    "./delivery-repository": { readDeliveryContext: async () => pending },
+    "../../materials/services/materials-qa.service": qa,
+    "../../plan/services/plan-status.service": { setInstructionalPlanStatus: async (_admin: unknown, input: unknown) => { planCalls.push(input); return { success: true }; } },
+  });
+  assert.equal(await hybrid.approveDelivery(admin, workspace, "MATERIALS", "reviewer", "arquitecta@example.com"), 3);
+  assert.deepEqual(calls, [
+    ["leer", "materials", workspace.organization_id], ["enviar", workspace.artifact_id, "PHASE3_DRAFT"],
+    ["leer", "materials", workspace.organization_id], ["decidir", "PHASE3_READY_FOR_QA", 3, "APPROVED", "arquitecta@example.com"],
+  ]);
+  calls.length = 0; materialsState = "PHASE3_READY_FOR_QA"; qaFailure = "2 lecciones todavía no cumplen todos los controles de completitud.";
+  await assert.rejects(hybrid.approveDelivery(admin, workspace, "MATERIALS", "reviewer"), { message: qaFailure });
+  assert.deepEqual(calls.map(call => call[0]), ["leer", "decidir"]);
+  assert.equal(calls[1][4], "reviewer");
+  pending.nexusState = "STEP_DRAFT";
+  assert.equal(await hybrid.approveDelivery(admin, workspace, "PLAN", "reviewer", "arquitecta@example.com"), 3);
+  assert.deepEqual(JSON.parse(JSON.stringify(planCalls)), [{
+    artifactId: workspace.artifact_id, organizationId: workspace.organization_id, status: "STEP_APPROVED", reviewerEmail: "arquitecta@example.com",
+  }]);
+  savedDocuments.splice(1);
   const current = lessons[0].material_components[0];
   const historical = { ...current, iteration_number: 0, assets: { delivery_route_hash: "huella-privada" } };
   lessons[0].material_components.push(historical);

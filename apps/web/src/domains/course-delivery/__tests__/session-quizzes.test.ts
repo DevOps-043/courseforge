@@ -102,7 +102,7 @@ function commandsFixture() {
     "../types/delivery.schemas": schemas, "../lib/delivery-policy": policy, "../lib/delivery-hash": { deliveryHash },
     "./delivery-readiness": readiness, "../lib/hybrid-route": hybridPolicy, "../lib/academy-scope": academyPolicy,
     "./delivery-live-payload": { buildHybridSessionTemplate },
-    "./academy-scope.server": {}, "../../plan/actions/plan.actions": {}, "../../materials/actions/materials.actions": {},
+    "./academy-scope.server": {}, "../../plan/services/plan-status.service": {}, "../../materials/services/materials-qa.service": {},
     "./delivery-settings": { resolveDeliverySettings: async () => ({}) },
     "./delivery-repository": { readDeliveryContext: async () => fixture.context,
       saveDeliveryWorkspace: async (_admin: unknown, _workspace: unknown, next: typeof fixture.workspace.document) => { writes.push(next); return 3; } },

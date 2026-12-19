@@ -13,8 +13,8 @@ import { z } from "zod";
 import { academyScope, assertAcademyPlans } from "../lib/academy-scope";
 import { assertAcademyMaterialsCurrent } from "./academy-scope.server";
 import { deliveryReadiness, planContentHash, sessionPlanInputHash, sessionMaterialInputHash } from "./delivery-readiness";
-import { updateInstructionalPlanStatusAction } from "../../plan/actions/plan.actions";
-import { applyMaterialsQaDecisionAction, submitMaterialsToQaAction } from "../../materials/actions/materials.actions";
+import { setInstructionalPlanStatus } from "../../plan/services/plan-status.service";
+import { applyMaterialsQaDecision, readOrganizationMaterials, submitMaterialsToQa } from "../../materials/services/materials-qa.service";
 import { buildHybridSessionTemplate } from "./delivery-live-payload";
 import { deliverySqlError } from "../lib/delivery-sql-error";
 
@@ -157,7 +157,7 @@ export async function editDelivery(admin: SupabaseClient, workspace: DeliveryWor
   document.materialsApproval = null;
   return saveDeliveryWorkspace(admin, workspace, document);
 }
-export async function approveDelivery(admin: SupabaseClient, workspace: DeliveryWorkspace, operation: "PLAN" | "MATERIALS", userId: string) {
+export async function approveDelivery(admin: SupabaseClient, workspace: DeliveryWorkspace, operation: "PLAN" | "MATERIALS", userId: string, reviewerEmail?: string | null) {
   const document = structuredClone(workspace.document);
   let context = await readDeliveryContext(admin, workspace.artifact_id, workspace.organization_id);
   requireValid(completeSessionPlan(document, context.lessons));
@@ -178,20 +178,30 @@ export async function approveDelivery(admin: SupabaseClient, workspace: Delivery
       buildHybridSessionTemplate(workspace, session.id, context);
     }
   }
-  // Una intención de aprobación coordina las acciones QA existentes, sin reemplazar
-  // sus permisos ni sus validadores por escrituras SQL de estado.
+  // Una intención de aprobación coordina los casos de uso QA de plan y materiales con sus
+  // validadores, sin escrituras SQL de estado propias. La ruta ya verificó identidad, rol
+  // revisor y organización (requireDeliveryAccess con review=true).
   if (document.config.mode === "HYBRID") {
     if (operation === "PLAN" && context.nexusState !== "STEP_APPROVED") {
-      const result = await updateInstructionalPlanStatusAction(workspace.artifact_id, "STEP_APPROVED");
+      const result = await setInstructionalPlanStatus(admin, {
+        artifactId: workspace.artifact_id, organizationId: workspace.organization_id, status: "STEP_APPROVED", reviewerEmail,
+      });
       if (!result.success) throw new Error(result.error || "El plan Nexus no cumple sus controles.");
     }
     if (operation === "MATERIALS" && context.materials?.state !== "PHASE3_APPROVED") {
       if (!context.materials?.id) throw new Error("Faltan materiales Nexus.");
-      if (context.materials.state !== "PHASE3_READY_FOR_QA") {
-        const submitted = await submitMaterialsToQaAction(context.materials.id);
+      let materials = await readOrganizationMaterials(admin, context.materials.id, workspace.organization_id);
+      if (!materials) throw new Error("Faltan materiales Nexus.");
+      if (materials.state !== "PHASE3_READY_FOR_QA") {
+        const submitted = await submitMaterialsToQa(admin, { artifactId: workspace.artifact_id, materials });
         if (!submitted.success) throw new Error(submitted.error || "Nexus no está listo para QA.");
+        // El envío cambia estado y fecha: la decisión compara contra el paquete releído.
+        materials = await readOrganizationMaterials(admin, context.materials.id, workspace.organization_id);
+        if (!materials) throw new Error("Faltan materiales Nexus.");
       }
-      const result = await applyMaterialsQaDecisionAction(context.materials.id, "APPROVED");
+      const result = await applyMaterialsQaDecision(admin, {
+        artifactId: workspace.artifact_id, materials, decision: "APPROVED", reviewedBy: reviewerEmail || userId,
+      });
       if (!result.success) throw new Error(result.error || "Los materiales Nexus no cumplen sus controles.");
     }
     context = await readDeliveryContext(admin, workspace.artifact_id, workspace.organization_id);

@@ -22,7 +22,7 @@ function actionFixture(options: { authorized?: boolean; rpcError?: { code?: stri
     "../../course-delivery/lib/academy-scope": {},
     "@/lib/server/artifact-action-auth": {}, "@/lib/server/pipeline-dirty-actions": {},
     "@/domains/video-duration/video-duration-policy": {}, "@/domains/video-duration/video-duration-plan": {},
-    "../services/materials-generation-recovery": {}, "./materials-action-db": {},
+    "../services/materials-generation-recovery": {}, "../services/materials-qa.service": {}, "./materials-action-db": {},
     "../lib/material-retry-error": { materialRetryFailure },
     "./materials-action-context": {
       createMaterialsActionError: (error: string) => ({ success: false, error }),
@@ -132,9 +132,8 @@ test("sin identidad no se consulta la lección privilegiada", async () => {
 });
 
 test("QA compara estado, versión y fecha observados y rechaza una aprobación obsoleta", async () => {
-  const db = load<typeof import("../../actions/materials-action-db")>("src/domains/materials/actions/materials-action-db.ts", {
-    "@/lib/pipeline-generation-policy": {}, "../services/materials-generation-recovery": {},
-    "../../course-delivery/services/academy-scope.server": {}, "../../course-delivery/lib/academy-scope": {},
+  const db = load<typeof import("../materials-qa.service")>("src/domains/materials/services/materials-qa.service.ts", {
+    "../../../lib/errors": {}, "../../course-delivery/services/academy-scope.server": {},
   });
   for (const changed of [true, false]) {
     const filters: Array<[string, unknown]> = [];

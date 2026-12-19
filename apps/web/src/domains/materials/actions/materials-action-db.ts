@@ -5,7 +5,6 @@ import { readAcademyScope } from "../../course-delivery/services/academy-scope.s
 import { academyLessonId } from "../../course-delivery/lib/academy-scope";
 import type {
   Esp05StepState,
-  QADecision,
 } from "../types/materials.types";
 
 interface MaterialsRecord {
@@ -168,49 +167,6 @@ export async function startGenerationMaterialsRecord(
     p_artifact_id: artifactId, p_expected_version: existing?.version ?? null,
   });
   return { data: data as { id: string; version: number } | null, error };
-}
-
-export async function updateMaterialsState(
-  admin: SupabaseClient,
-  materialsId: string,
-  state: Esp05StepState,
-  expected: { version: number; state: Esp05StepState; updated_at: string },
-  qaDecision?: QADecision | null,
-) {
-  const payload: {
-    state: Esp05StepState;
-    updated_at: string;
-    qa_decision?: QADecision | null;
-  } = {
-    state,
-    updated_at: new Date().toISOString(),
-  };
-
-  if (qaDecision !== undefined) {
-    payload.qa_decision = qaDecision;
-  }
-
-  // No restaurar una aprobación si una corrección cambió el paquete entre lectura y escritura.
-  const { data, error } = await admin.from("materials").update(payload).eq("id", materialsId)
-    .eq("version", expected.version).eq("state", expected.state).eq("updated_at", expected.updated_at)
-    .select("id").maybeSingle();
-  return { error: error || (!data ? { message: "El paquete cambió durante la revisión. Actualiza el estado antes de continuar." } : null) };
-}
-
-export async function countNonApprovableLessons(
-  admin: SupabaseClient,
-  materialsId: string,
-) {
-  const { count, error } = await admin
-    .from("material_lessons")
-    .select("id", { count: "exact", head: true })
-    .eq("materials_id", materialsId)
-    .neq("state", "APPROVABLE");
-
-  return {
-    count: count || 0,
-    error,
-  };
 }
 
 export async function fetchResettableMaterialsRecord(

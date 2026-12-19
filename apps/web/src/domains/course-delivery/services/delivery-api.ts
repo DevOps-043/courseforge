@@ -115,7 +115,7 @@ export async function executeDeliveryCommand(artifactId: string, input: z.infer<
       pendingPlans: preview.document.stalePlans.length, pendingMaterials: preview.document.staleMaterials.length };
   }
   if (input.action === "SAVE") return { revision: await editDelivery(admin, workspace, input.kind, input.value, input.sessionId, input.syllabusHash) };
-  if (input.action === "APPROVE") return { revision: await approveDelivery(admin, workspace, input.operation, tenant.userId) };
+  if (input.action === "APPROVE") return { revision: await approveDelivery(admin, workspace, input.operation, tenant.userId, tenant.userEmail) };
   if (input.action === "REGENERATE") {
     if (!workspace.document.agenda.some(session => session.id === input.sessionId)) throw new Error("Sesión ajena al curso.");
     const document = structuredClone(workspace.document);

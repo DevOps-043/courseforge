@@ -38,7 +38,7 @@ function fixture() {
     "../lib/delivery-policy": policy, "../lib/delivery-hash": { deliveryHash }, "./delivery-settings": {},
     "../lib/hybrid-route": hybrid, "../lib/academy-scope": academy, "./academy-scope.server": {}, "./delivery-readiness": readiness,
     "./delivery-live-payload": { buildHybridSessionTemplate },
-    "../../plan/actions/plan.actions": {}, "../../materials/actions/materials.actions": {},
+    "../../plan/services/plan-status.service": {}, "../../materials/services/materials-qa.service": {},
     "./delivery-repository": { readDeliveryContext: async () => context, saveDeliveryWorkspace: async (_admin: unknown, current: typeof workspace, next: schemas.DeliveryDocument) => {
       assert.equal(current.revision, workspace.revision); saved.push(next); return workspace.revision + 1;
     } },
