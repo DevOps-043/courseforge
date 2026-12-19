@@ -5,6 +5,8 @@ import { API_ERROR_CODE, parseJsonRequest } from "@/lib/server/api-contract";
 import { apiErrorResponse, apiSuccessResponse } from "@/lib/server/api-response";
 import { createOperationalLogger, resolveCorrelationId } from "@/lib/server/operational-logger";
 import { DeliveryAccessError } from "@/domains/course-delivery/services/delivery-access";
+import { deliveryFailureSummary } from "@/domains/course-delivery/lib/delivery-failure-summary";
+import { authorizationUnavailableResponse } from "@/lib/server/authorization-unavailable-response";
 
 type Context = { params: Promise<{ artifactId: string }> };
 export async function GET(request: Request, context: Context) { return respond(request, context); }
@@ -19,7 +21,10 @@ async function respond(request: Request, context: Context) {
     if (!parsed.success) return apiErrorResponse({ code: parsed.reason === "too_large" ? API_ERROR_CODE.payloadTooLarge : API_ERROR_CODE.invalidRequest, message: "Solicitud de impartición inválida.", requestId, status: parsed.reason === "too_large" ? 413 : 400 });
     return apiSuccessResponse(await executeDeliveryCommand(artifactId, parsed.data), { requestId, status: parsed.data.action === "GENERATE" || parsed.data.action === "RESUME" ? 202 : 200 });
   } catch (error) {
-    createOperationalLogger("imparticion.api", { requestId }).warn("solicitud_rechazada", { name: error instanceof Error ? error.name : "Error" });
+    // Indisponibilidad de identidad o tenant: 503 reintentable, nunca un conflicto.
+    const unavailable = authorizationUnavailableResponse(error, requestId);
+    if (unavailable) return unavailable;
+    createOperationalLogger("imparticion.api", { requestId }).warn("solicitud_rechazada", deliveryFailureSummary(error));
     const message = error instanceof Error && !error.name.includes("Zod") ? error.message : "Los campos no cumplen el contrato de impartición.";
     const status = error instanceof DeliveryAccessError ? error.status : error instanceof z.ZodError ? 400 : 409;
     const code = status === 400 ? API_ERROR_CODE.invalidRequest : status === 401 ? API_ERROR_CODE.authRequired : status === 404 ? API_ERROR_CODE.resourceNotFound : status === 403 ? API_ERROR_CODE.roleForbidden : API_ERROR_CODE.conflict;

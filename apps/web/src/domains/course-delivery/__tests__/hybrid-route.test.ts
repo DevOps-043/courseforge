@@ -8,6 +8,7 @@ import * as deliveryPolicy from "../lib/delivery-policy";
 import * as schemas from "../types/delivery.schemas";
 import { deliveryHash } from "../lib/delivery-hash";
 import { load } from "../../../app/login/__tests__/source-test-loader";
+import { deliverySqlError } from "../lib/delivery-sql-error";
 import { agendaIssues } from "../lib/delivery-policy";
 import { hybridRouteSchema, deliveryDocumentSchema, emptyDeliveryDocument, type AgendaSession, type HybridRoute } from "../types/delivery.schemas";
 import * as readiness from "../services/delivery-readiness";
@@ -62,7 +63,7 @@ test("guardar el recorrido valida antes de persistir y conserva revisión y cont
   document.materialsApproval = { revision: 3, syllabus: syllabusHash, nexus: "nexus", sources: "sources", content: "content", userId: "reviewer" };
   const workspace = { artifact_id: id, organization_id: second, revision: 3, document };
   const writes: typeof document[] = [];
-  const service = load<{ editDelivery: (admin: object, current: typeof workspace, kind: string, value: unknown, session?: string, hash?: string) => Promise<number> }>("src/domains/course-delivery/services/delivery-commands.ts", {
+  const service = load<{ editDelivery: (admin: object, current: typeof workspace, kind: string, value: unknown, session?: string, hash?: string) => Promise<number> }>("src/domains/course-delivery/services/delivery-commands.ts", { "../lib/delivery-sql-error": { deliverySqlError },
     "../../course-sources/course-source-settings": {}, "../config/delivery.config": {},
     "../types/delivery.schemas": schemas, "../lib/delivery-policy": deliveryPolicy,
     "../lib/delivery-hash": { deliveryHash }, "./delivery-settings": {},

@@ -11,6 +11,7 @@ import { deliveryReadiness, sessionMaterialInputHash } from "../services/deliver
 import { renderDeliveryExport } from "../services/delivery-export";
 import { deliverySessionPreview } from "../lib/delivery-session-preview";
 import { load } from "../../../app/login/__tests__/source-test-loader";
+import { deliverySqlError } from "../lib/delivery-sql-error";
 import * as schemas from "../types/delivery.schemas";
 import * as policy from "../lib/delivery-policy";
 import * as readiness from "../services/delivery-readiness";
@@ -96,7 +97,7 @@ test("editar preguntas retira vigencia y ninguna proyección pública contiene c
 function commandsFixture() {
   const fixture = documentFixture();
   const writes: typeof fixture.workspace.document[] = [];
-  const service = load<typeof import("../services/delivery-commands")>("src/domains/course-delivery/services/delivery-commands.ts", {
+  const service = load<typeof import("../services/delivery-commands")>("src/domains/course-delivery/services/delivery-commands.ts", { "../lib/delivery-sql-error": { deliverySqlError },
     "../../course-sources/course-source-settings": {}, "../config/delivery.config": { DELIVERY_LIMITS: { lessons: 100, sessions: 20 } },
     "../types/delivery.schemas": schemas, "../lib/delivery-policy": policy, "../lib/delivery-hash": { deliveryHash },
     "./delivery-readiness": readiness, "../lib/hybrid-route": hybridPolicy, "../lib/academy-scope": academyPolicy,

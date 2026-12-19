@@ -3,6 +3,7 @@ import { deliveryDocumentSchema, emptyDeliveryDocument, type DeliveryWorkspace, 
 import { deliveryHash } from "../lib/delivery-hash";
 import { curriculumLessons } from "../lib/delivery-policy";
 import { readCourseSourcePolicy } from "../../course-sources/course-source-settings";
+import { deliverySqlError } from "../lib/delivery-sql-error";
 
 export async function readDeliveryWorkspace(admin: SupabaseClient, artifactId: string, organizationId: string): Promise<DeliveryWorkspace> {
   const { data, error } = await admin.from("course_delivery_workspaces").select("artifact_id,organization_id,revision,document")
@@ -19,7 +20,7 @@ export async function saveDeliveryWorkspace(admin: SupabaseClient, workspace: De
     p_artifact_id: workspace.artifact_id, p_organization_id: workspace.organization_id, p_revision: workspace.revision,
     p_document: deliveryDocumentSchema.parse(document),
   });
-  if (error) throw new Error(error.message.includes("CONFLICT") ? "Otra persona modificó el curso. Actualiza antes de guardar." : "No se pudo guardar la configuración de impartición. Verifica la migración local requerida.");
+  if (error) throw deliverySqlError("SAVE", error);
   return data as number;
 }
 export async function readDeliveryContext(admin: SupabaseClient, artifactId: string, organizationId: string) {

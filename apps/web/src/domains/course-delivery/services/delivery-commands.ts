@@ -16,6 +16,7 @@ import { deliveryReadiness, planContentHash, sessionPlanInputHash, sessionMateri
 import { updateInstructionalPlanStatusAction } from "../../plan/actions/plan.actions";
 import { applyMaterialsQaDecisionAction, submitMaterialsToQaAction } from "../../materials/actions/materials.actions";
 import { buildHybridSessionTemplate } from "./delivery-live-payload";
+import { deliverySqlError } from "../lib/delivery-sql-error";
 
 function requireValid(issues: string[]) { if (issues.length) throw new Error(issues.join(" ")); }
 
@@ -214,7 +215,7 @@ export async function approveDelivery(admin: SupabaseClient, workspace: Delivery
     p_document: document, p_syllabus: context.modules, p_nexus: context.nexus, p_materials: context.materials,
     p_sources: context.allSources, p_phase: operation,
   });
-  if (error) throw new Error("El curso cambió durante la revisión. Actualiza y vuelve a comprobarlo.");
+  if (error) throw deliverySqlError("APPROVE", error);
   return data;
 }
 export interface DeliveryRunUnit { id: string; ready: boolean; model?: string; error?: string; attempts?: number; generating?: boolean; retryable?: boolean }
@@ -260,6 +261,6 @@ export async function reserveDeliveryRun(admin: SupabaseClient, workspace: Deliv
     p_artifact_id: workspace.artifact_id, p_organization_id: workspace.organization_id, p_revision: workspace.revision,
     p_operation: operation, p_snapshot: snapshot, p_units: units,
   });
-  if (error) throw new Error("Ya existe una generación activa o el curso cambió. Actualiza para reanudar o cancelar.");
+  if (error) throw deliverySqlError("RESERVE", error);
   return data as string;
 }

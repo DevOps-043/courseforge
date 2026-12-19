@@ -3,6 +3,8 @@ import { requireDeliveryAccess, DeliveryAccessError } from "@/domains/course-del
 import { readDeliveryContext, readDeliveryWorkspace } from "@/domains/course-delivery/services/delivery-repository";
 import { deliveryReadiness } from "@/domains/course-delivery/services/delivery-readiness";
 import { renderDeliveryExport } from "@/domains/course-delivery/services/delivery-export";
+import { authorizationUnavailableResponse } from "@/lib/server/authorization-unavailable-response";
+import { resolveCorrelationId } from "@/lib/server/operational-logger";
 
 export async function GET(request: Request, context: { params: Promise<{ artifactId: string }> }) {
   try {
@@ -23,5 +25,9 @@ export async function GET(request: Request, context: { params: Promise<{ artifac
       "Referrer-Policy": "no-referrer",
       ...(url.searchParams.get("download") === "1" ? { "Content-Disposition": `attachment; filename="curso-${artifactId}-${audience}.html"` } : {}),
     } });
-  } catch (error) { return new Response("No se pudo verificar el acceso o preparar el documento.", { status: error instanceof DeliveryAccessError ? error.status : error instanceof z.ZodError ? 400 : 409, headers: { "Cache-Control": "no-store" } }); }
+  } catch (error) {
+    const unavailable = authorizationUnavailableResponse(error, resolveCorrelationId(request.headers.get("x-request-id")));
+    if (unavailable) return unavailable;
+    return new Response("No se pudo verificar el acceso o preparar el documento.", { status: error instanceof DeliveryAccessError ? error.status : error instanceof z.ZodError ? 400 : 409, headers: { "Cache-Control": "no-store" } });
+  }
 }

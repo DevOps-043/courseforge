@@ -6,6 +6,7 @@ import { emptyDeliveryDocument } from "../types/delivery.schemas";
 import { deliveryHash } from "../lib/delivery-hash";
 import * as academyPolicy from "../lib/academy-scope";
 import { load } from "../../../app/login/__tests__/source-test-loader";
+import { deliverySqlError } from "../lib/delivery-sql-error";
 import { deliveryFailureSummary } from "../lib/delivery-failure-summary";
 import { selectLatestComponentsByType } from "../../materials/lib/material-component-versions";
 import { materialComponentDistributionIssue } from "../../materials/lib/material-component-distribution";
@@ -127,7 +128,7 @@ test("QA acepta cuatro lecciones completas y distingue por lección y componente
     "../../materials/lib/material-component-versions": { selectLatestComponentsByType },
     "../../materials/lib/material-component-distribution": { materialComponentDistributionIssue },
   });
-  const commands = load<typeof import("../services/delivery-commands")>("src/domains/course-delivery/services/delivery-commands.ts", {
+  const commands = load<typeof import("../services/delivery-commands")>("src/domains/course-delivery/services/delivery-commands.ts", { "../lib/delivery-sql-error": { deliverySqlError },
     "../../course-sources/course-source-settings": { readCourseSourcePolicy: async () => null },
     "../config/delivery.config": {}, "../types/delivery.schemas": {}, "../lib/delivery-policy": deliveryPolicy,
     "../lib/delivery-hash": { deliveryHash }, "./delivery-repository": { readDeliveryContext: async () => context },

@@ -4,6 +4,7 @@ import { buildHybridSessionTemplate } from "../services/delivery-live-payload";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { load } from "../../../app/login/__tests__/source-test-loader";
 import { deliveryFailureSummary } from "../lib/delivery-failure-summary";
+import { deliverySqlError } from "../lib/delivery-sql-error";
 import * as schemas from "../types/delivery.schemas";
 import * as policy from "../lib/delivery-policy";
 import * as hybrid from "../lib/hybrid-route";
@@ -30,7 +31,7 @@ function fixture() {
   const query = { select: () => query, eq: (key: string, value: unknown) => { filters.push([key, value]); return query; },
     maybeSingle: async () => ({ data: available ? { document: original } : null, error: null }) };
   const admin = { from: (table: string) => { assert.equal(table, "course_delivery_versions"); return query; } } as unknown as SupabaseClient;
-  const commands = load<typeof import("../services/delivery-commands")>("src/domains/course-delivery/services/delivery-commands.ts", {
+  const commands = load<typeof import("../services/delivery-commands")>("src/domains/course-delivery/services/delivery-commands.ts", { "../lib/delivery-sql-error": { deliverySqlError },
     "../../course-sources/course-source-settings": {}, "../config/delivery.config": {}, "../types/delivery.schemas": schemas,
     "../lib/delivery-policy": policy, "../lib/delivery-hash": { deliveryHash }, "./delivery-settings": {},
     "../lib/hybrid-route": hybrid, "../lib/academy-scope": academy, "./academy-scope.server": {}, "./delivery-readiness": readiness,
