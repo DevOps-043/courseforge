@@ -93,9 +93,10 @@ export async function commandSessionBroll(access: Access, input: SessionBrollCom
   const file = await bucket.download(row.storage_path);
   if (file.error || !file.data) throw new SessionDeckError("No se pudo verificar el archivo subido.", 503);
   if (file.data.size !== row.file_size_bytes) throw new SessionDeckError("El archivo cambió durante su validación.", 422);
-  const bytes = new Uint8Array(await file.data.arrayBuffer());
+  // Hash e inspección leen el mismo Blob por fragmentos, sin una segunda copia completa del archivo.
+  const checksum = await sha256(file.data);
   let media: Awaited<ReturnType<typeof inspectStandaloneMedia>>;
-  try { media = await inspectStandaloneMedia(bytes, `video/${row.metadata.extension}`); }
+  try { media = await inspectStandaloneMedia(file.data, `video/${row.metadata.extension}`); }
   catch { throw new SessionDeckError("El archivo no es un video válido del formato indicado.", 422); }
   if (!media.width || !media.height || !Number.isFinite(media.width) || !Number.isFinite(media.height)
     || media.width <= 0 || media.height <= 0 || Math.max(media.width, media.height) > 1920
@@ -103,13 +104,19 @@ export async function commandSessionBroll(access: Access, input: SessionBrollCom
     throw new SessionDeckError("El apoyo debe durar hasta 10 minutos y medir hasta 1920 px en su lado mayor.", 422);
   const current = await sessionBrollAccess(access.artifactId, access.sessionId);
   if (current.hash !== access.hash) throw new SessionDeckError("Los materiales cambiaron durante la validación. Actualiza.");
-  const result = await access.admin.from("production_assets").update({ qa_status: "GENERATED", checksum: createHash("sha256").update(bytes).digest("hex"),
+  const result = await access.admin.from("production_assets").update({ qa_status: "GENERATED", checksum,
     duration_seconds: Math.ceil(media.duration), approved_by: null, approved_at: null,
     metadata: { ...row.metadata, source_hash: access.hash, width: media.width, height: media.height, has_audio: media.hasAudio },
   }).eq("id", row.id).eq("organization_id", access.organizationId).eq("qa_status", row.qa_status)
     .eq("metadata->>source_hash", row.metadata.source_hash).select("id").maybeSingle();
   if (result.error || !result.data) throw new SessionDeckError("El clip cambió durante la verificación. Actualiza.");
   return { clip: { ...summary(row, access), current: true, status: "GENERATED" as const, duration: Math.ceil(media.duration) } };
+}
+async function sha256(blob: Blob) {
+  const hash = createHash("sha256");
+  const reader = blob.stream().getReader();
+  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) hash.update(chunk.value);
+  return hash.digest("hex");
 }
 export async function sessionBrollMedia(access: Access, assetId: string) {
   const row = await read(access, assetId);

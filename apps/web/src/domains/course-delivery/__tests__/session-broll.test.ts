@@ -7,6 +7,7 @@ import { deliveryHash } from "../lib/delivery-hash";
 import * as policy from "../types/session-broll";
 import { inspectStandaloneMedia } from "../../production/media-inspection.service";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 
 function fixture() {
   const { workspace, id } = documentFixture();
@@ -14,6 +15,7 @@ function fixture() {
   const objects = new Map<string, Blob>();
   let reviewer = true, revisionHash = "current", inspections = 0, publicBucket = false;
   let inspectHook = () => {};
+  const inspected: unknown[] = [];
   let metadata = { width: 1920, height: 1080, duration: 5, hasAudio: false };
   const signed: string[] = [];
   const admin = { storage: { getBucket: async () => ({ data: { public: publicBucket }, error: null }), from: () => ({
@@ -47,12 +49,12 @@ function fixture() {
     "./delivery-access": { requireDeliveryAccess: async () => { if (!reviewer) throw new Error("Acceso de revisión denegado"); } },
     "../lib/delivery-hash": { deliveryHash: () => revisionHash },
     "../../production/media-storage.config": { HYPERFRAMES_PRIVATE_SOURCE_BUCKET: "production-render-sources" },
-    "../../production/media-inspection.service": { inspectStandaloneMedia: async () => { inspections++; inspectHook(); return metadata; } },
+    "../../production/media-inspection.service": { inspectStandaloneMedia: async (input: unknown) => { inspections++; inspected.push(input); inspectHook(); return metadata; } },
     "../types/session-broll": policy,
   });
   const init = { action: "INIT" as const, assetId: "20000000-0000-4000-8000-000000000001", revision: workspace.revision, name: "Apoyo.mp4", extension: "mp4" as const, size: 4 };
   return { service, workspace, rows, objects, signed, init, access: () => service.sessionBrollAccess(id, id),
-    reviewer: (value: boolean) => { reviewer = value; }, change: () => { revisionHash = "changed"; }, inspections: () => inspections,
+    reviewer: (value: boolean) => { reviewer = value; }, change: () => { revisionHash = "changed"; }, inspections: () => inspections, inspected,
     publicBucket: () => { publicBucket = true; }, inspectHook: (callback: () => void) => { inspectHook = callback; },
     metadata: (value: typeof metadata) => { metadata = value; } };
 }
@@ -148,4 +150,26 @@ test("una colisión de identificador o sesión ajena no obtiene una URL de carga
   (row.metadata as Record<string, unknown>).session_id = "otra-sesion";
   await assert.rejects(f.service.commandSessionBroll(access, f.init), /no encontrado/);
   assert.equal(f.rows.size, 1);
+});
+
+test("la validación hashea e inspecciona el mismo Blob sin copiarlo completo en memoria", async () => {
+  const f = fixture(), access = await f.access();
+  await f.service.commandSessionBroll(access, f.init);
+  const row = f.rows.get(f.init.assetId)!;
+  const content = new Uint8Array([9, 8, 7, 6]);
+  const stored = new Blob([content]);
+  f.objects.set(row.storage_path as string, stored);
+  await f.service.commandSessionBroll(access, { action: "CONFIRM", assetId: f.init.assetId, revision: f.init.revision });
+  assert.equal(f.inspected.length, 1);
+  assert.equal(f.inspected[0], stored, "El inspector recibe el Blob descargado, no una copia en ArrayBuffer");
+  assert.equal(row.checksum, createHash("sha256").update(content).digest("hex"));
+});
+
+test("inspector real lee un MP4 desde Blob por fragmentos con el mismo resultado que desde bytes", async () => {
+  const bytes = new Uint8Array(readFileSync("src/domains/course-delivery/__tests__/fixtures/session-broll.mp4"));
+  const fromBytes = await inspectStandaloneMedia(bytes, "video/mp4");
+  const fromBlob = await inspectStandaloneMedia(new Blob([bytes]), "video/mp4");
+  assert.deepEqual(fromBlob, fromBytes);
+  await assert.rejects(inspectStandaloneMedia(new Blob([bytes]), "video/webm"));
+  await assert.rejects(inspectStandaloneMedia(new Blob([new Uint8Array([1, 2, 3, 4])]), "video/mp4"));
 });

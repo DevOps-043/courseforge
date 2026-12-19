@@ -8,6 +8,7 @@ import { parseJsonRequest } from "@/lib/server/api-contract";
 export const runtime = "nodejs";
 type Context = { params: Promise<{ artifactId: string; sessionId: string }> };
 const headers = { "Cache-Control": "private, no-store" };
+const DECK_CSP = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 async function accessFor(context: Context) {
   const { artifactId, sessionId } = await context.params;
   return sessionDeckAccess(z.uuid().parse(artifactId), z.uuid().parse(sessionId));
@@ -32,7 +33,8 @@ export async function GET(request: Request, context: Context) {
     if (saved.result.status !== "READY") throw new SessionDeckError("La presentación tiene errores de QA. Revisa el diagnóstico antes de utilizarla.", 422);
     return new Response(saved.html, { headers: { ...headers,
       "Content-Type": "text/html; charset=utf-8", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
-      "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+      // sandbox: abierta fuera del iframe, la presentación se ejecuta en un origen opaco, sin cookies ni API de la app.
+      "Content-Security-Policy": DECK_CSP,
       ...(url.searchParams.has("download") ? { "Content-Disposition": `attachment; filename="presentacion-${saved.result.id}.html"` } : {}),
     } });
   } catch (error) { return failure(error, requestId); }
