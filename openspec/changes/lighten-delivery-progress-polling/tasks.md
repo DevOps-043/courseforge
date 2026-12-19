@@ -26,3 +26,11 @@
   `test:security-boundaries` y `test:hybrid-production`, y registrar códigos de salida.
 - [x] 3.4 Revisión adversarial: permisos, respuestas obsoletas, carrera de revisión y
   compatibilidad durante el despliegue.
+
+## 4. Seguimiento TD-31
+
+- [x] 4.1 Montar `useCourseDelivery` y `usePolling` reales con React y jsdom en
+  `test:course-delivery`, con red y navegación simuladas.
+- [x] 4.2 Cubrir el ciclo de sondeo, recarga, prioridad de la consulta manual,
+  cambio de curso, detención y recuperación tras un error.
+- [x] 4.3 Comprobar una regresión sembrada y revertida; registrar las compuertas.

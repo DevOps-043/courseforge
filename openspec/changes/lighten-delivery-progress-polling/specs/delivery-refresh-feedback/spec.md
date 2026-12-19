@@ -32,3 +32,15 @@ completo solo cuando el progreso indique un cambio de contenido o de ejecución.
 
 - **WHEN** un cliente con la versión anterior consulta el progreso con el parámetro existente
 - **THEN** recibe la misma respuesta completa que antes del cambio
+
+#### Scenario: Consulta manual durante el sondeo
+
+- **WHEN** la persona solicita una consulta manual mientras hay un sondeo pendiente
+- **THEN** las respuestas obsoletas y los eventos de foco no interrumpen la consulta manual
+- **AND** el panel conserva el resultado de la consulta manual
+
+#### Scenario: Cambio de curso con una lectura pendiente
+
+- **WHEN** el panel cambia de curso antes de recibir una respuesta del curso anterior
+- **THEN** conserva únicamente el estado del nuevo curso
+- **AND** no inicia sondeos a partir de la respuesta obsoleta

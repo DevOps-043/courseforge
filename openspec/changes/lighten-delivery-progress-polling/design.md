@@ -88,6 +88,10 @@ snapshot completo: ni documento, ni fuentes, ni configuración de modelos.
 - Pruebas de ruta: `view=progress` con acceso denegado, 503 reintentable y `no-store`;
   `progress=1` conserva su respuesta.
 - Prueba de la regla de recarga del cliente, extraída como función pura.
+- Prueba de renderizado con el hook real, `usePolling` real y React DOM sobre
+  jsdom. El reloj y HTTP se controlan para resolver solicitudes en el orden
+  requerido por cada escenario. Se conserva el runner `node:test` y la suite
+  `test:course-delivery` de TypeScript.
 - Comparación local del tamaño de las respuestas con la fixture del dominio, registrada
   como evidencia estructural, no como métrica de producción.
 - `test:course-delivery`, `lint`, `typecheck`, `architecture:cycles`, `test:security-boundaries`

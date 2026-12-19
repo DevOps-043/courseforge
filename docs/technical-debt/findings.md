@@ -235,10 +235,17 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
   `COURSE_DELIVERY_PGLITE_PATH`. Neutralizar el trigger de retención hace fallar la
   compuerta (exit 1). La interpretación de lecturas del panel se extrajo del hook a
   `interpretDeliveryRead` (`lib/delivery-progress.ts`) con prueba de cada rama.
-  **Pendiente:** el hook `useCourseDelivery` sigue sin prueba de renderizado (requiere
-  decidir una dependencia DOM de prueba, hoy inexistente) y el alcance global de
-  TD-31 (suites de auth-bridge, curación, publicación y generación de materiales)
-  sigue fuera de compuertas.
+  **Seguimiento del hook:** con autorización del usuario se añadió jsdom como
+  dependencia de desarrollo de web. `use-course-delivery.test.ts` monta React y
+  ejecuta los hooks reales con el reloj y la red controlados. Cubre el sondeo sin
+  cambios, recarga por revisión, detención al terminar, prioridad de la consulta
+  manual, cambio de curso y recuperación tras error HTTP. La mutación que admite
+  versiones de solicitud antiguas hace fallar la prueba de prioridad manual.
+  La suite se ejecuta dentro de `test:course-delivery` y de `verify` (196/196,
+  incluidas las cinco pruebas de renderizado; compuerta completa exit 0).
+  [Evidencia](../../openspec/changes/lighten-delivery-progress-polling/reports/verification-hook.md).
+  **Pendiente:** el alcance global de TD-31 (suites de auth-bridge, curación,
+  publicación y generación de materiales) sigue fuera de compuertas.
 - **Estándar:** testing.md; QA proporcional de permisos, fallos, concurrencia y regresiones.
 - **Hecho:** root `package.json:88`, `scripts/quality/gate-plan.mjs` y
   `.github/workflows/quality.yml` no invocan las suites completas test:auth-bridge,
