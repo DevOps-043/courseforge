@@ -145,6 +145,15 @@ describe("autoridad HTTP en operaciones, clips y jobs HeyGen", () => {
       assert.doesNotMatch(JSON.stringify(body), /detalle-proveedor-sintetico/);
     }
   });
+  it("rechaza un componente fuera del recorrido Academy antes de credenciales o despacho", async () => {
+    const f = heygenFixture(route("videos", "POST"), { academiaBloqueada: true });
+    assert.equal((await f.run()).status, 409);
+    assert.deepEqual(event(f, "preflight-academia").input, { componentId, clienteAutorizado: true });
+    assert.equal(f.effects.credentials, 0);
+    assert.equal(f.effects.signatures, 0);
+    assert.equal(f.effects.dispatches, 0);
+    assert.equal(f.effects.provider, 0);
+  });
   it("mantiene errores de credencial, servicios y validación como errores propios", async () => {
     for (const [entry, error, status] of [
       [route("platform", "POST"), new platform.HeygenPlatformServiceError("Conflicto", 409, "DOMAIN_TEST"), 409],

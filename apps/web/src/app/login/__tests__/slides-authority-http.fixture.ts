@@ -34,7 +34,7 @@ const responses = load("src/lib/server/api-response.ts", { "next/server": { Next
 export interface Options {
   gate?: Gate; failure?: unknown; deny?: Gate; missingHtml?: boolean; registeredPath?: string;
   downloadFailure?: boolean; queryFailure?: boolean; missingRun?: boolean; badDesign?: boolean;
-  jobStatus?: string; dispatchFailure?: unknown; prepareFailure?: unknown; persistFailure?: boolean;
+  jobStatus?: string; reservaColaVencida?: boolean; dispatchFailure?: unknown; prepareFailure?: unknown; persistFailure?: boolean;
   signedActor?: { componentId: string; createdBy: string; organizationId: string };
   internalOrganization?: string; editorialContext?: boolean;
 }
@@ -128,8 +128,13 @@ export function fixture(route: RouteName, options: Options = {}) {
     "@/domains/production/jobs/production-jobs.service": {
       resolveProductionComponentContext: async (value: unknown) => { gate("context"); effect("context.input", value); return { organizationId: "organizacion" }; },
       buildProductionIdempotencyKey: (value: unknown) => { effect("idempotency", value); return "idem"; },
-      createOrReuseProductionJob: async (_: unknown, value: unknown) => { effect("job", value); return { id: jobId, status: options.jobStatus || "FAILED" }; },
-      failProductionJob: async (value: unknown) => { effect("compensate", value); },
+      createOrReuseProductionJob: async (_: unknown, value: unknown) => { effect("job", value); return { id: jobId, status: options.jobStatus || "PENDING" }; },
+      reserveSlideJobDispatch: async (value: { status: string }) => {
+        effect("reserve", value);
+        return value.status === "PENDING" || (value.status === "QUEUED" && options.reservaColaVencida === true);
+      },
+      failQueuedSlideDispatch: async (value: unknown) => { effect("compensate", value); },
+      failProductionJob: async (value: unknown) => { effect("fail-job", value); },
     },
     "@/lib/server/background-payload-signature": {
       signBackgroundPayload: (value: unknown) => { effect("sign", value); return { signed: value }; },

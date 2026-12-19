@@ -39,7 +39,7 @@ export const stages = (route: HeygenRoute): HeygenStage[] => ["identity", "role"
 export interface HeygenFixtureOptions {
   stage?: HeygenStage; failure?: unknown; missingAt?: HeygenStage;
   operationError?: unknown; failAt?: string; archiveResult?: string;
-  latestJob?: Record<string, unknown> | null; composition?: boolean;
+  latestJob?: Record<string, unknown> | null; composition?: boolean; academiaBloqueada?: boolean;
 }
 
 export function heygenFixture(route: HeygenRoute, options: HeygenFixtureOptions = {}) {
@@ -131,6 +131,14 @@ export function heygenFixture(route: HeygenRoute, options: HeygenFixtureOptions 
       getAuthorizedMaterialComponentAdmin: async () => { fail("component"); return options.missingAt === "component" ? null : { admin, component: { id: componentId, content: "Texto sintético", type: "VIDEO_THEORETICAL", assets: {} } }; },
     },
     "@/lib/server/tenant-context": { resolveActiveTenantContext: async () => { fail("tenant"); return options.missingAt === "tenant" ? null : { organizationId }; } },
+    "@/domains/production/jobs/production-jobs.service": {
+      resolveProductionComponentContext: async (input: { componentId: string; supabase: unknown }) => {
+        effects.reads++;
+        events.push({ name: "preflight-academia", input: { componentId: input.componentId, clienteAutorizado: input.supabase === admin } });
+        if (options.academiaBloqueada) throw new Error("Componente no habilitado para Academy.");
+        return { organizationId };
+      },
+    },
     "@/domains/production/providers/heygen/heygen.validators": validators,
     "@/domains/production/providers/heygen/heygen-platform.validators": platformValidators,
     "@/domains/production/types/production.types": productionTypes,

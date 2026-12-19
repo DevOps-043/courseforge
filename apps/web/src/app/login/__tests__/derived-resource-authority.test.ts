@@ -6,7 +6,7 @@ import type { TenantContext } from "../../../lib/server/tenant-context";
 function fixture() {
   const state = {
     tenant: { userId: "actor", organizationId: "propia", organizationSlug: "empresa", organizationRole: "member", platformRole: "CONSTRUCTOR" } as TenantContext | null,
-    error: false, absent: false, foreign: false, arrays: false, unavailable: false, missingRelation: false,
+    error: false, absent: false, foreign: false, arrays: false, unavailable: false, missingRelation: false, missingVersion: false,
   };
   const reads: string[] = [];
   const paths: Record<string, string> = {
@@ -31,7 +31,7 @@ function fixture() {
         if (state.error) return { data: null, error: { message: "fallo-sintetico" } };
         if (state.absent || state.foreign) return { data: null, error: null };
         if (state.missingRelation) return { data: { id: "sin-relacion" }, error: null };
-        const materials = { artifact_id: "curso" };
+        const materials = { artifact_id: "curso", ...(state.missingVersion ? {} : { version: 1 }) };
         const data = table === "artifacts" ? { id: "curso", organization_id: "propia" }
           : table === "curation_rows" ? { id: "fila", curation_id: "curacion", curation: relation(materials) }
           : table === "material_components" ? { id: "componente", material_lessons: relation({ materials: relation(materials) }) }
@@ -102,6 +102,11 @@ describe("acceso tenant a recursos derivados", () => {
     const f = fixture(); f.state.missingRelation = true;
     for (const call of f.calls) assert.equal(await call(), null);
     assert.ok(!f.reads.includes("artifacts"));
+  });
+  it("no autoriza la lección si falta la versión de sus materiales", async () => {
+    const f = fixture(); f.state.missingVersion = true;
+    assert.equal(await f.calls[4](), null);
+    assert.deepEqual(f.reads, ["material_lessons"]);
   });
   it("autoridad caída se propaga antes de cualquier prelectura", async () => {
     const f = fixture(); f.state.unavailable = true;

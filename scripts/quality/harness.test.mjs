@@ -165,3 +165,12 @@ test('la compuerta conserva verify de producto y se detiene con el código real'
   assert.deepEqual(observed, ['primero', 'fallo']);
   assert.equal(executeGate(['correcto'], () => 0), 0);
 });
+test('verify ejecuta una vez cada suite crítica de autoría y publicación en web', () => {
+  const manifest = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
+  const web = JSON.parse(readFileSync(join(repo, 'apps/web/package.json'), 'utf8'));
+  const commands = manifest.scripts.verify.split('&&').map(command => command.trim());
+  for (const suite of ['test:auth-bridge', 'test:curation', 'test:materials-generation', 'test:publication']) {
+    assert.ok(web.scripts[suite], `Falta la suite ${suite} en web.`);
+    assert.equal(commands.filter(command => command === `npm run ${suite} -w apps/web`).length, 1, `verify debe ejecutar ${suite} en web.`);
+  }
+});

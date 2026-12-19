@@ -1,6 +1,4 @@
-import { readFileSync } from "node:fs";
 import * as nodeCrypto from "node:crypto";
-import ts from "typescript";
 import { load } from "./source-test-loader";
 import { httpRuntime, identityErrors, tenantErrors, credentials, heygenApi, constraints, type TestLog } from "./heygen-authority-http.runtime";
 import * as mediaTypes from "../../../domains/production/standalone/standalone-media.types";
@@ -18,9 +16,9 @@ export const clock = 1_800_000_000_000;
 export const accessFile = "src/domains/production/providers/heygen/heygen-standalone-video-access.server.ts";
 type AccessModule = typeof import("../../../domains/production/providers/heygen/heygen-standalone-video-access.server");
 const issuer = load<AccessModule>(accessFile, { "../../../../lib/server/env": { getBackgroundFunctionSecret: () => key } });
-const mediaFile = "src/domains/production/standalone/standalone-media.service.ts";
-const mediaImports = Object.fromEntries(ts.preProcessFile(readFileSync(mediaFile, "utf8")).importedFiles.map(({ fileName }) => [fileName, {}]));
-export const mediaErrors = load<typeof import("../../../domains/production/standalone/standalone-media.service")>(mediaFile, mediaImports);
+export const mediaErrors = load<typeof import("../../../domains/production/media-inspection.service")>(
+  "src/domains/production/media-inspection.service.ts", { mediabunny: {}, sharp: {} },
+);
 export type Operation = "create" | "status" | "media";
 export type Gate = "identity" | "review" | "tenant" | "component" | "register";
 interface Options {

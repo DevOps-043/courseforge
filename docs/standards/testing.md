@@ -33,6 +33,11 @@ Estado: vigente. Actualizado: 2026-10-15.
   exista antes de elegirlo: apps/api no ofrece test:remotion.
 - HyperFrames: npm run test:hyperframes --workspace=apps/web y QA proporcional.
 - Curación: npm run test:curation --workspace=apps/web.
+- Compuerta de producto: `verify` ejecuta las suites completas de Auth Bridge,
+  curación, generación de materiales y publicación en el workspace web, además
+  de seguridad, cobertura adicional y producción híbrida. CI y `verify:pr`
+  reutilizan esa compuerta. La prueba del arnés detecta la retirada de cualquiera
+  de esas cuatro suites. Las pruebas SQL aisladas de impartición siguen en CI.
 - Audio: npm run test:audio-processing; workers opcionales tienen pruebas propias.
 - El CI conserva QA visual, compliance, build y audit adicionales a verify:pr.
 - Las suites de producto compilan con tsc y ejecutan Node desde .tmp; no usar

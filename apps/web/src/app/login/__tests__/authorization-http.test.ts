@@ -17,6 +17,11 @@ const unavailable = load<typeof import("../../../lib/server/authorization-unavai
   }) },
 });
 const schemas = load<typeof import("../../../domains/publication/publication.schemas")>("src/domains/publication/publication.schemas.ts");
+const transport = load<typeof import("../../../domains/publication/lib/hybrid-publication-transport.server")>("src/domains/publication/lib/hybrid-publication-transport.server.ts", {
+  "../../../lib/server/env": {}, "./hybrid-video-upload.server": {},
+  "../contracts/hybrid-publication-route": load("src/domains/publication/contracts/hybrid-publication-route.ts"),
+  "../contracts/hybrid-publication-preparation": {},
+});
 const deliveryMode = load<typeof import("../../../domains/course-delivery/lib/delivery-publication-block")>("src/domains/course-delivery/lib/delivery-publication-block.ts");
 const id = "123e4567-e89b-42d3-a456-426614174000";
 const draft = { category: "categoria", level: "beginner", instructor_email: "actor@example.invalid", slug: "curso", price: 0, lesson_videos: {}, status: "DRAFT" };
@@ -49,6 +54,7 @@ function fixture(file: string, failureAt: string, failure: unknown, mode: "NEXUS
     "@/app/admin/artifacts/[id]/publish/actions": { getPublicationData: forbiddenEffect },
     "@/domains/publication/lib/publication-payload": { buildPublicationPayload: forbiddenEffect },
     "@/domains/publication/hybrid-publication.service": { prepareHybridPublication: forbiddenEffect },
+    "@/domains/publication/lib/hybrid-publication-transport.server": { HybridPublicationHttpError: transport.HybridPublicationHttpError },
     "@/domains/course-sources/course-source-publication": {
       assertCourseSourcePublication: forbiddenEffect,
       assertNoPrivateSourceReferences: forbiddenEffect,

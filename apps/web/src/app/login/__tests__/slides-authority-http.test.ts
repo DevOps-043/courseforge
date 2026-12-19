@@ -131,10 +131,25 @@ test("generación: reutiliza QUEUED/RUNNING/SUCCEEDED sin nuevo despacho", async
     assert.equal(context.effects.filter(effect => ["sign", "dispatch", "update"].includes(effect.kind)).length, 0);
   }
 });
+test("generación: una reserva recuperada despacha el mismo trabajo en cola", async () => {
+  const context = fixture("slides/generate", { jobStatus: "QUEUED", reservaColaVencida: true });
+  const response = await context.request();
+  assert.equal(response.status, 202);
+  assert.equal((await response.json()).jobId, jobId);
+  const reserva = context.effects.find(effect => effect.kind === "reserve")?.value as { componentId: string; jobId: string; status: string };
+  assert.equal(reserva.componentId, componentId);
+  assert.equal(reserva.jobId, jobId);
+  assert.equal(reserva.status, "QUEUED");
+  assert.equal(context.effects.filter(effect => effect.kind === "dispatch").length, 1);
+});
 test("generación: despacho fallido compensa antes de responder", async () => {
   const context = fixture("slides/generate", { dispatchFailure: new Error("worker no disponible") });
   assert.equal((await context.request()).status, 503);
   assert.ok(context.effects.findIndex(effect => effect.kind === "compensate") > context.effects.findIndex(effect => effect.kind === "dispatch"));
+  const compensacion = context.effects.find(effect => effect.kind === "compensate")?.value as { componentId: string; jobId: string };
+  assert.equal(compensacion.componentId, componentId);
+  assert.equal(compensacion.jobId, jobId);
+  assert.equal(context.effects.filter(effect => effect.kind === "fail-job").length, 0);
 });
 test("preparación: error de compilación persiste FAILED antes de responder", async () => {
   const context = fixture("slides/animated-deck/prepare", { prepareFailure: new Error("CANARIO_PRIVADO") });

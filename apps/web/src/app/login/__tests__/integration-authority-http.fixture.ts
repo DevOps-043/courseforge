@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { NextResponse } from "next/server";
 import ts from "typescript";
 import { load } from "./source-test-loader";
+import * as generationSettings from "../../../domains/production/hyperframes/hyperframes-generation-settings.service";
 
 export const integrationId = "123e4567-e89b-42d3-a456-426614174000";
 export const integrationOrg = "123e4567-e89b-42d3-a456-426614174001";
@@ -19,9 +20,7 @@ export const credentials = load<typeof import("../../../domains/production/provi
   "../../../../lib/server/crypto": {}, "../heygen/heygen.client": {}, "./provider-credentials.repository": {},
 });
 export const liveavatar = load<typeof import("../../../domains/production/providers/liveavatar/liveavatar.client")>("src/domains/production/providers/liveavatar/liveavatar.client.ts", { "../../../../lib/server/outbound-http": {} });
-export const generationSettings = load<typeof import("../../../domains/production/hyperframes/hyperframes-generation-settings.service")>("src/domains/production/hyperframes/hyperframes-generation-settings.service.ts", {
-  "./video-studio-model-options": load("src/domains/production/hyperframes/video-studio-model-options.ts"),
-});
+export { generationSettings };
 const assembly = load("src/domains/production/assembly-branding/assembly-branding-upload.ts");
 export interface IntegrationRoute { path: string; method: "GET" | "POST" | "DELETE" | "PUT" | "PATCH"; body?: Record<string, unknown>; }
 export const integrationRoutes: IntegrationRoute[] = [

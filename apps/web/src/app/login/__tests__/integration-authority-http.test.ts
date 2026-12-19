@@ -4,7 +4,7 @@ import { assemblyPath, credentials, generationSettings, identityErrors, integrat
 
 const zeroEffects = { clients: 0, services: 0, reads: 0, writes: 0, webhooks: 0, providers: 0, media: 0, removed: 0, disposed: 0 };
 const stages = ["identity", "role", "tenant"] as const;
-// Los defaults cargados en VM deben compararse desde el realm del test.
+// Conservar una copia de los defaults para detectar cambios en el DTO.
 const expectedSettings = structuredClone(generationSettings.DEFAULT_HYPERFRAMES_GENERATION_SETTINGS);
 describe("autoridad HTTP en conexiones y configuración de producción", () => {
   for (const route of integrationRoutes) {

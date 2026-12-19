@@ -41,7 +41,7 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 | TD-27 | Deuda de límites / disponibilidad | P2 | 3/3/3/2/2 | Dos parsers consumen 64 KiB para rechazar 1 KiB | 2–4 d / media |
 | TD-29 | Defecto condicionado por volumen | P2 | 2/2/2/2/2 | Agregaciones sin paginar; límite REST efectivo desconocido | 2–4 d / media |
 | TD-30 | Defecto de manejo de errores | P2 | 2/2/2/2/2 | Errores de consultas convertidos a cero/vacío | 1–3 d / alta |
-| TD-31 | Deuda de pruebas | P2 | 3/1/3/3/3 | Compuertas no invocan suites críticas completas; SQL aislado parcial | 3–6 d / media |
+| TD-31 | Deuda de pruebas | P2 | 3/1/3/3/3 | Suites críticas integradas; aceptación de CI y SQL completo pendientes | 3–6 d / media |
 | TD-12 | Deuda de acoplamiento / compuerta | P2 | 2/1/2/3/2 | Madge informa 11 ciclos; incluye imports de tipos | 2–5 d / media |
 | TD-10 | Deuda estructural | P2 | 2/2/2/3/2 | Orquestador UI de 4.195 líneas reúne guardado/preview/edición/render | 5–12 d / baja |
 | TD-15 | Deuda operativa | P2 | 2/1/2/3/2 | Log y error crudos en job BASE, logger seguro de adopción parcial | 2–5 d / media |
@@ -244,10 +244,18 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
   La suite se ejecuta dentro de `test:course-delivery` y de `verify` (196/196,
   incluidas las cinco pruebas de renderizado; compuerta completa exit 0).
   [Evidencia](../../openspec/changes/lighten-delivery-progress-polling/reports/verification-hook.md).
-  **Pendiente:** el alcance global de TD-31 (suites de auth-bridge, curación,
-  publicación y generación de materiales) sigue fuera de compuertas.
+  **Seguimiento global de TD-31 (2026-12-19):** las cuatro suites pendientes
+  se midieron por separado y se integraron en `verify` en el workspace web.
+  Auth Bridge requirió actualizar fixtures de contratos vigentes y añadió tres
+  pruebas de regresión. `verify:pr` y CI reutilizan la misma secuencia; el arnés
+  comprueba que cada suite está presente una vez y sus cuatro mutaciones de
+  omisión fallan por aserción (exit 1). La selección de suites críticas queda
+  resuelta localmente: `verify` exit 0, 1 263/1 263 pruebas; `test:delivery-sql`
+  exit 0, 33/33 pruebas aisladas. [Matriz y evidencia](../../openspec/changes/integrate-critical-product-suites/reports/verification.md).
+  **Pendiente:** aceptación en CI Linux con su presupuesto de tiempo y pruebas
+  sobre el esquema Supabase completo con permisos efectivos (F3.6/F5.3).
 - **Estándar:** testing.md; QA proporcional de permisos, fallos, concurrencia y regresiones.
-- **Hecho:** root `package.json:88`, `scripts/quality/gate-plan.mjs` y
+- **Hecho al corte original:** root `package.json:88`, `scripts/quality/gate-plan.mjs` y
   `.github/workflows/quality.yml` no invocan las suites completas test:auth-bridge,
   test:curation, test:publication o test:materials-generation declaradas en web.
   Hay pruebas relacionadas dentro de seguridad/coverage-gaps; no son ausencia total
