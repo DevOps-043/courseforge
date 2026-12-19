@@ -295,22 +295,22 @@ export async function attestAcademyPlanByModule<Lesson, Module extends { lessonP
   const lessons: Lesson[] = [];
   const citations: ReturnType<typeof validateSourceGrounding>["citations"] = [];
   for (let index = 0; index < moduleCount; index++) {
-    let module = await generate(index);
+    let generatedModule = await generate(index);
     if (context) {
       let explanation = "";
       let grounding: ReturnType<typeof validateSourceGrounding>;
       try {
-        grounding = await reviewCourseGeneration(admin, context, module.lessonPlans, models, deadline, detail => { explanation = detail; });
+        grounding = await reviewCourseGeneration(admin, context, generatedModule.lessonPlans, models, deadline, detail => { explanation = detail; });
       } catch (error) {
         if (!(error instanceof CourseSourceError) || error.groundingReason !== "UNSUPPORTED_OUTPUT" || deadline - Date.now() < 1000) throw error;
-        module = await generate(index, { explanation, previous: module });
-        grounding = await reviewCourseGeneration(admin, context, module.lessonPlans, [...models].reverse(), deadline);
+        generatedModule = await generate(index, { explanation, previous: generatedModule });
+        grounding = await reviewCourseGeneration(admin, context, generatedModule.lessonPlans, [...models].reverse(), deadline);
       }
       // Reserva al menos una cita por módulo dentro del límite del recibo.
       citations.push(...grounding.citations.slice(0, Math.max(1, Math.floor(100 / moduleCount))));
     }
-    modules.push(module);
-    lessons.push(...module.lessonPlans);
+    modules.push(generatedModule);
+    lessons.push(...generatedModule.lessonPlans);
   }
   await validateComplete(lessons);
   const sourceEvidenceId = context ? await persistCourseGenerationEvidence(admin, context, lessons, citations) : null;

@@ -1,11 +1,6 @@
 {
   "schemaVersion": 2,
   "files": {
-    "netlify/functions/instructional-plan-background.ts": {
-      "@next/next/no-assign-module-variable": {
-        "e3207940266be6b384cfd627e72429b31d5225f61a8325c0c31de468e62b78e8": 1
-      }
-    },
     "netlify/functions/shared/bootstrap.ts": {
       "prefer-const": {
         "d060f090ad8ac5387255d7391dd540851ebc5af519d5b41eec8d4ff119d475ca": 1
