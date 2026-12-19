@@ -11,6 +11,9 @@ export const DELIVERY_LIMITS = {
   groundingBudgetMs: 120_000,
   persistenceReserveMs: 15_000,
   generationOutputTokens: 16_000,
+  // Presupuesto provisional del prompt por unidad, en caracteres. No deriva del contexto de un
+  // modelo concreto: corta casos anómalos antes de llamar al proveedor. Ajustar con el log prompt_medido.
+  promptCharacters: 400_000,
   pollIntervalMs: 3000,
   snapshotTimeoutMs: 15_000,
   runBudgetMs: 9 * 60_000,

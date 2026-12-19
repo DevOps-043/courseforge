@@ -11,6 +11,7 @@ import { isOpenAiReasoningModel, normalizeOpenAiReasoningEffort, resolveOpenAiTe
 import { createOperationalLogger } from "../../../lib/server/operational-logger";
 import { DELIVERY_LIMITS, deliveryGenerationTimeout, deliveryUnitBudget } from "../config/delivery.config";
 import { deliveryGenerationFailure, type DeliveryGenerationStage } from "../lib/delivery-generation-failure";
+import { assertDeliveryPromptBudget, measureDeliveryPrompt } from "../lib/delivery-prompt-budget";
 import { buildSmartAgenda } from "../lib/smart-agenda";
 import { generatedAgendaSchema, sessionPlanSchema, generatedSessionMaterialsSchema, deliveryDocumentSchema, type AgendaSession, type DeliveryDocument, type DeliveryOperation, type DeliveryWorkspace } from "../types/delivery.schemas";
 import { materialIssues, sessionSources } from "../lib/delivery-policy";
@@ -38,7 +39,7 @@ export async function generateDeliveryUnit(admin: SupabaseClient, run: DeliveryR
   const session = run.snapshot.document.agenda.find(item => item.id === unit.id);
   const sources = run.snapshot.context.sources.filter(source => session?.coverage.some(item => item.lessonId === source.lessonId));
   const schema = outputSchema(run.operation);
-  const prompt = JSON.stringify({
+  const payload = {
     instruction: settings.prompt.content,
     ...(run.operation === "AGENDA" ? { agendaRequirements: {
       count: run.snapshot.document.config.sessionCount ?? run.snapshot.context.modules.length,
@@ -57,7 +58,12 @@ export async function generateDeliveryUnit(admin: SupabaseClient, run: DeliveryR
     ...(run.operation === "PLAN" && sources.length ? { sourceRules: PLAN_SOURCE_RULES } : {}),
     ...(run.operation === "PLAN" && session ? { planRequirements: planGenerationRequirements(run.snapshot.document, session), correction } : {}),
     outputContract: z.toJSONSchema(schema),
-  });
+  };
+  const prompt = JSON.stringify(payload);
+  // Se mide y acota antes de llamar al proveedor; el log solo contiene tamaños.
+  const measure = measureDeliveryPrompt(prompt, payload);
+  createOperationalLogger("imparticion.generacion", { runId: run.id }).info("prompt_medido", { unitId: unit.id, operation: run.operation, limit: DELIVERY_LIMITS.promptCharacters, ...measure });
+  assertDeliveryPromptBudget(measure, DELIVERY_LIMITS.promptCharacters);
   const { model: primary, fallbackModel: secondary } = resolveOpenAiTextModels(settings.model.model_name, settings.model.fallback_model);
   for (const model of settings.model.fallback_model ? [primary, secondary] : [primary]) {
     const startedAt = Date.now();

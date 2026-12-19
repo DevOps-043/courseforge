@@ -1,5 +1,6 @@
 import { materialGenerationError } from "../../../lib/material-generation-error";
 import { DeliveryPlanValidationError } from "./delivery-plan-generation";
+import { DeliveryPromptBudgetError } from "./delivery-prompt-budget";
 
 export type DeliveryGenerationStage = "PREPARATION" | "GENERATION" | "VALIDATION" | "GROUNDING" | "PERSISTENCE";
 const STAGES: Record<DeliveryGenerationStage, string> = {
@@ -18,7 +19,10 @@ export function deliveryGenerationFailure(failure: unknown, stage: DeliveryGener
   const text = String(error.message || "").toLowerCase();
   let code = "GENERATION_FAILED";
   let message = "No se pudo completar esta etapa. Consulta el identificador de ejecución para revisar el diagnóstico.";
-  if (failure instanceof DeliveryPlanValidationError) {
+  if (failure instanceof DeliveryPromptBudgetError) {
+    code = "CONTEXT_BUDGET";
+    message = `El contexto de la unidad ocupa ${failure.characters.toLocaleString("es-MX")} caracteres y supera el presupuesto de ${failure.limit.toLocaleString("es-MX")}. Reduce las lecciones o fuentes asignadas a la sesión, o divídela, y vuelve a generar. No se llamó al proveedor.`;
+  } else if (failure instanceof DeliveryPlanValidationError) {
     code = "INVALID_OUTPUT";
     message = `${failure.issues.join(" ")} La versión anterior se conserva para revisión.`;
   } else if (/TimeoutError|AbortError|Timeout/i.test(name) || /timed out|timeout|aborted|presupuesto de tiempo/.test(text)) {

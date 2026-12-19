@@ -47,7 +47,7 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 | TD-15 | Deuda operativa | P2 | 2/1/2/3/2 | Log y error crudos en job BASE, logger seguro de adopción parcial | 2–5 d / media |
 | TD-20 | Deuda documental | P2 | 2/1/3/3/2 | Contexto contradice rutas reales; métricas históricas divergentes | 1–3 d / alta |
 | TD-32 | Defensa en profundidad multi-tenant | P3 | 2/2/1/3/3 | Lecturas secundarias de impartición sin organización; corregido localmente, pendiente de verificación desplegada | 0,5–1 d / alta |
-| TD-33 | Riesgo operativo de proveedor | P3 | 2/2/2/2/2 | Prompts de impartición sin presupuesto explícito de tamaño | 1–3 d / media |
+| TD-33 | Riesgo operativo de proveedor | P3 | 2/2/2/2/2 | Prompt medido y acotado antes del proveedor; presupuesto provisional sin calibrar | 1–3 d / media |
 | TD-34 | Deuda de rendimiento | P3 | 2/2/1/1/2 | Validación de B-roll mantiene el archivo descargado en memoria | 1–2 d / media |
 
 ## TD-26 — Cookies de presentación como autoridad de fallback
@@ -377,7 +377,8 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 
 ## TD-33 — Prompts de impartición sin presupuesto de tamaño
 
-- **Origen:** H-15 (2026-12-19). Estado: **identificado**. Relacionado con TD-24, que
+- **Origen:** H-15 (2026-12-19). Estado: **en curso**: control y medición locales; el valor
+  del presupuesto queda provisional hasta contar con mediciones reales. Relacionado con TD-24, que
   cubre timeouts y reintentos, no el tamaño de entrada.
 - **Hecho:** `generateDeliveryUnit` (`course-delivery/services/delivery-generation.ts`)
   serializa curso, temario, ruta híbrida, agenda, plan y fuentes de la sesión sin medir
@@ -386,7 +387,16 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 - **Riesgo:** un curso grande puede exceder el contexto del modelo o encarecer la
   generación; el fallo llega como error del proveedor y no como validación previa.
   No hay medición de tamaños reales.
-- **Corrección/aceptación:** medir caracteres o tokens por operación con fixtures,
+- **Corrección aplicada:** `generateDeliveryUnit` mide el prompt serializado y su desglose
+  por sección (`lib/delivery-prompt-budget.ts`), registra `prompt_medido` solo con tamaños y
+  rechaza antes del proveedor si supera `DELIVERY_LIMITS.promptCharacters` (400 000
+  caracteres) con `CONTEXT_BUDGET`, no reintentable.
+  [delivery-prompt-budget.test.ts](../../apps/web/src/domains/course-delivery/__tests__/delivery-prompt-budget.test.ts)
+  acredita el rechazo sin llamar al proveedor ni registrar telemetría.
+- **Pendiente para cerrar:** el valor es provisional; no se conoce el contexto admitido por los
+  modelos configurados ni el tamaño real de los prompts. Fijar el presupuesto por modelo con
+  las mediciones de `prompt_medido`. No se recortan fuentes automáticamente.
+- **Aceptación original:** medir caracteres o tokens por operación con fixtures,
   fijar un presupuesto por modelo, recortar fuentes con criterio explícito y rechazar
   con mensaje accionable antes de llamar al proveedor; registrar el tamaño en el log
   operativo sin contenido.
