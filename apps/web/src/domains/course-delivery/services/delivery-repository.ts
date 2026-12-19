@@ -4,13 +4,14 @@ import { deliveryHash } from "../lib/delivery-hash";
 import { curriculumLessons } from "../lib/delivery-policy";
 import { readCourseSourcePolicy } from "../../course-sources/course-source-settings";
 import { deliverySqlError } from "../lib/delivery-sql-error";
+import { deliveryEnabled } from "../config/delivery-enabled";
 
 export async function readDeliveryWorkspace(admin: SupabaseClient, artifactId: string, organizationId: string): Promise<DeliveryWorkspace> {
   const { data, error } = await admin.from("course_delivery_workspaces").select("artifact_id,organization_id,revision,document")
     .eq("artifact_id", artifactId).eq("organization_id", organizationId).maybeSingle();
   if (error) {
     // Lectura compatible antes de aplicar la migración: jamás habilita generación.
-    if (process.env.SYNCHRONOUS_COURSES_ENABLED !== "true" && (error.code === "42P01" || error.code === "PGRST205")) return { artifact_id: artifactId, organization_id: organizationId, revision: 0, document: emptyDeliveryDocument() };
+    if (!deliveryEnabled() && (error.code === "42P01" || error.code === "PGRST205")) return { artifact_id: artifactId, organization_id: organizationId, revision: 0, document: emptyDeliveryDocument() };
     throw new Error("No se pudo leer la configuración de impartición.");
   }
   return data ? { ...data, document: deliveryDocumentSchema.parse(data.document) } : { artifact_id: artifactId, organization_id: organizationId, revision: 0, document: emptyDeliveryDocument() };

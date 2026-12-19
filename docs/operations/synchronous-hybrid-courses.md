@@ -66,13 +66,13 @@ B-rolls de sesión: Producción permite cargar MP4/WebM como apoyos opcionales, 
 
 Las tablas nuevas son course_delivery_workspaces, course_delivery_versions y course_delivery_runs. No se guardan sesiones como lecciones Nexus ficticias. El borrador es un agregado JSON validado y acotado por curso; las unidades del run conservan progreso por sesión. Un trigger conserva las revisiones anteriores antes de modificar el agregado.
 
-Las tablas privadas y RPCs solo permiten acceso del backend. Las siete funciones SQL mantienen los privilegios del llamador mediante SECURITY INVOKER y search_path vacío. Las capacidades nuevas de modelos/prompts tienen políticas restrictivas que impiden editarlas directamente desde navegador mediante políticas históricas de settings, incluida la promoción de una fila legacy a una capacidad síncrona.
+Las tablas privadas y RPCs solo permiten acceso del backend. Las funciones SQL de impartición (migración base, reintentos coordinados de materiales y respaldo documental) mantienen los privilegios del llamador mediante SECURITY INVOKER y search_path vacío. Las capacidades nuevas de modelos/prompts tienen políticas restrictivas que impiden editarlas directamente desde navegador mediante políticas históricas de settings, incluida la promoción de una fila legacy a una capacidad síncrona.
 
 ## Límites actuales
 
 - Hasta 24 sesiones y 300 lecciones por curso; sesiones entre 15 y 480 minutos.
 - Agregado y snapshot limitados a 8 MiB cada uno; petición de edición limitada a 2 MiB.
-- Una ejecución activa por curso; unidades secuenciales, solicitud al modelo de 90 segundos y presupuesto de job de nueve minutos. Si no cabe otra unidad y su posible respaldo, se pausa.
+- Una ejecución activa por curso y unidades secuenciales. Cada solicitud al modelo admite 90 segundos en Agenda y Plan y 180 en Materiales; la comprobación de fuentes reserva hasta 120 segundos y el guardado 15, dentro de un presupuesto de job de nueve minutos. Si no cabe otra unidad con su posible respaldo, se pausa.
 - Lease de doce minutos. Un proceso repetido no reclama una ejecución activa; un token anterior no guarda después de cancelación o sustitución.
 - La suficiencia pedagógica de las fuentes requiere revisión humana; una referencia válida no acredita por sí sola exactitud semántica.
 
@@ -117,8 +117,9 @@ No se modificaron .env, credenciales ni configuración remota. La ausencia de mi
 - Cambiar agenda afecta las sesiones modificadas; cambiar configuración pedagógica marca planes y materiales. Los hashes detectan fuentes o planes incompatibles.
 - Una fuente rechazada impide entregar contenido que la cite. Una nueva generación usa las fuentes aprobadas actuales.
 - Pausa/fallo bloquea nuevas reservas hasta reanudar o cancelar; el lease expirado permite reanudar.
-- Cancelar invalida el token de escritura anterior y conserva contenido ya guardado.
-- Conflictos de revisión requieren actualizar, no sobrescriben otra edición.
+- Cancelar invalida el token de escritura anterior y conserva contenido ya guardado. Solo se cancelan ejecuciones en cola, en curso, en pausa o fallidas; una terminada conserva su estado final.
+- Conflictos de revisión requieren actualizar, no sobrescriben otra edición. Los rechazos de guardar, reservar y aprobar indican el motivo concreto, por ejemplo una generación fallida pendiente de reanudar o cancelar.
+- Diagnóstico de generación: `imparticion.job` registra `ejecucion_fallida` y `redespacho_fallido`; `imparticion.despacho` registra `despacho_fallido` y `marca_despacho_fallido_no_guardada`. Se correlacionan por `runId` y solo incluyen nombre y código del error. Si la verificación de identidad u organización no está disponible, la API responde 503 reintentable.
 
 Rollback: deshabilitar nuevas operaciones globalmente. Los workers se pausan entre unidades al observar la deshabilitación. Se conservan modalidad, historial y descargas autorizadas de paquetes vigentes; no se convierten cursos a Nexus ni se borran tablas.
 
