@@ -12,15 +12,18 @@ export function HybridLessonAssignments({
   lessons,
   config,
   onChange,
+  id,
 }: {
   agenda: AgendaSession[];
   route: HybridRoute;
   lessons: CurriculumLesson[];
   config: DeliveryConfig;
   onChange: (value: { agenda: AgendaSession[]; route: HybridRoute }) => void;
+  id: string;
 }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<LessonDestination | "ALL">("ALL");
+  const filtering = Boolean(search.trim()) || filter !== "ALL";
   const counts = lessons.map((lesson) => lessonAssignment(agenda, route, lesson.id).destination);
   const visible = new Set(
     lessons.filter(
@@ -51,19 +54,16 @@ export function HybridLessonAssignments({
     </>
   );
   return (
-    <fieldset className={styles.assignmentList}>
-      <legend>Destino de cada lección</legend>
-      <div className={styles.destinationHelp}>
-        <p>
-          <strong>Solo Hub.</strong> Se trabaja en vivo sin video final, por ejemplo un debate.
-        </p>
-        <p>
-          <strong>Solo Academy.</strong> Se estudia a tu ritmo con video, por ejemplo una introducción.
-        </p>
-        <p>
-          <strong>Compartida.</strong> Se prepara en ambos destinos, por ejemplo un video y su práctica en vivo.
-        </p>
-      </div>
+    <fieldset className={styles.assignmentList} id={id} tabIndex={-1}>
+      <legend>Asignar lecciones por módulo</legend>
+      <details className={styles.fieldGroup}>
+        <summary>Qué significa cada destino</summary>
+        <div className={styles.destinationHelp}>
+          <p><strong>Solo Hub.</strong> La lección se trabaja en vivo.</p>
+          <p><strong>Solo Academy.</strong> La lección se estudia a ritmo propio.</p>
+          <p><strong>Compartida.</strong> La lección se prepara para Hub y Academy.</p>
+        </div>
+      </details>
       <p role="status">
         Solo Hub: {counts.filter((item) => item === "SYNCHRONOUS").length} · Solo Academy:{" "}
         {counts.filter((item) => item === "ASYNCHRONOUS").length} · Compartidas:{" "}
@@ -78,8 +78,8 @@ export function HybridLessonAssignments({
           Filtrar por destino
           <select value={filter} onChange={(event) => setFilter(event.target.value as LessonDestination | "ALL")}>
             <option value="ALL">Todos los destinos</option>
-            <option value="SYNCHRONOUS">Solo síncronas</option>
-            <option value="ASYNCHRONOUS">Solo asíncronas</option>
+            <option value="SYNCHRONOUS">Solo Hub</option>
+            <option value="ASYNCHRONOUS">Solo Academy</option>
             <option value="SHARED">Compartidas</option>
             <option value="PENDING">Sin asignar</option>
           </select>
@@ -92,8 +92,11 @@ export function HybridLessonAssignments({
         const matches = group.filter((lesson) => visible.has(lesson));
         if (!matches.length) return null;
         return (
-          <section className={styles.moduleGroup} key={key}>
-            <h4>{moduleTitle}</h4>
+          <details className={styles.moduleGroup} key={key} open={filtering || undefined}>
+            <summary>
+              <strong>{moduleTitle}</strong>{" "}
+              <small>{filtering ? `${matches.length} de ${group.length}` : group.length} {group.length === 1 ? "lección" : "lecciones"}</small>
+            </summary>
             <label className={styles.field}>
               Aplicar a todo el módulo ({group.length} lecciones)
               <select
@@ -180,7 +183,7 @@ export function HybridLessonAssignments({
                 </div>
               );
             })}
-          </section>
+          </details>
         );
       })}
     </fieldset>
