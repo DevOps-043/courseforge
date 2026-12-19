@@ -57,6 +57,29 @@ test("asignar módulo crea ambos destinos y admite excepciones sin mutar el orig
   assert.deepEqual(hybridRouteIssues(next.route, next.agenda, lessons), []);
 });
 
+test("al volver a Compartida se priorizan los tramos del mismo módulo y se respetan los destinos explícitos", () => {
+  const initial = proposeAgenda({ ...config, sessionCount: null }, lessons, ids);
+  const moduleLessons = lessons.slice(2, 4);
+  const lesson = moduleLessons[0];
+  const initialAssignment = lessonAssignment(initial.agenda, initial.route, lesson.id);
+  assert.deepEqual(initialAssignment.sessionIds, [ids[1]]);
+  assert.deepEqual(initialAssignment.blockIds, [ids[4]]);
+
+  for (const destination of ["ASYNCHRONOUS", "SYNCHRONOUS"] as const) {
+    const exclusive = assignGroup(initial, [lesson], destination, config, ids, undefined, moduleLessons);
+    assert.equal(lessonAssignment(exclusive.agenda, exclusive.route, lesson.id).destination, destination);
+    const shared = assignGroup(exclusive, [lesson], "SHARED", config, ids, undefined, moduleLessons);
+    assert.deepEqual(lessonAssignment(shared.agenda, shared.route, lesson.id), initialAssignment);
+    assert.equal(shared.route.length, initial.route.length);
+    assert.deepEqual(hybridRouteIssues(shared.route, shared.agenda, lessons), []);
+  }
+
+  const chosen = assignGroup(initial, [lesson], "SHARED", config, ids, { sessionIds: [ids[0]], blockId: ids[3] }, moduleLessons);
+  assert.deepEqual(lessonAssignment(chosen.agenda, chosen.route, lesson.id), {
+    destination: "SHARED", sessionIds: [ids[0]], blockIds: [ids[3]],
+  });
+});
+
 test("módulos con el mismo título mantienen sus propios grupos", () => {
   const repeated = curriculumLessons(lessons.slice(0, 2).map((lesson) => ({ title: "Taller", lessons: [lesson] })));
   const proposal = proposeAgenda({ ...config, sessionCount: null }, repeated, ids);

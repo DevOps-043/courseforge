@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { AgendaSession, CurriculumLesson, DeliveryConfig, HybridRoute } from "../types/delivery.schemas";
 import { assignGroup, lessonGroups, type Destination } from "../lib/agenda-proposal";
-import { lessonAssignment, type LessonDestination } from "../lib/hybrid-lesson-assignment";
+import { lessonAssignment, type LessonAssignmentTargets, type LessonDestination } from "../lib/hybrid-lesson-assignment";
 import styles from "./delivery-ui.module.css";
 
 export function HybridLessonAssignments({
@@ -35,12 +35,13 @@ export function HybridLessonAssignments({
   const [error, setError] = useState<{ id: string; message: string }>();
   function assign(
     group: CurriculumLesson[],
+    moduleLessons: CurriculumLesson[],
     destination: Destination,
     id: string,
-    targets?: { sessionIds?: string[]; blockId?: string },
+    targets?: LessonAssignmentTargets,
   ) {
     try {
-      onChange(assignGroup({ agenda, route }, group, destination, config, [crypto.randomUUID(), crypto.randomUUID()], targets));
+      onChange(assignGroup({ agenda, route }, group, destination, config, [crypto.randomUUID(), crypto.randomUUID()], targets, moduleLessons));
       setError(undefined);
     } catch (failure) {
       setError({ id, message: failure instanceof Error ? failure.message : "No se pudo cambiar la asignación." });
@@ -56,12 +57,13 @@ export function HybridLessonAssignments({
   return (
     <fieldset className={styles.assignmentList} id={id} tabIndex={-1}>
       <legend>Asignar lecciones por módulo</legend>
+      <p>Abre un módulo, aplica un destino a todas sus lecciones y ajusta las excepciones en cada fila.</p>
       <details className={styles.fieldGroup}>
         <summary>Qué significa cada destino</summary>
         <div className={styles.destinationHelp}>
-          <p><strong>Solo Hub.</strong> La lección se trabaja en vivo.</p>
-          <p><strong>Solo Academy.</strong> La lección se estudia a ritmo propio.</p>
-          <p><strong>Compartida.</strong> La lección se prepara para Hub y Academy.</p>
+          <p><strong>Solo Hub.</strong> Solo en vivo, como un debate facilitado.</p>
+          <p><strong>Solo Academy.</strong> Solo a ritmo propio, como una lectura introductoria.</p>
+          <p><strong>Compartida.</strong> La misma lección en ambos destinos, como un video en Academy y su práctica en Hub.</p>
         </div>
       </details>
       <p role="status">
@@ -102,7 +104,7 @@ export function HybridLessonAssignments({
               <select
                 aria-label={"Destino de todo el módulo " + moduleTitle}
                 value=""
-                onChange={(event) => assign(group, event.target.value as Destination, key)}
+                onChange={(event) => assign(group, group, event.target.value as Destination, key)}
               >
                 <option value="" disabled>
                   Elegir destino para todas
@@ -113,6 +115,8 @@ export function HybridLessonAssignments({
             {error?.id === key && <p role="alert">{error.message}</p>}
             {matches.map((lesson) => {
               const assignment = lessonAssignment(agenda, route, lesson.id);
+              const singleSession = assignment.sessionIds.length === 1
+                ? agenda.find((session) => session.id === assignment.sessionIds[0]) : undefined;
               return (
                 <div key={lesson.id} className={styles.assignmentRow}>
                   <strong>{lesson.title}</strong>
@@ -121,7 +125,7 @@ export function HybridLessonAssignments({
                     <select
                       aria-label={"Destino de " + lesson.title}
                       value={assignment.destination}
-                      onChange={(event) => assign([lesson], event.target.value as Destination, lesson.id)}
+                      onChange={(event) => assign([lesson], group, event.target.value as Destination, lesson.id)}
                     >
                       <option value="PENDING" disabled>
                         Sin asignar
@@ -133,7 +137,7 @@ export function HybridLessonAssignments({
                   {assignment.sessionIds.length > 0 && (
                     <details>
                       <summary>
-                        Hub · {assignment.sessionIds.length === 1 ? "1 sesión" : assignment.sessionIds.length + " sesiones"}
+                        Hub · {singleSession?.title ?? `${assignment.sessionIds.length} sesiones`}
                       </summary>
                       <fieldset>
                         <legend className="sr-only">Sesiones de Hub · {lesson.title}</legend>
@@ -144,7 +148,7 @@ export function HybridLessonAssignments({
                                 type="checkbox"
                                 checked={assignment.sessionIds.includes(session.id)}
                                 onChange={(event) =>
-                                  assign([lesson], assignment.destination as Destination, lesson.id, {
+                                  assign([lesson], group, assignment.destination as Destination, lesson.id, {
                                     sessionIds: event.target.checked
                                       ? [...assignment.sessionIds, session.id]
                                       : assignment.sessionIds.filter((id) => id !== session.id),
@@ -165,7 +169,7 @@ export function HybridLessonAssignments({
                         aria-label={"Tramo de Academy de " + lesson.title}
                         value={assignment.blockIds[0]}
                         onChange={(event) =>
-                          assign([lesson], assignment.destination as Destination, lesson.id, { blockId: event.target.value })
+                          assign([lesson], group, assignment.destination as Destination, lesson.id, { blockId: event.target.value })
                         }
                       >
                         {route.flatMap((item) =>

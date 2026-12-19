@@ -31,6 +31,11 @@ El sistema SHALL conservar los campos del borrador documental, controlar cambios
 - **THEN** puede saltar al recorrido desde los controles de asignación y revisar las lecciones en módulos plegables
 - **AND** el recorrido muestra el nombre y el destino de cada tramo, junto con los conteos y las duraciones por modalidad
 
+#### Scenario: Elegir destinos y retomar una modalidad (H-11)
+- **WHEN** el autor reparte las lecciones entre Hub y Academy
+- **THEN** el editor explica los destinos con ejemplos y permite aplicar uno al módulo y ajustar cada lección
+- **AND** cuando incorpora una modalidad sin un tramo elegido, prioriza los tramos existentes con lecciones del mismo módulo y muestra la sesión de Hub cuando hay una sola
+
 #### Scenario: Trasladar con teclado
 - **WHEN** el autor usa las flechas en los extremos de un módulo
 - **THEN** puede pasar la lección al módulo vecino sin vaciar el origen ni superar veinte lecciones y ve el aviso de revisión antes de moverla

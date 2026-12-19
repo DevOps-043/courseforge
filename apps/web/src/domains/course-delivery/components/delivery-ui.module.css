@@ -153,7 +153,7 @@
 .assignmentList, .routeResult h3 { scroll-margin-top: 16px; }
 .assignmentList select, .moduleGroup select { max-width: 100%; width: 100%; min-width: 0; padding: 10px; color: var(--engine-text); background: var(--engine-canvas); border: 1px solid var(--engine-border); border-radius: 8px; }
 .moduleGroup select:focus-visible, .assignmentList select:focus-visible { outline: 2px solid var(--engine-accent-strong); outline-offset: 3px; }
-.assignmentRow summary { cursor: pointer; }
+.assignmentRow summary { cursor: pointer; overflow-wrap: anywhere; }
 .assignmentRow [role="alert"] { grid-column: 1 / -1; font-weight: 600; }
 .agendaFilters, .destinationHelp { display: grid; gap: 12px; }
 .destinationHelp strong { display: block; color: var(--engine-text); }
