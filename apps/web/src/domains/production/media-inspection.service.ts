@@ -1,18 +1,22 @@
-import { ALL_FORMATS, BlobSource, BufferSource, Input } from "mediabunny";
+import { readFile } from "node:fs/promises";
+import { ALL_FORMATS, BlobSource, BufferSource, FilePathSource, Input } from "mediabunny";
 import sharp from "sharp";
 
 export class StandaloneMediaValidationError extends Error {}
 
-/** Un Blob se lee por fragmentos: el video no se copia completo en memoria para inspeccionarlo. */
-export async function inspectStandaloneMedia(bytes: Uint8Array | Blob, mimeType: string) {
+/** Un Blob o un archivo en disco se leen por fragmentos: el video no se copia completo en memoria. */
+export type StandaloneMediaInput = Uint8Array | Blob | { filePath: string };
+const inputBytes = async (input: StandaloneMediaInput) => input instanceof Uint8Array ? input
+  : input instanceof Blob ? new Uint8Array(await input.arrayBuffer()) : new Uint8Array(await readFile(input.filePath));
+export async function inspectStandaloneMedia(bytes: StandaloneMediaInput, mimeType: string) {
   if (mimeType.startsWith("image/")) {
-    const image = await sharp(bytes instanceof Blob ? new Uint8Array(await bytes.arrayBuffer()) : bytes, { limitInputPixels: 1920 * 1920 }).metadata();
+    const image = await sharp(await inputBytes(bytes), { limitInputPixels: 1920 * 1920 }).metadata();
     if (`image/${image.format}` !== mimeType || !image.width || !image.height) {
       throw new StandaloneMediaValidationError("El contenido no corresponde al formato de imagen.");
     }
     return { width: image.width, height: image.height, duration: null, hasAudio: false };
   }
-  const media = new Input({ formats: ALL_FORMATS, source: bytes instanceof Blob ? new BlobSource(bytes) : new BufferSource(bytes) });
+  const media = new Input({ formats: ALL_FORMATS, source: bytes instanceof Uint8Array ? new BufferSource(bytes) : bytes instanceof Blob ? new BlobSource(bytes) : new FilePathSource(bytes.filePath) });
   try {
     const detectedMime = (await media.getFormat())?.mimeType;
     if (detectedMime !== mimeType && !(mimeType === "audio/wav" && detectedMime === "audio/x-wav")) {

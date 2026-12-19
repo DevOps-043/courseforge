@@ -6,7 +6,9 @@ import { documentFixture } from "./delivery-documents.fixture";
 import { deliveryHash } from "../lib/delivery-hash";
 import * as policy from "../types/session-broll";
 import { inspectStandaloneMedia } from "../../production/media-inspection.service";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createHash } from "node:crypto";
 
 function fixture() {
@@ -16,13 +18,19 @@ function fixture() {
   let reviewer = true, revisionHash = "current", inspections = 0, publicBucket = false;
   let inspectHook = () => {};
   const inspected: unknown[] = [];
+  const inspectedBytes: Uint8Array[] = [];
+  let served: ((path: string) => Response | Promise<Response>) | null = null;
   let metadata = { width: 1920, height: 1080, duration: 5, hasAudio: false };
   const signed: string[] = [];
   const admin = { storage: { getBucket: async () => ({ data: { public: publicBucket }, error: null }), from: () => ({
     createSignedUploadUrl: async (path: string, options: { upsert: boolean }) => { assert.equal(options.upsert, false); return { data: { signedUrl: `https://storage.example.test/upload/${path}` }, error: null }; },
     info: async (path: string) => ({ data: objects.has(path) ? { size: objects.get(path)!.size } : null, error: null }),
     download: async (path: string) => ({ data: objects.get(path), error: null }),
-    createSignedUrl: async (path: string, ttl: number) => { signed.push(path); assert.equal(ttl, 300); return { data: { signedUrl: "https://storage.example.test/private" }, error: null }; },
+    createSignedUrl: async (path: string, ttl: number) => {
+      // 60 s: descarga de validación; 300 s: reproducción privada.
+      if (ttl === 60) return { data: { signedUrl: `https://storage.example.test/object/${path}` }, error: null };
+      signed.push(path); assert.equal(ttl, 300); return { data: { signedUrl: "https://storage.example.test/private" }, error: null };
+    },
   }) }, from: (table: string) => {
     assert.equal(table, "production_assets");
     const filters: Array<(row: Record<string, unknown>) => boolean> = [];
@@ -49,12 +57,17 @@ function fixture() {
     "./delivery-access": { requireDeliveryAccess: async () => { if (!reviewer) throw new Error("Acceso de revisión denegado"); } },
     "../lib/delivery-hash": { deliveryHash: () => revisionHash },
     "../../production/media-storage.config": { HYPERFRAMES_PRIVATE_SOURCE_BUCKET: "production-render-sources" },
-    "../../production/media-inspection.service": { inspectStandaloneMedia: async (input: unknown) => { inspections++; inspected.push(input); inspectHook(); return metadata; } },
+    "../../production/media-inspection.service": { inspectStandaloneMedia: async (input: { filePath?: string }) => { inspections++; inspected.push(input); if (input.filePath) inspectedBytes.push(new Uint8Array(readFileSync(input.filePath))); inspectHook(); return metadata; } },
     "../types/session-broll": policy,
-  });
+  }, { AbortSignal, fetch: async (url: string) => {
+    const path = decodeURI(new URL(url).pathname.replace("/object/", ""));
+    if (served) return served(path);
+    const object = objects.get(path);
+    return object ? new Response(object) : new Response(null, { status: 404 });
+  } });
   const init = { action: "INIT" as const, assetId: "20000000-0000-4000-8000-000000000001", revision: workspace.revision, name: "Apoyo.mp4", extension: "mp4" as const, size: 4 };
   return { service, workspace, rows, objects, signed, init, access: () => service.sessionBrollAccess(id, id),
-    reviewer: (value: boolean) => { reviewer = value; }, change: () => { revisionHash = "changed"; }, inspections: () => inspections, inspected,
+    reviewer: (value: boolean) => { reviewer = value; }, change: () => { revisionHash = "changed"; }, inspections: () => inspections, inspected, inspectedBytes, serve: (handler: typeof served) => { served = handler; },
     publicBucket: () => { publicBucket = true; }, inspectHook: (callback: () => void) => { inspectHook = callback; },
     metadata: (value: typeof metadata) => { metadata = value; } };
 }
@@ -152,24 +165,57 @@ test("una colisión de identificador o sesión ajena no obtiene una URL de carga
   assert.equal(f.rows.size, 1);
 });
 
-test("la validación hashea e inspecciona el mismo Blob sin copiarlo completo en memoria", async () => {
+const brollTemps = () => readdirSync(tmpdir()).filter(name => name.startsWith("session-broll-"));
+
+test("la validación descarga a disco por fragmentos, hashea e inspecciona la misma copia y la elimina", async () => {
   const f = fixture(), access = await f.access();
   await f.service.commandSessionBroll(access, f.init);
   const row = f.rows.get(f.init.assetId)!;
   const content = new Uint8Array([9, 8, 7, 6]);
-  const stored = new Blob([content]);
-  f.objects.set(row.storage_path as string, stored);
+  f.objects.set(row.storage_path as string, new Blob([content]));
+  const before = brollTemps();
   await f.service.commandSessionBroll(access, { action: "CONFIRM", assetId: f.init.assetId, revision: f.init.revision });
   assert.equal(f.inspected.length, 1);
-  assert.equal(f.inspected[0], stored, "El inspector recibe el Blob descargado, no una copia en ArrayBuffer");
+  assert.match(String((f.inspected[0] as { filePath: string }).filePath), /session-broll-[0-9a-f-]+\.mp4$/);
+  assert.deepEqual([...f.inspectedBytes[0]], [...content], "El inspector lee los mismos bytes que se hashearon");
   assert.equal(row.checksum, createHash("sha256").update(content).digest("hex"));
+  assert.deepEqual(brollTemps(), before, "La copia temporal se elimina");
 });
 
-test("inspector real lee un MP4 desde Blob por fragmentos con el mismo resultado que desde bytes", async () => {
+test("la descarga rechaza un archivo que cambió de tamaño o no se pudo leer, sin dejar copias", { timeout: 30_000 }, async () => {
+  for (const scenario of ["mayor", "menor", "fallo-red", "estado"] as const) {
+    const f = fixture(), access = await f.access();
+    await f.service.commandSessionBroll(access, f.init);
+    const row = f.rows.get(f.init.assetId)!;
+    f.objects.set(row.storage_path as string, new Blob([new Uint8Array([1, 2, 3, 4])]));
+    f.serve(() => {
+      if (scenario === "fallo-red") throw new TypeError("fetch failed");
+      if (scenario === "estado") return new Response(null, { status: 500 });
+      // «mayor» nunca termina: solo se detiene si la descarga corta al exceder el tamaño reservado.
+      if (scenario === "mayor") return new Response(new ReadableStream({ pull(controller) { controller.enqueue(new Uint8Array(64 * 1024)); } }));
+      return new Response(new Uint8Array(2));
+    });
+    const before = brollTemps();
+    await assert.rejects(f.service.commandSessionBroll(access, { action: "CONFIRM", assetId: f.init.assetId, revision: f.init.revision }),
+      (error: { status?: number; message: string }) => {
+        assert.equal(error.status, scenario === "mayor" || scenario === "menor" ? 422 : 503, scenario);
+        return true;
+      });
+    assert.equal(f.inspections(), 0, scenario);
+    assert.equal(row.qa_status, "PENDING", scenario);
+    assert.deepEqual(brollTemps(), before, scenario);
+  }
+});
+
+test("inspector real lee un MP4 desde Blob o archivo con el mismo resultado que desde bytes", async () => {
   const bytes = new Uint8Array(readFileSync("src/domains/course-delivery/__tests__/fixtures/session-broll.mp4"));
   const fromBytes = await inspectStandaloneMedia(bytes, "video/mp4");
   const fromBlob = await inspectStandaloneMedia(new Blob([bytes]), "video/mp4");
   assert.deepEqual(fromBlob, fromBytes);
+  const filePath = join(tmpdir(), `inspector-${process.pid}.mp4`);
+  writeFileSync(filePath, bytes);
+  try { assert.deepEqual(await inspectStandaloneMedia({ filePath }, "video/mp4"), fromBytes); }
+  finally { rmSync(filePath, { force: true }); }
   await assert.rejects(inspectStandaloneMedia(new Blob([bytes]), "video/webm"));
   await assert.rejects(inspectStandaloneMedia(new Blob([new Uint8Array([1, 2, 3, 4])]), "video/mp4"));
 });

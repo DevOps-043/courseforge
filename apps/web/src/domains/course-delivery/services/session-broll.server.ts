@@ -1,10 +1,17 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { createWriteStream } from "node:fs";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { sessionDeckAccess, SessionDeckError } from "./delivery-deck.server";
 import { requireDeliveryAccess } from "./delivery-access";
 import { deliveryHash } from "../lib/delivery-hash";
 import { HYPERFRAMES_PRIVATE_SOURCE_BUCKET as BUCKET } from "../../production/media-storage.config";
 import { inspectStandaloneMedia } from "../../production/media-inspection.service";
-import { SESSION_BROLL_MAX_BYTES, SESSION_BROLL_MAX_SECONDS, sessionBrollPath, type SessionBroll, type SessionBrollCommand } from "../types/session-broll";
+import { SESSION_BROLL_DOWNLOAD_TIMEOUT_MS, SESSION_BROLL_MAX_BYTES, SESSION_BROLL_MAX_SECONDS, sessionBrollPath, type SessionBroll, type SessionBrollCommand } from "../types/session-broll";
 
 export async function sessionBrollAccess(artifactId: string, sessionId: string) {
   const access = await sessionDeckAccess(artifactId, sessionId);
@@ -90,14 +97,13 @@ export async function commandSessionBroll(access: Access, input: SessionBrollCom
   if (info.error || !info.data) throw new SessionDeckError("El archivo aún no está disponible. Completa la carga o reintenta su verificación.", 409);
   if (info.data.size !== row.file_size_bytes || info.data.size <= 0 || info.data.size > SESSION_BROLL_MAX_BYTES)
     throw new SessionDeckError("El tamaño real del clip no coincide con la carga permitida.", 422);
-  const file = await bucket.download(row.storage_path);
-  if (file.error || !file.data) throw new SessionDeckError("No se pudo verificar el archivo subido.", 503);
-  if (file.data.size !== row.file_size_bytes) throw new SessionDeckError("El archivo cambió durante su validación.", 422);
-  // Hash e inspección leen el mismo Blob por fragmentos, sin una segunda copia completa del archivo.
-  const checksum = await sha256(file.data);
+  // El archivo se copia a disco por fragmentos mientras se calcula su hash; la inspección lee
+  // esa misma copia. La memoria queda acotada por fragmento y por la caché del inspector.
+  const { filePath, checksum } = await downloadForValidation(bucket, row);
   let media: Awaited<ReturnType<typeof inspectStandaloneMedia>>;
-  try { media = await inspectStandaloneMedia(file.data, `video/${row.metadata.extension}`); }
+  try { media = await inspectStandaloneMedia({ filePath }, `video/${row.metadata.extension}`); }
   catch { throw new SessionDeckError("El archivo no es un video válido del formato indicado.", 422); }
+  finally { await rm(filePath, { force: true }); }
   if (!media.width || !media.height || !Number.isFinite(media.width) || !Number.isFinite(media.height)
     || media.width <= 0 || media.height <= 0 || Math.max(media.width, media.height) > 1920
     || !media.duration || !Number.isFinite(media.duration) || media.duration <= 0 || media.duration > SESSION_BROLL_MAX_SECONDS)
@@ -112,11 +118,37 @@ export async function commandSessionBroll(access: Access, input: SessionBrollCom
   if (result.error || !result.data) throw new SessionDeckError("El clip cambió durante la verificación. Actualiza.");
   return { clip: { ...summary(row, access), current: true, status: "GENERATED" as const, duration: Math.ceil(media.duration) } };
 }
-async function sha256(blob: Blob) {
+type Bucket = ReturnType<Access["admin"]["storage"]["from"]>;
+/** Descarga a un archivo temporal con hash incremental; rechaza un tamaño distinto del reservado. */
+async function downloadForValidation(bucket: Bucket, row: BrollRow) {
+  const signed = await bucket.createSignedUrl(row.storage_path, 60);
+  if (signed.error || !signed.data) throw new SessionDeckError("No se pudo verificar el archivo subido.", 503);
+  let response: Response;
+  try {
+    response = await fetch(signed.data.signedUrl, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(SESSION_BROLL_DOWNLOAD_TIMEOUT_MS) });
+  } catch { throw new SessionDeckError("No se pudo verificar el archivo subido. Reintenta su verificación.", 503); }
+  if (!response.ok || !response.body) throw new SessionDeckError("No se pudo verificar el archivo subido.", 503);
+  const filePath = join(tmpdir(), `session-broll-${randomUUID()}.${row.metadata.extension}`);
   const hash = createHash("sha256");
-  const reader = blob.stream().getReader();
-  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) hash.update(chunk.value);
-  return hash.digest("hex");
+  let size = 0;
+  const meter = new Transform({ transform(chunk: Buffer, _encoding, done) {
+    size += chunk.length;
+    if (size > row.file_size_bytes) return done(new SessionDeckError("El archivo cambió durante su validación.", 422));
+    hash.update(chunk);
+    done(null, chunk);
+  } });
+  try {
+    await pipeline(Readable.fromWeb(response.body as unknown as WebReadableStream), meter, createWriteStream(filePath, { flags: "wx" }));
+  } catch (failure) {
+    await rm(filePath, { force: true });
+    if (failure instanceof SessionDeckError) throw failure;
+    throw new SessionDeckError("No se pudo verificar el archivo subido. Reintenta su verificación.", 503);
+  }
+  if (size !== row.file_size_bytes) {
+    await rm(filePath, { force: true });
+    throw new SessionDeckError("El archivo cambió durante su validación.", 422);
+  }
+  return { filePath, checksum: hash.digest("hex") };
 }
 export async function sessionBrollMedia(access: Access, assetId: string) {
   const row = await read(access, assetId);

@@ -48,7 +48,7 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 | TD-20 | Deuda documental | P2 | 2/1/3/3/2 | Contexto contradice rutas reales; métricas históricas divergentes | 1–3 d / alta |
 | TD-32 | Defensa en profundidad multi-tenant | P3 | 2/2/1/3/3 | Lecturas secundarias de impartición sin organización; corregido localmente, pendiente de verificación desplegada | 0,5–1 d / alta |
 | TD-33 | Riesgo operativo de proveedor | P3 | 2/2/2/2/2 | Prompt medido y acotado antes del proveedor; presupuesto provisional sin calibrar | 1–3 d / media |
-| TD-34 | Deuda de rendimiento | P3 | 2/2/1/1/2 | Validación de B-roll mantiene el archivo descargado en memoria | 1–2 d / media |
+| TD-34 | Deuda de rendimiento | P3 | 2/2/1/1/2 | Validación de B-roll por streaming a disco; corregido localmente, sin medición desplegada | 1–2 d / media |
 
 ## TD-26 — Cookies de presentación como autoridad de fallback
 
@@ -403,14 +403,23 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 
 ## TD-34 — Validación de B-roll mantiene el archivo completo en memoria
 
-- **Origen:** H-06 (2026-12-19). Estado: **resuelto parcialmente**. El commit `2db763f7`
+- **Origen:** H-06 (2026-12-19). Estado: **resuelto pendiente de verificación**: corrección local
+  con pruebas; sin medición de memoria en un entorno desplegado. El commit `2db763f7`
   eliminó la segunda copia (hash por fragmentos e inspección con `BlobSource`).
 - **Hecho:** `commandSessionBroll` (`course-delivery/services/session-broll.server.ts`)
   descarga el clip con `storage.download`, que materializa el `Blob` completo (hasta
   100 MiB) en la memoria de la función.
 - **Riesgo:** varias validaciones concurrentes pueden presionar la memoria de la función.
   No hay medición de uso ni de concurrencia real.
-- **Corrección/aceptación:** leer desde una URL firmada con streaming para hash e
+- **Corrección aplicada:** la validación descarga desde una URL firmada (60 s) por fragmentos
+  a un archivo temporal mientras calcula el hash, corta al exceder el tamaño reservado, rechaza
+  un tamaño final distinto e inspecciona esa misma copia con `FilePathSource` (caché de 8 MiB);
+  la copia se elimina en todos los caminos. Timeout de descarga de 45 s dentro de
+  `maxDuration=60` de la ruta. [session-broll.test.ts](../../apps/web/src/domains/course-delivery/__tests__/session-broll.test.ts)
+  acredita mismos bytes, hash, limpieza y corte de un flujo sin fin.
+- **Riesgo residual:** usa hasta 100 MiB de disco temporal por validación concurrente y un
+  archivo de 100 MiB debe descargarse en 45 s; no se midió el rendimiento de Storage.
+- **Aceptación original:** leer desde una URL firmada con streaming para hash e
   inspección, garantizando que ambos lean los mismos bytes (por ejemplo, comprobando
   ETag o tamaño antes y después). Prueba con fixture que acredite memoria acotada.
 
