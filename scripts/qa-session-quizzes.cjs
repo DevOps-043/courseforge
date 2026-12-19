@@ -15,15 +15,27 @@ async function main() {
   const css = compiler.build(new Scanner({ sources: [{ base: resolve('apps/web/src/domains/course-delivery/components'), pattern: '*.tsx', negated: false }, { base: resolve('apps/web/src/components/ui'), pattern: 'EngineSelect.tsx', negated: false }] }).scan());
   const bundle = await build({ bundle: true, write: false, outdir: resolve('.tmp/session-quizzes-bundle'), format: 'iife', platform: 'browser', jsx: 'automatic', tsconfig: resolve('apps/web/tsconfig.json'), stdin: { loader: 'tsx', resolveDir: process.cwd(), contents: `
     import React from 'react';import{createRoot}from'react-dom/client';
+    import{DeliveryProductionReview}from'./apps/web/src/domains/course-delivery/components/DeliveryProductionReview';
     import{DeliveryContentEditor}from'./apps/web/src/domains/course-delivery/components/DeliveryContentEditor';
     import{sessionMaterialsSchema}from'./apps/web/src/domains/course-delivery/types/delivery.schemas';
     import styles from './apps/web/src/domains/course-delivery/components/delivery-ui.module.css';
     const id='10000000-0000-4000-8000-000000000001';
     const material={concepts:[{title:'Evidencia',explanation:'Revisar',example:'Caso',misconceptions:[],sourceRefs:['source']}],activities:[{id:'block',title:'Caso',instructions:'Resuelve',template:'Plantilla',answer:'Reservada',criteria:['Justifica'],sourceRefs:['source']}],slides:[{title:'Tema',points:['Evidencia'],notes:'Reservadas',sourceRefs:['source']}],preparation:{understand:'Comprender',explain:'Explicar',conduct:'Conducir',deepen:'Profundizar',expand:'Ampliar'}};
-    const document={agenda:[{id,title:'Sesión de QA',minutes:60,coverage:[{lessonId:'lesson'}]}],plans:{[id]:{blocks:[{id:'block',purpose:'Aplicar evidencia',minutes:60}],nexusLinks:[]}},materials:{[id]:material},staleMaterials:[],stalePlans:[]};
+    const document={config:{mode:'SYNCHRONOUS'},agenda:[{id,title:'Sesión de QA',minutes:60,coverage:[{lessonId:'lesson'}]}],plans:{[id]:{blocks:[{id:'block',purpose:'Aplicar evidencia',minutes:60}],nexusLinks:[]}},materials:{[id]:material},staleMaterials:[],stalePlans:[]};
     let render;window.qa={calls:0,fail:false,saved:null,showSecond:()=>{const second='10000000-0000-4000-8000-000000000002';document.agenda.push({...document.agenda[0],id:second,title:'Otra sesión de QA'});document.plans[second]=document.plans[id];document.materials[second]=structuredClone(window.qa.saved);render()}};
     const controller={busy:false,snapshot:{workspace:{revision:1,document},sourceOptions:[{id:'source',title:'Guía de evidencia',lessonId:'lesson'}]},command:async command=>{window.qa.calls++;if(window.qa.fail)throw Error('Guardado simulado no disponible. Reintenta.');sessionMaterialsSchema.parse(command.value);window.qa.saved=command.value;document.materials[id]=command.value;controller.snapshot.workspace.revision++;render();return{revision:controller.snapshot.workspace.revision}}};
-    function App(){const[,update]=React.useState(0);render=()=>update(x=>x+1);return <section className={styles.panel}><h1>Materiales síncronos · Quizzes</h1><DeliveryContentEditor controller={controller} kind='MATERIALS'/></section>};createRoot(window.document.getElementById('root')).render(<App/>);
+    window.qa.preview=()=>{
+      document.agenda=[{...document.agenda[0],objectives:['Aplicar criterios'],evidence:'Informe'}];
+      document.plans[id].blocks=[{id:'block',purpose:'Aplicar evidencia',minutes:60,explanation:'Práctica',activity:'Justifica tu elección',resources:['Ficha'],criteria:['Criterio']}];
+      document.plans[id].blocks=['Encuadre','Aplicar evidencia','Cierre'].map((purpose,i)=>({
+        ...document.plans[id].blocks[0],purpose,id:['opening','block','close'][i],minutes:[10,35,15][i],
+        explanation:['Presenta el caso','Práctica','Compara las decisiones'][i],
+        activity:['Lee el caso','Justifica tu elección','Revisa una muestra'][i]
+      }));
+      document.materials[id].slides[0].blockId='block';
+      controller.snapshot.readiness={materialsReady:false};window.qa.review=true;render();
+    };
+    function App(){const[,update]=React.useState(0);render=()=>update(x=>x+1);if(window.qa.review)return <section className={styles.panel}><DeliveryProductionReview controller={controller}/></section>;return <section className={styles.panel}><h1>Materiales síncronos · Quizzes</h1><DeliveryContentEditor controller={controller} kind='MATERIALS'/></section>};createRoot(window.document.getElementById('root')).render(<App/>);
   ` } });
   const server = createServer((req, res) => {
     if (req.url === '/bundle.js') { res.setHeader('Content-Type', 'text/javascript'); res.end(bundle.outputFiles.find(file => file.path.endsWith('.js')).text); return; }
@@ -54,9 +66,11 @@ async function main() {
     }
     await fill('Enunciado', '¿Qué permite justificar el caso?'); await fill('Opción 1', 'Evidencia revisable'); await fill('Opción 2', 'Una opinión sin respaldo'); await fill('Explicación reservada', 'La fuente permite revisar y justificar.');
     await page.click('input[type=checkbox]');
-    await click('Agregar opción'); await page.waitForFunction(() => document.querySelectorAll('input[type=radio]').length === 3);
+    await fill('Opción 3', 'Una hipótesis'); await fill('Opción 4', 'Una preferencia');
+    assert.equal(await page.$$eval('input[type=radio]', inputs => inputs.length), 4);
+    assert.equal(await page.$eval('[aria-label="Retirar opción 3 de la pregunta 1"]', button => button.disabled), true);
     await page.evaluate(() => [...document.querySelectorAll('input[type=radio]')][2].click());
-    await page.click('[aria-label="Retirar opción 3 de la pregunta 1"]');
+    await page.evaluate(() => document.querySelector('input[type=radio]').click());
     assert.equal(await page.$eval('input[type=radio]', input => input.checked), true);
     await page.evaluate(() => { window.qa.fail = true; }); await click('Guardar cambios de sesión');
     await page.waitForFunction(() => document.querySelector('[role=alert]')?.textContent.includes('Guardado simulado'));
@@ -75,13 +89,30 @@ async function main() {
     await page.evaluate(() => window.qa.showSecond());
     await page.waitForFunction(() => [...document.querySelectorAll('details > summary')].some(item => item.textContent.includes('Otra sesión de QA')));
     await page.evaluate(() => [...document.querySelectorAll('details > summary')].find(item => item.textContent.includes('Otra sesión de QA')).click());
-    await page.waitForFunction(() => document.querySelectorAll('input[type=radio]').length === 4);
-    await page.evaluate(() => [...document.querySelectorAll('input[type=radio]')][3].click());
-    assert.deepEqual(await page.$$eval('input[type=radio]', inputs => inputs.map(input => input.checked)), [true, false, false, true]);
+    await page.waitForFunction(() => document.querySelectorAll('input[type=radio]').length === 8);
+    await page.evaluate(() => [...document.querySelectorAll('input[type=radio]')][7].click());
+    assert.deepEqual(await page.$$eval('input[type=radio]', inputs => inputs.map(input => input.checked)), [true, false, false, false, false, false, false, true]);
     await click('Retirar pregunta 1'); await click('Guardar cambios de sesión');
     await page.waitForFunction(() => window.qa.saved?.quizzes?.length === 0);
+    await page.evaluate(() => window.qa.preview());
+    await page.waitForSelector('[aria-label="Revisión de materiales síncronos"]');
+    await page.click('details > summary');
+    await click('Guía del facilitador');
+    await page.waitForFunction(() => document.body.innerText.includes('Qué comprender'));
+    await click('Consola en vivo');
+    await page.waitForFunction(() => document.body.innerText.includes('00:45–01:00'));
+    await page.click('article details summary');
+    await page.waitForFunction(() => document.body.innerText.includes('Reservadas'));
+    await page.setViewport({ width: 375, height: 900 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.screenshot({ path: resolve(output, 'consola-mobile.png'), fullPage: true });
+    await click('Post-sesión');
+    await page.waitForFunction(() => document.body.innerText.includes('Evidencia y criterios'));
+    await click('Material del participante');
+    await page.waitForFunction(() => document.body.innerText.includes('Objetivos de la sesión'));
+    assert.equal(await page.evaluate(() => document.body.textContent.includes('Reservada')), false);
     assert.deepEqual(errors, []);
-    console.log(JSON.stringify({ historicalNotice: true, invalidBlocked: true, correctZero: true, removeOptionMaintainsCorrect: true, saveFailureRetainsDraft: true, retrySaves: true, removeLastSavesDraft: true, keyboard: true, sessionsHaveIndependentRadios: true, mobileNoOverflow: true, screenshots: output }));
+    console.log(JSON.stringify({ guidePhases: true, historicalNotice: true, invalidBlocked: true, correctZero: true, fourOptionsRequired: true, saveFailureRetainsDraft: true, retrySaves: true, removeLastSavesDraft: true, keyboard: true, sessionsHaveIndependentRadios: true, mobileNoOverflow: true, screenshots: output }));
   } finally { if (browser) await browser.close(); await new Promise(resolve => server.close(resolve)); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

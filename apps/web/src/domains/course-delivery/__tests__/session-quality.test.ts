@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { hybridDocumentFixture } from "./delivery-documents.fixture";
+import { sessionReviewIssues } from "../lib/session-quality";
+import { planIssues, reviewSessionMaterials } from "../lib/delivery-policy";
+import { deliverySessionPreview } from "../lib/delivery-session-preview";
+import { finishQuizRepair, quizRepairRequest } from "../lib/session-quiz-repair";
+import { renderDeliveryExport } from "../services/delivery-export";
+import { buildSessionDeck } from "../services/delivery-deck";
+import { buildHybridSessionTemplate } from "../services/delivery-live-payload";
+import { hybridMaterialsOutputSchema, sessionMaterialsSchema } from "../types/delivery.schemas";
+
+test("agenda de 60 minutos limita fragmentación, logística, tareas y cierre", () => {
+  const { session, plan, workspace } = hybridDocumentFixture();
+  const check = () => planIssues(session, plan, workspace.document.config).join(" ");
+  assert.equal(check(), "");
+  const block = plan.blocks[1];
+  block.taskCount = 8;
+  assert.match(check(), /tarea compleja/);
+  block.taskCount = 1;
+  block.minutes = 8;
+  block.exchangeFiles = true;
+  assert.match(check(), /Bloque 2 requiere al menos 10/);
+  block.activity = "Formar equipos en 1 minuto";
+  assert.match(check(), /subbloque/);
+  plan.blocks[2].minutes = 9;
+  assert.match(check(), /Bloque 3 requiere al menos 10/);
+  plan.blocks.push(block, block);
+  assert.match(check(), /tres o cuatro/);
+});
+
+test("los defectos se muestran al editor y bloquean Hub sin modificar el borrador", () => {
+  const { workspace, material, session, plan, id, context } = hybridDocumentFixture();
+  const check = () => sessionReviewIssues(workspace.document, session, material).join(" ");
+  assert.equal(check(), "");
+  plan.simulatedCase = "Áurea Logística";
+  material.preparation.understand = "Pendiente: el facilitador debe preparar un caso hipotético";
+  material.slides[0].points.push("s3-conexion · Aplicar", "No adelantar el bloque Academy", id, "Requiere revisión humana", "facilitator_only: clave");
+  material.activities[0].instructions = "Revisar lesson-5-4";
+  material.documents!.jobAid.applicable = false;
+  assert.match(check(), /lección/);
+  assert.match(check(), /ayuda/);
+  assert.match(check(), /avisos/);
+  const review = reviewSessionMaterials(workspace.document, session, material, ["source"]);
+  assert.equal(review.qa_metadata.human_review_required, true);
+  assert.ok(!("qa_metadata" in review.content_payload));
+  assert.doesNotMatch(JSON.stringify(review.qa_metadata), /Áurea|s3-conexion/);
+  assert.throws(() => buildHybridSessionTemplate(workspace, id, context), /identificadores/);
+  assert.throws(() => buildSessionDeck(workspace, id), /avisos internos/);
+  for (const audience of ["participant", "facilitator", "presentation"] as const) {
+    const preview = JSON.stringify(deliverySessionPreview(workspace, id, audience));
+    assert.doesNotMatch(preview, /s3-conexion|adelantar el bloque|Requiere revisión|facilitator_only|Pendiente/);
+    assert.ok(!preview.includes(id));
+  }
+  assert.match(material.preparation.understand, /Pendiente/);
+});
+
+test("guía única con notas y soluciones en el bloque correcto, HTML público sin notas", () => {
+  const { workspace, material, context, id } = hybridDocumentFixture();
+  material.slides[0].blockId = "practice";
+  const sections = deliverySessionPreview(workspace, id, "facilitator").filter(item => item.phase === "Consola en vivo");
+  assert.equal(sections.length, 3);
+  assert.match(sections[2].title, /00:45–01:00/);
+  assert.match(JSON.stringify(sections[0]), /EXPLICACION_RESERVADA/);
+  assert.doesNotMatch(JSON.stringify(sections[0]), /NOTA_RESERVADA/);
+  assert.match(JSON.stringify(sections[1]), /NOTA_RESERVADA/);
+  const guide = renderDeliveryExport(workspace, context, "facilitator");
+  for (const text of ["NOTA_RESERVADA", "Falla de red", "Lista de verificaciones", "00:45–01:00"]) {
+    assert.equal(guide.split(text).length, 2);
+  }
+  assert.doesNotMatch(renderDeliveryExport(workspace, context, "presentation"), /RESERVADA/);
+});
+
+test("un quiz corto se lee como borrador y se corrige de forma aislada sin sustituir contenido válido", () => {
+  const { material, workspace, id, context } = hybridDocumentFixture();
+  assert.equal(hybridMaterialsOutputSchema.safeParse(material).success, true);
+  const original = structuredClone(material);
+  material.quizzes![0].options = ["A", "B"];
+  assert.equal(sessionMaterialsSchema.safeParse(material).success, true);
+  assert.equal(hybridMaterialsOutputSchema.safeParse(material).success, false);
+  assert.throws(() => buildHybridSessionTemplate(workspace, id, context), /cuatro/);
+  const request = quizRepairRequest(JSON.stringify(material), true);
+  assert.ok(request);
+  assert.deepEqual(finishQuizRepair(request, request.schema.parse({
+    options: original.quizzes![0].options, correct: 0, explanation: original.quizzes![0].explanation,
+  })), original);
+  assert.equal(quizRepairRequest('{"quizzes":', true), null);
+});

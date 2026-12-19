@@ -1,39 +1,37 @@
 import type { DeliveryWorkspace } from "../types/delivery.schemas";
-import type { DeliveryAudience } from "../services/delivery-export";
-import { buildSessionDocuments } from "../services/delivery-documents";
+import { sessionGuide, type SessionPreviewSection } from "./session-guide";
+import { academyQuizzes, displayText } from "./session-quality";
 import { participantMaterials } from "./delivery-policy";
 
-export interface SessionPreviewSection { title: string; body?: string; points?: string[]; reserved?: boolean }
+export type { SessionPreviewSection };
+export type DeliveryAudience = "participant" | "facilitator" | "presentation";
 
-/** Proyecta las audiencias sin HTML ni contenido reservado en la vista participante. */
 export function deliverySessionPreview(workspace: DeliveryWorkspace, sessionId: string, audience: DeliveryAudience): SessionPreviewSection[] {
   const document = workspace.document;
   const session = document.agenda.find(item => item.id === sessionId);
   const material = document.materials[sessionId];
   const plan = document.plans[sessionId];
   if (!session || !material || !plan) return [];
-  const publicContent = participantMaterials(material);
-  if (audience === "presentation") return publicContent.slides.map(item => ({ title: item.title, points: item.points }));
-  const sections: SessionPreviewSection[] = [
-    { title: "Objetivos de la sesión", points: session.objectives },
-    ...publicContent.concepts.map(item => ({ title: item.title, body: `${item.explanation}\n\n${item.example}` })),
-    ...publicContent.activities.map(item => ({ title: item.title, body: `${item.instructions}\n\n${item.template}` })),
-    ...(publicContent.quizzes || []).map((quiz, index) => ({ title: `Quiz ${index + 1} · ${quiz.question}`, points: quiz.options })),
-  ];
-  if (audience === "facilitator") {
-    const labels = { understand: "Qué comprender", explain: "Qué explicar", conduct: "Qué conducir", deepen: "Dónde profundizar", expand: "Cómo ampliar" };
-    sections.push(...Object.entries(material.preparation).map(([key, body]) => ({ title: labels[key as keyof typeof labels], body, reserved: true })));
-    sections.push(...plan.blocks.map(item => ({ title: `${item.minutes} min · ${item.purpose}`, body: [item.explanation, item.activity, ...item.resources].join("\n\n"), points: item.criteria, reserved: true })));
-    sections.push(...material.concepts.filter(item => item.misconceptions.length).map(item => ({ title: `Confusiones frecuentes · ${item.title}`, points: item.misconceptions, reserved: true })));
-    sections.push(...material.activities.map(item => ({ title: `Respuesta razonada · ${item.title}`, body: item.answer, points: item.criteria, reserved: true })));
-    sections.push(...(material.quizzes || []).map((quiz, index) => ({ title: `Respuesta reservada · Quiz ${index + 1}`, body: `${quiz.correct + 1}. ${quiz.options[quiz.correct]}\n\n${quiz.explanation}`, reserved: true })));
-    sections.push(...material.slides.filter(item => item.notes.trim()).map(item => ({ title: `Notas · ${item.title}`, body: item.notes, reserved: true })));
+  if (audience === "facilitator") return sessionGuide(session, plan, material, academyQuizzes(workspace.document.config));
+  const content = participantMaterials(material);
+  const sections: SessionPreviewSection[] = [];
+  function add(title: string, body: string, points: string[] = []) {
+    const section = { title: displayText(title), body: displayText(body), points: points.map(displayText).filter(Boolean) };
+    if (section.title && (section.body || section.points.length)) sections.push(section);
   }
-  // El snapshot de autoría no contiene la bibliografía; se revisa en Fuentes.
-  const supplemental = buildSessionDocuments(workspace, session, plan, material, { sources: [] }, { includeSources: false });
-  for (const item of supplemental.filter(item => item.applicable && !["course_plan", "agenda", "session_plan", "participant_material", "presentation", "facilitator_guide", "bibliography"].includes(item.kind))) {
-    sections.push(...item.participant_sections.map(section => ({ title: `${item.title} · ${section.heading}`, body: section.body })));
-    if (audience === "facilitator") sections.push(...item.facilitator_sections.map(section => ({ title: `${item.title} · ${section.heading}`, body: section.body, reserved: true })));
+  if (audience === "presentation") {
+    for (const slide of content.slides) add(slide.title, "", slide.points);
+    return sections;
   }
+  add("Objetivos de la sesión", "", session.objectives);
+  if (plan.simulatedCase) add("Caso simulado", plan.simulatedCase);
+  for (const item of content.concepts) add(item.title, [item.explanation, item.example].join("\n"));
+  for (const item of content.activities) add(item.title, [item.instructions, item.template].join("\n"));
+  if (!academyQuizzes(document.config)) content.quizzes?.forEach((quiz, index) => add("Quiz " + (index + 1) + " · " + quiz.question, "", quiz.options));
+  const docs = content.documents;
+  docs?.instruments.forEach((item, index) => add("Consigna " + (index + 1), item.instructions, item.participantCriteria));
+  if (docs?.jobAid) add("Ayuda de trabajo", docs.jobAid);
+  if (docs?.followUp) add("Refuerzo posterior", docs.followUp);
+  if (docs?.absence) add("Alternativa por ausencia", docs.absence);
   return sections;
 }

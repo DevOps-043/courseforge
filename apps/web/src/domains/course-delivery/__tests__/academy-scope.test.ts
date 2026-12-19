@@ -94,6 +94,8 @@ test("QA acepta cuatro lecciones completas y distingue por lección y componente
   workspace.document = document;
   const session = document.agenda[0];
   plan.blocks[0].minutes = session.minutes;
+  plan.blocks[0].quizMinutes = 5;
+  material.slides[0].blockId = material.concepts[0].blockId = plan.blocks[0].id;
   plan.nexusLinks = session.coverage.map(({ lessonId }) => ({ lessonId, timing: "AFTER", purpose: "Practicar" }));
   document.plans[session.id] = plan;
   document.materials[session.id] = material;

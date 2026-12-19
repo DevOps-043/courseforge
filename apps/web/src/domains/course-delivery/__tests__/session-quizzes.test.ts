@@ -39,7 +39,7 @@ test("rechaza índice fuera de rango, opciones repetidas, límites e identidades
   assert.equal(sessionQuizSchema.safeParse({ ...quiz, correct: 0 }).success, true);
   assert.equal(sessionQuizSchema.safeParse({ ...quiz, question: "x".repeat(300), options: ["x".repeat(120), "y"] }).success, true);
   for (const patch of [
-    { correct: -1 }, { correct: 2 }, { correct: 0.5 }, { options: ["Única"] },
+    { correct: -1 }, { correct: 4 }, { correct: 0.5 }, { options: ["Única"] },
     { options: ["Repetida", " Repetida "] }, { options: Array.from({ length: 7 }, (_, i) => String(i)) },
     { question: "x".repeat(301) }, { options: ["x".repeat(121), "y"] }, { explanation: "" }, { sourceRefs: [] },
   ]) assert.equal(sessionQuizSchema.safeParse({ ...quiz, ...patch }).success, false, JSON.stringify(patch));

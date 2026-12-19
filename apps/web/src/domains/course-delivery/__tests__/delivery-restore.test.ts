@@ -8,10 +8,10 @@ import * as hybrid from "../lib/hybrid-route";
 import * as academy from "../lib/academy-scope";
 import * as readiness from "../services/delivery-readiness";
 import { deliveryHash } from "../lib/delivery-hash";
-import { documentFixture } from "./delivery-documents.fixture";
+import { hybridDocumentFixture } from "./delivery-documents.fixture";
 
 function fixture() {
-  const { workspace, context, plan, session } = documentFixture();
+  const { workspace, context, plan, session } = hybridDocumentFixture();
   const document = workspace.document;
   document.config.mode = "HYBRID";
   document.hybridRoute = [{ kind: "SYNCHRONOUS", sessionId: session.id }, {

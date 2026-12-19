@@ -6,7 +6,8 @@ import type { SessionPlan } from "../types/delivery.schemas";
 import { SESSION_QUIZ_LIMITS as limits, sessionQuizSchema, type SessionQuiz } from "../types/session-quiz.schemas";
 import styles from "./delivery-ui.module.css";
 
-export function DeliveryQuizEditor({ quizzes, blocks, sources, disabled, onChange }: {
+export function DeliveryQuizEditor({ asyncQuiz, quizzes, blocks, sources, disabled, onChange }: {
+  asyncQuiz?: boolean;
   quizzes: SessionQuiz[];
   blocks: SessionPlan["blocks"];
   sources: { id: string; title: string }[];
@@ -22,7 +23,7 @@ export function DeliveryQuizEditor({ quizzes, blocks, sources, disabled, onChang
   };
   return <fieldset disabled={disabled} className={styles.fieldGroup}>
     <legend>Quizzes de la sesión · {quizzes.length} de {limits.count}</legend>
-    <p>Revisa las preguntas antes de aprobar. El instructor decidirá cuándo publicarlas en Hub. La respuesta y la explicación son reservadas.</p>
+    <p>Revisa las preguntas antes de aprobar. {asyncQuiz ? "Se publicarán en la lección vinculada de Academy." : "El instructor controla su publicación en Hub. La respuesta y la explicación son reservadas."}</p>
     {!quizzes.length && <p role="status">Faltan quizzes. Agrega una pregunta o marca esta sesión para regenerar sus materiales. Puedes guardar el borrador; para aprobar y entregar necesitas al menos una pregunta.</p>}
     {quizzes.map((quiz, index) => <fieldset key={quiz.id} className={styles.fieldGroup}>
       <legend>Pregunta {index + 1}</legend>
@@ -41,11 +42,11 @@ export function DeliveryQuizEditor({ quizzes, blocks, sources, disabled, onChang
             <label className={styles.field}>Opción {position + 1}
               <input type="text" maxLength={limits.option} value={option} onChange={event => update(index, { options: quiz.options.map((entry, i) => i === position ? event.target.value : entry) })} />
             </label>
-            <button type="button" disabled={quiz.options.length <= 2} aria-label={`Retirar opción ${position + 1} de la pregunta ${index + 1}`}
+            <button type="button" disabled={quiz.options.length <= 4} aria-label={`Retirar opción ${position + 1} de la pregunta ${index + 1}`}
               onClick={() => update(index, { options: quiz.options.filter((_, i) => i !== position),
                 correct: quiz.correct === position ? 0 : quiz.correct > position ? quiz.correct - 1 : quiz.correct })}>Retirar opción</button>
           </div>)}
-          <button type="button" disabled={quiz.options.length >= limits.options} onClick={() => update(index, { options: [...quiz.options, ""] })}>Agregar opción</button>
+          <button type="button" disabled={quiz.options.length >= 4} onClick={() => update(index, { options: [...quiz.options, ""] })}>Agregar opción</button>
         </fieldset>
         <label className={styles.field}>Explicación reservada
           <textarea maxLength={2400} value={quiz.explanation} onChange={event => update(index, { explanation: event.target.value })} />
@@ -57,11 +58,11 @@ export function DeliveryQuizEditor({ quizzes, blocks, sources, disabled, onChang
           {!sources.length && <p>Completa las fuentes aprobadas de la sesión antes de guardar preguntas.</p>}
         </fieldset>
       </div>
-      {!sessionQuizSchema.safeParse(quiz).success && <p role="status">Completa el enunciado, opciones distintas, explicación y al menos una fuente; selecciona una respuesta correcta.</p>}
+      {(quiz.options.length !== 4 || !sessionQuizSchema.safeParse(quiz).success) && <p role="status">Completa el enunciado, cuatro opciones distintas, explicación y al menos una fuente; selecciona una respuesta correcta.</p>}
       <button type="button" onClick={() => onChange(quizzes.filter((_, position) => position !== index))}>Retirar pregunta {index + 1}</button>
     </fieldset>)}
     <div className={styles.actions}><button type="button" disabled={quizzes.length >= limits.count || !blocks.length} onClick={() => onChange([...quizzes, {
-      id: crypto.randomUUID(), blockId: blocks[0].id, question: "", options: ["", ""], correct: 0, explanation: "", sourceRefs: [],
+      id: crypto.randomUUID(), blockId: blocks[0].id, question: "", options: ["", "", "", ""], correct: 0, explanation: "", sourceRefs: [],
     }])}>Agregar pregunta</button></div>
   </fieldset>;
 }

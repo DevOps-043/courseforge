@@ -18,6 +18,13 @@ export function planGenerationRequirements(document: DeliveryDocument, session: 
     : session.coverage.flatMap(item => ["BEFORE", "AFTER"].map(timing => ({ lessonId: item.lessonId, timing })));
   return {
     totalMinutes: session.minutes,
+    ...(document.config.mode === "HYBRID" ? {
+      logistics: "En 60 minutos usa 3 o 4 bloques. Mínimo 5 minutos por bloque o subbloque, 10 para intercambio de archivos (exchangeFiles) y 10 para el cierre por muestreo o autoverificación. Incluye la logística híbrida. No subdividas en el texto. Indica taskCount de tareas complejas, con 5 minutos por tarea sin contar el quiz.",
+      quizRule: document.config.quizMode === "ASYNC"
+        ? "Elige quizLessonId de un vínculo de nexusLinks del recorrido aprobado. Usa quizMinutes cero en todos los bloques."
+        : "Reserva quizMinutes de al menos 5 en un bloque para los quizzes de Hub y cero en los demás.",
+      caseRule: "Si usas un caso simulado, escribe su nombre y datos completos una sola vez en simulatedCase. En otro caso usa cadena vacía. Historia del instructor opcional.",
+    } : {}),
     uniqueBlockIds: true,
     allowedLinks,
     requiredLessonIds: document.config.mode === "HYBRID"

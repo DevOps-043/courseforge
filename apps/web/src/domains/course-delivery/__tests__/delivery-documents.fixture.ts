@@ -11,7 +11,7 @@ export function documentFixture() {
   const session = { id, title: "Sesión", minutes: 60, objectives: ["Aplicar"], evidence: "Caso resuelto", coverage: [{ lessonId: "lesson", scope: "Completo", review: false }] };
   const plan: SessionPlan = { blocks: [{ id: "block", purpose: "Aplicar", minutes: 60, explanation: "Explicación", activity: "Caso", criteria: ["Justifica"], resources: ["Plantilla"] }], nexusLinks: [] };
   const material: SessionMaterials = {
-    quizzes: [{ id: "quiz-1", blockId: "block", question: "¿Qué evidencia permite revisar el caso?", options: ["Resultado justificado", "Opinión sin evidencia"], correct: 0, explanation: "EXPLICACION_RESERVADA", sourceRefs: ["source"] }],
+    quizzes: [{ id: "quiz-1", blockId: "block", question: "¿Qué evidencia permite revisar el caso?", options: ["Resultado justificado", "Opinión sin evidencia","Sin datos","Por intuición"], correct: 0, explanation: "EXPLICACION_RESERVADA", sourceRefs: ["source"] }],
     concepts: [{ title: "Tema", explanation: "Concepto", example: "Ejemplo", misconceptions: [], sourceRefs: ["source"] }],
     activities: [{ id: "block", title: "Caso", instructions: "Resuelve", template: "Plantilla", answer: "SOLUCION_RESERVADA", criteria: ["Criterio reservado"], sourceRefs: ["source"] }],
     slides: [{ title: "Tema", points: ["Visible"], notes: "NOTA_RESERVADA", sourceRefs: ["source"] }],
@@ -37,4 +37,24 @@ export function documentFixture() {
   document.planApproval = { revision: 1, syllabus: "syllabus", nexus: "nexus", sources: "sources", content: planContentHash(document), userId: "reviewer" };
   document.materialsApproval = { ...document.planApproval, content: deliveryHash(document.materials) };
   return { id, session, plan, material, context, workspace: { artifact_id: id, organization_id: id, revision: 2, document } };
+}
+
+export function hybridDocumentFixture() {
+  const data = documentFixture();
+  const { plan, material, workspace, context, session, id } = data;
+  workspace.document.config.mode = "HYBRID";
+  plan.blocks = ["block", "practice", "close"].map((key, i) => ({
+    ...plan.blocks[0], id: key, minutes: [10, 35, 15][i], quizMinutes: i === 0 ? 5 : 0,
+    taskCount: 1, exchangeFiles: false,
+  }));
+  plan.simulatedCase = "";
+  material.activities = plan.blocks.map(block => ({ ...material.activities[0], id: block.id }));
+  material.documents!.instruments = plan.blocks.map(block => ({ ...material.documents!.instruments[0], activityId: block.id }));
+  material.slides[0].blockId = material.concepts[0].blockId = "block";
+  const doc = workspace.document;
+  doc.planInputHashes[id] = sessionPlanInputHash(doc, session, context);
+  doc.materialInputHashes[id] = sessionMaterialInputHash(doc, session, context);
+  doc.planApproval!.content = planContentHash(doc);
+  doc.materialsApproval!.content = deliveryHash(doc.materials);
+  return data;
 }

@@ -6,13 +6,16 @@ import type { CourseDeliveryController } from "../hooks/useCourseDelivery";
 import styles from "./delivery-ui.module.css";
 import { DeliveryQuizEditor } from "./DeliveryQuizEditor";
 import { sessionQuizzesSchema, type SessionQuiz } from "../types/session-quiz.schemas";
+import { hybridPlanIssues } from "../lib/hybrid-route";
+import { planIssues, reviewSessionMaterials } from "../lib/delivery-policy";
 import type { SessionPlan } from "../types/delivery.schemas";
 
 const LABELS: Record<string, string> = {
-  blocks: "Bloques", purpose: "Propósito", minutes: "Minutos", explanation: "Explicación",
+  taskCount: "Tareas complejas", exchangeFiles: "Intercambio de archivos", quizMinutes: "Minutos de quiz",
+  simulatedCase: "Caso simulado", blocks: "Bloques", purpose: "Propósito", minutes: "Minutos", explanation: "Explicación",
   activity: "Actividad o consigna de conducción", criteria: "Criterios", resources: "Recursos",
   nexusLinks: "Conexión con Nexus", timing: "Momento de uso",
-  concepts: "Conceptos", title: "Título", example: "Ejemplo desarrollado", misconceptions: "Confusiones frecuentes",
+  concepts: "Conceptos", title: "Título", example: "Ejemplo desarrollado", misconceptions: "Errores comunes a vigilar",
   activities: "Actividades", instructions: "Consigna", template: "Plantilla", answer: "Respuesta razonada",
   preparation: "Preparación del facilitador", understand: "Qué comprender", explain: "Qué explicar",
   conduct: "Qué conducir", deepen: "Dónde profundizar", expand: "Cómo ampliar",
@@ -30,8 +33,8 @@ const LABELS: Record<string, string> = {
 type EditableValue = string | number | boolean | null | EditableValue[] | { [key: string]: EditableValue };
 function ContentFields({ value, onChange, label }: { value: EditableValue; onChange: (next: EditableValue) => void; label: string }) {
   if (Array.isArray(value)) return <details className={styles.fieldGroup}><summary>{label} <span>{value.length} {value.length === 1 ? "elemento" : "elementos"}</span></summary><div className={styles.fieldGrid}>{value.length ? value.map((entry, index) => <ContentFields key={index} label={`${label} ${index + 1}`} value={entry} onChange={next => onChange(value.map((item, position) => position === index ? next : item))} />) : <p>Sin elementos en esta sección.</p>}</div></details>;
-  if (value !== null && typeof value === "object") return <fieldset className={styles.fieldGroup}><legend>{label}</legend><div className={styles.fieldGrid}>{Object.entries(value).filter(([key]) => !["id", "sourceRefs", "lessonId", "activityId", "blockId"].includes(key)).map(([key, entry]) => <ContentFields key={key} label={LABELS[key] || key} value={entry} onChange={next => onChange({ ...value, [key]: next })} />)}</div></fieldset>;
-  if (typeof value === "number") return <label className={styles.field}>{label}<input type="number" min="1" value={value} onChange={event => onChange(Number(event.target.value))} /></label>;
+  if (value !== null && typeof value === "object") return <fieldset className={styles.fieldGroup}><legend>{label}</legend><div className={styles.fieldGrid}>{Object.entries(value).filter(([key]) => !["id", "sourceRefs", "lessonId", "quizLessonId", "activityId", "blockId"].includes(key)).map(([key, entry]) => <ContentFields key={key} label={LABELS[key] || key} value={entry} onChange={next => onChange({ ...value, [key]: next })} />)}</div></fieldset>;
+  if (typeof value === "number") return <label className={styles.field}>{label}<input type="number" min={label === LABELS.minutes ? 1 : 0} value={value} onChange={event => onChange(Number(event.target.value))} /></label>;
   if (typeof value === "boolean") return <label className={styles.field}><input type="checkbox" checked={value} onChange={event => onChange(event.target.checked)} /> {label}</label>;
   if (typeof value !== "string") return null;
   if (label === "Momento de uso") return <label className={styles.field}>{label}
@@ -49,8 +52,15 @@ function ContentFields({ value, onChange, label }: { value: EditableValue; onCha
   return <label className={styles.field}>{label}<textarea rows={value.length > 180 ? 5 : 2} value={value} onChange={event => onChange(event.target.value)} /></label>;
 }
 function SessionEditor({ controller, kind, sessionId, initial, plan, sources }: { controller: CourseDeliveryController; kind: "PLAN" | "MATERIALS"; sessionId: string; initial: EditableValue; plan?: SessionPlan; sources: { id: string; title: string }[] }) {
-  const [value, setValue] = useState(initial);
+  const [value, setValue] = useState<EditableValue>(() => {
+    if (kind !== "PLAN" || !plan || controller.snapshot!.workspace.document.config.mode !== "HYBRID") return initial;
+    return { simulatedCase: "", ...plan, blocks: plan.blocks.map(block => ({
+      taskCount: 0, quizMinutes: 0, exchangeFiles: false, ...block,
+    })) };
+  });
   const [error, setError] = useState("");
+  const config = controller.snapshot!.workspace.document.config;
+  const asyncQuiz = config.mode === "HYBRID" && config.quizMode === "ASYNC";
   const record = value as Record<string, EditableValue>;
   const { quizzes: quizValues, ...otherFields } = record;
   const quizzes = (quizValues || []) as unknown as SessionQuiz[];
@@ -64,8 +74,26 @@ function SessionEditor({ controller, kind, sessionId, initial, plan, sources }: 
     catch (failure) { setError(failure instanceof Error ? failure.message : "No se pudo guardar la sesión. Conserva los cambios y reintenta."); }
   }
   return <div className={styles.sessionBody}>
-    {kind === "MATERIALS" && plan && <DeliveryQuizEditor quizzes={quizzes} blocks={plan.blocks} sources={sources} disabled={controller.busy}
+    {asyncQuiz && kind === "PLAN" && plan && <label className={styles.field}>Lección de Academy para el quiz
+      <select value={String(record.quizLessonId || "")} onChange={event => setValue({ ...record, quizLessonId: event.target.value })}>
+        <option disabled value="">Elige una lección vinculada</option>
+        {plan.nexusLinks.map(link => <option key={link.lessonId} value={link.lessonId}>{link.purpose}</option>)}
+      </select>
+    </label>}
+    {kind === "MATERIALS" && plan && <DeliveryQuizEditor asyncQuiz={asyncQuiz} quizzes={quizzes} blocks={plan.blocks} sources={sources} disabled={controller.busy}
       onChange={next => setValue({ ...record, quizzes: next })} />}
+    {kind === "MATERIALS" && plan && controller.snapshot!.workspace.document.config.mode === "HYBRID" &&
+      (["slides", "concepts"] as const).map(group => <fieldset key={group} className={styles.fieldGroup}>
+        <legend>{LABELS[group]} por bloque</legend>
+        {(record[group] as Record<string, EditableValue>[]).map((item, index, items) =>
+          <label className={styles.field} key={index}>{String(item.title)}
+            <select value={String(item.blockId || "")} onChange={event => setValue({ ...record,
+              [group]: items.map((entry, i) => i === index ? { ...entry, blockId: event.target.value } : entry) })}>
+              <option disabled value="">Selecciona el bloque</option>
+              {plan.blocks.map(block => <option key={block.id} value={block.id}>{block.purpose}</option>)}
+            </select>
+          </label>)}
+      </fieldset>)}
     <ContentFields value={kind === "MATERIALS" ? otherFields : value} onChange={next => setValue(kind === "MATERIALS" ? { ...(next as Record<string, EditableValue>), ...(quizValues !== undefined ? { quizzes: quizValues } : {}) } : next)} label={kind === "PLAN" ? "Conducción de la sesión" : "Contenido y preparación"} />
     {error && <p role="alert">{error}</p>}
     <div className={styles.actions}><button type="button" disabled={controller.busy} onClick={() => void save()}>Guardar cambios de sesión</button>
@@ -82,7 +110,13 @@ export function DeliveryContentEditor({ controller, kind }: { controller: Course
     const approvedSources = controller.snapshot!.sourceOptions;
     const sources = approvedSources ? [...new Map(approvedSources.filter(source => session.coverage.some(item => item.lessonId === source.lessonId)).map(source => [source.id, source])).values()]
       : sourceIds.map((id, index) => ({ id, title: `Fuente citada ${index + 1}` }));
+    const plan = document.plans[session.id];
+    const warnings = plan && kind === "PLAN" ? [...planIssues(session, plan, document.config), ...hybridPlanIssues(document, session, plan)]
+      : material ? reviewSessionMaterials(document, session, material, sources.map(source => source.id)).qa_metadata.warnings : [];
     return <details key={session.id} className={styles.session}><summary><span className={styles.sessionTitle}>{session.title}<small>{session.minutes} min</small></span><span className={styles.status}>{missingQuizzes ? "Quizzes pendientes" : stale ? "Pendiente de actualizar; versión anterior conservada" : content ? "Generado" : "Pendiente"}</span></summary>
+      {warnings.length > 0 && <aside role="status"><strong>Revisión de la versión guardada</strong>
+        <ul>{warnings.map(message => <li key={message}>{message}</li>)}</ul>
+      </aside>}
       {content && <SessionEditor key={controller.snapshot!.workspace.revision} controller={controller} kind={kind} sessionId={session.id} initial={content as unknown as EditableValue} plan={document.plans[session.id]} sources={sources} />}
     </details>;
   })}</div>;

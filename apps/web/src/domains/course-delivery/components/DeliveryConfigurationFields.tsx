@@ -56,6 +56,13 @@ export function DeliveryConfigurationFields({ value, onChange, disabled = false,
           ]}
         />
       </div>
+      {value.mode === "HYBRID" && <div>
+        <label htmlFor={`${id}-quiz`}>Quizzes de las sesiones</label>
+        <EngineSelect id={`${id}-quiz`} className={styles.selectField} disabled={disabled}
+          value={value.quizMode ?? "SYNC"}
+          onValueChange={mode => onChange({ ...value, quizMode: mode === "ASYNC" ? "ASYNC" : "SYNC" })}
+          options={[{ value: "SYNC", label: "En vivo con tiempo reservado" }, { value: "ASYNC", label: "En una lección de Academy" }]} />
+      </div>}
       {value.mode === "HYBRID" && <div><div className={styles.configurationLabel}><label htmlFor={`${id}-approach`}>Relación con las lecciones asíncronas</label><FieldHelp label="Relación con las lecciones asíncronas"
         description="Indica cómo se conectan las sesiones en vivo con las lecciones que se estudian en Academy." selection={deliveryApproachHelp[value.approach]} /></div>
         <EngineSelect

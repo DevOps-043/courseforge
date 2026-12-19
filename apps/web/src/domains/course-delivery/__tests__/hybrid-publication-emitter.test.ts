@@ -8,7 +8,7 @@ import { HYBRID_ASSET_MAX_BYTES, HYBRID_VIDEO_MAX_BYTES } from "../../publicatio
 import { HybridPublicationHttpError, negotiateHybridPublication, queryHybridPublicationStatus, transferHybridPublication } from "../../publication/lib/hybrid-publication-transport.server";
 import type { PublicationComponent } from "../../publication/types/publication.types";
 import { deliveryHash } from "../lib/delivery-hash";
-import { documentFixture } from "./delivery-documents.fixture";
+import { hybridDocumentFixture } from "./delivery-documents.fixture";
 
 const key = "clave-sintética";
 const id = (value: number) => `10000000-0000-4000-8000-${String(value).padStart(12, "0")}`;
@@ -34,7 +34,7 @@ test("la negociación distingue el vínculo o revisor de un instructor no habili
 });
 
 function input() {
-  const { workspace, context, session } = documentFixture();
+  const { workspace, context, session } = hybridDocumentFixture();
   workspace.document.config.mode = "HYBRID";
   context.modules = [{ id: "modulo-autoria", title: "Taller", lessons: [
     { id: "lesson", title: "Solo Hub" }, { id: "estudio", title: "Estudio" },
@@ -502,4 +502,24 @@ test("reconcilia una decisión exacta y distingue ausencia confirmada de un endp
   await assert.rejects(queryHybridPublicationStatus(source, id(3), {
     ...options, fetch: async () => new Response("No disponible", { status: 404 }),
   }), (error: unknown) => error instanceof HybridPublicationHttpError && !error.publicationMissing);
+});
+
+test("el quiz asíncrono solo se entrega en la lección aprobada y no se duplica en Hub", async () => {
+  const source = input();
+  const doc = source.workspace.document;
+  doc.config.quizMode = "ASYNC";
+  const session = doc.agenda[0];
+  const plan = doc.plans[session.id];
+  plan.nexusLinks = [{ lessonId: "estudio", timing: "BEFORE", purpose: "Preparación" }];
+  plan.quizLessonId = "estudio";
+  plan.blocks.forEach(block => { block.quizMinutes = 0; });
+  const result = await buildHybridPublicationPackage(source);
+  assert.deepEqual(result.session_preparations[0].template.quizzes, []);
+  assert.doesNotMatch(JSON.stringify(result.session_preparations), /EXPLICACION_RESERVADA/);
+  const quiz = result.lessons[0].activities[0];
+  assert.ok(quiz.type === "quiz");
+  assert.equal(quiz.questions[0].correct_answer, quiz.questions[0].options[0]);
+  assert.equal(quiz.questions[0].options.length, 4);
+  plan.quizLessonId = "lesson-5-4";
+  await assert.rejects(buildHybridPublicationPackage(source), /destino/);
 });

@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 import { DELIVERY_LIMITS } from "../config/delivery.config";
 import { agendaSchema, deliveryConfigSchema, deliveryDocumentSchema, sessionPlanSchema, sessionMaterialsSchema, type DeliveryWorkspace, type DeliveryOperation } from "../types/delivery.schemas";
-import { agendaIssues, completeSessionPlan, materialIssues, planIssues, sessionSources } from "../lib/delivery-policy";
+import { agendaIssues, completeSessionPlan, materialIssues, reviewSessionMaterials, planIssues, sessionSources } from "../lib/delivery-policy";
 import { deliveryHash } from "../lib/delivery-hash";
 import { readDeliveryContext, saveDeliveryWorkspace, type DeliveryContext } from "./delivery-repository";
 import { resolveDeliverySettings } from "./delivery-settings";
@@ -51,8 +51,8 @@ export async function previewDeliveryRestore(admin: SupabaseClient, workspace: D
     document.planInputHashes[session.id] !== sessionPlanInputHash(document, session, context)).map(session => session.id);
   document.staleMaterials = document.agenda.filter(session => document.staleMaterials.includes(session.id) ||
     document.materialInputHashes[session.id] !== sessionMaterialInputHash(document, session, context) ||
-    !document.materials[session.id] || materialIssues(document.plans[session.id], document.materials[session.id],
-      sessionSources(session, context.sources).map(source => source.id)).length > 0).map(session => session.id);
+    !document.materials[session.id] || reviewSessionMaterials(document, session, document.materials[session.id],
+      sessionSources(session, context.sources).map(source => source.id)).qa_metadata.human_review_required).map(session => session.id);
   return { document, sourceHash, sourceRevision, academyPlanMatches: data.document.planApproval.nexus === context.nexusHash };
 }
 
@@ -171,7 +171,8 @@ export async function approveDelivery(admin: SupabaseClient, workspace: Delivery
       if (document.materialInputHashes[session.id] !== sessionMaterialInputHash(document, session, context)) throw new Error("Las fuentes o el plan de una sesión cambiaron. Actualiza sus materiales.");
       if (!document.materials[session.id]) throw new Error(`Faltan materiales de ${session.title}.`);
       if (!document.materials[session.id].documents) throw new Error(`Actualiza los documentos de ${session.title} antes de aprobar materiales.`);
-      requireValid(materialIssues(document.plans[session.id], document.materials[session.id], sessionSources(session, context.sources).map(source => source.id)));
+      requireValid(reviewSessionMaterials(document, session, document.materials[session.id],
+        sessionSources(session, context.sources).map(source => source.id)).qa_metadata.warnings);
     }
   }
   // Una intención de aprobación coordina las acciones QA existentes, sin reemplazar
@@ -247,8 +248,10 @@ export async function reserveDeliveryRun(admin: SupabaseClient, workspace: Deliv
   const units: DeliveryRunUnit[] = operation === "AGENDA" ? [{ id: randomUUID(), ready: false }] :
     document.agenda.map(session => ({ id: session.id, ready: operation === "PLAN"
       ? Boolean(document.plans[session.id]) && !document.stalePlans.includes(session.id) && document.planInputHashes[session.id] === sessionPlanInputHash(document, session, context)
+        && !planIssues(session, document.plans[session.id], document.config).length && !hybridPlanIssues(document, session, document.plans[session.id]).length
       : Boolean(document.materials[session.id]?.documents) && !document.staleMaterials.includes(session.id) && document.materialInputHashes[session.id] === sessionMaterialInputHash(document, session, context) &&
-        materialIssues(document.plans[session.id], document.materials[session.id], sessionSources(session, context.sources).map(source => source.id)).length === 0 }));
+        !reviewSessionMaterials(document, session, document.materials[session.id],
+          sessionSources(session, context.sources).map(source => source.id)).qa_metadata.human_review_required }));
   if (units.every(unit => unit.ready)) throw new Error("Las sesiones ya tienen contenido. Edita la unidad que requiere cambios o modifica su agenda antes de generar pendientes.");
   const { data, error } = await admin.rpc("reserve_course_delivery_run", {
     p_artifact_id: workspace.artifact_id, p_organization_id: workspace.organization_id, p_revision: workspace.revision,

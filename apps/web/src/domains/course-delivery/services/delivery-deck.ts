@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { hasInternalText } from "../lib/session-quality";
 import { deliveryHash } from "../lib/delivery-hash";
 import type { DeliveryWorkspace } from "../types/delivery.schemas";
 import { courseDeckSpecSchema, courseSlideSpecSchema } from "../../production/slides/specs/course-deck.schema";
@@ -15,6 +16,10 @@ export function sessionDeckIdentity(workspace: DeliveryWorkspace, sessionId: str
   const session = workspace.document.agenda.find(item => item.id === sessionId);
   const material = workspace.document.materials[sessionId];
   if (!session || !material) throw new Error("La sesión no tiene materiales disponibles.");
+  if ([session.title, ...material.slides.flatMap(slide => [slide.title, ...slide.points])]
+    .some(hasInternalText)) {
+    throw new Error("Revisa los avisos internos o identificadores en la presentación antes de producirla.");
+  }
   const hash = deliveryHash({ version: SESSION_DECK_VERSION, artifactId: workspace.artifact_id,
     organizationId: workspace.organization_id, session, slides: material.slides,
     approval: workspace.document.materialsApproval });

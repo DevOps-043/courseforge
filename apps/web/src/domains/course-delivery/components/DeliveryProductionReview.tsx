@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import type { CourseDeliveryController } from "../hooks/useCourseDelivery";
 import type { DeliveryAudience } from "../services/delivery-export";
+import { phases } from "../lib/session-guide";
 import { deliverySessionPreview } from "../lib/delivery-session-preview";
 import { DeliverySessionDeck } from "./DeliverySessionDeck";
 import { DeliverySessionBrolls } from "./DeliverySessionBrolls";
@@ -16,15 +17,19 @@ const AUDIENCES: Array<{ id: DeliveryAudience; label: string }> = [
 
 function SessionPreview({ controller, sessionId, expanded }: { controller: CourseDeliveryController; sessionId: string; expanded: boolean }) {
   const [audience, setAudience] = useState<DeliveryAudience>("presentation");
+  const [phase, setPhase] = useState<typeof phases[number]>(phases[0]);
   const panelId = useId();
   const workspace = controller.snapshot!.workspace;
   const sections = deliverySessionPreview(workspace, sessionId, audience);
   const label = AUDIENCES.find(item => item.id === audience)!.label;
-  const content = sections.map((item, index) => <article key={`${audience}-${index}`} className={styles.previewSection}>
+  const content = sections.filter(item => !item.phase || item.phase === phase).map((item, index) => <article key={`${audience}-${index}`} className={styles.previewSection}>
     <h4>{item.title}</h4>
-    {item.reserved && <span className={styles.status}>Reservado para el facilitador</span>}
+
     {item.body && <p>{item.body}</p>}
-    {item.points && <ul>{item.points.map((point, position) => <li key={position}>{point}</li>)}</ul>}
+    {item.points?.length ? <ul>{item.points.map((point, position) => <li key={position}>{point}</li>)}</ul> : null}
+    {item.details?.map((detail, position) => <details key={position}>
+      <summary>{detail.title}</summary><p>{detail.body}</p>
+    </details>)}
   </article>);
   return <div className={styles.sessionBody}>
     <div className={styles.previewAudiences} role="group" aria-label="Vista del material">
@@ -32,6 +37,9 @@ function SessionPreview({ controller, sessionId, expanded }: { controller: Cours
     </div>
     <section id={panelId} aria-label={label} className={styles.previewContent}>
       <h3>{label}</h3>
+      {audience === "facilitator" && <div className={styles.previewAudiences} role="group" aria-label="Momento de la sesión">
+        {phases.map(item => <button key={item} type="button" aria-pressed={phase === item} onClick={() => setPhase(item)}>{item}</button>)}
+      </div>}
       {expanded && audience === "presentation" && <DeliverySessionDeck key={workspace.revision} artifactId={controller.artifactId} sessionId={sessionId}
         revision={workspace.revision} approved={controller.snapshot!.readiness.materialsReady} />}
       {!sections.length && <p role="status">Falta generar el plan o los materiales de esta sesión. Vuelve a Materiales para revisar el diagnóstico.</p>}

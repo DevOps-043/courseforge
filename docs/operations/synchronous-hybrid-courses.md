@@ -225,3 +225,32 @@ no se añade al recorrido curricular ni exige generar una plantilla distinta.
 Después de aprobar el temario, pulsa «Proponer agenda». Si existe un recorrido, confirma la sustitución del borrador. El recorrido guardado permanece vigente hasta guardar la nueva propuesta. En el taller complementario todas las lecciones se comparten. En la versión en vivo todas se trabajan en Hub y solo la primera se propone también en Academy. Los tramos de Academy comienzan con 60 minutos editables.
 
 Al cambiar el temario, vuelve a aprobarlo y revisa los destinos antes de guardar el recorrido actualizado. Si el servidor detecta otra revisión, actualiza el estado. La distribución vigente puede requerir volver a validar planes y materiales.
+
+## Revisión de sesiones híbridas
+
+En la configuración se elige el destino del quiz. El valor histórico es en vivo.
+Para Hub reserva al menos cinco minutos en un bloque, con un minuto por pregunta
+como mínimo. Para Academy elige una lección vinculada en el plan y deja los
+minutos de quiz en cero. Su posición en el recorrido determina si se estudia
+antes o después. El envío híbrido añade la actividad a esa lección con la
+calificación mínima predeterminada de Academy. La entrega individual de Hub
+no sustituye la publicación de esa actividad.
+
+La agenda aprobada determina el total. Para 60 minutos se admiten tres o cuatro
+bloques. Cada bloque requiere cinco minutos, diez para intercambio de archivos
+o cierre. Declara las tareas complejas sin contar el quiz. La estimación es de
+cinco minutos por tarea. El caso simulado opcional se edita en el plan, del que
+dependen los materiales. La historia personal del instructor es opcional.
+
+Los avisos se calculan sobre el borrador guardado. Antes de aprobar, revisa
+las referencias, asigna conceptos y diapositivas a bloques y completa la ayuda
+de trabajo, las plantillas y las cuatro opciones de cada pregunta. Los borradores
+históricos siguen siendo legibles. Si no hay suficientes bloques o vínculos,
+marca únicamente el plan afectado para regenerar y revisa después sus materiales.
+No se reescriben las versiones aprobadas ni las entregas ya enviadas.
+
+En Producción, la guía agrupa la preparación, la consola por bloque y el cierre.
+Los desplegables reúnen notas, soluciones y contingencias. El HTML imprime el
+detalle abierto. La presentación pública excluye las notas. El registro describe
+los campos a completar durante la impartición. La revisión humana debe confirmar
+la fidelidad del caso, la carga real y la correspondencia de los ejemplos.

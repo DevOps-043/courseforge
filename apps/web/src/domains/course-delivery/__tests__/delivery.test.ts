@@ -16,11 +16,11 @@ const session: AgendaSession = {
   coverage: [{ lessonId: "lesson-1-1", scope: "Aplicar", review: false }],
 };
 const plan: SessionPlan = {
-  blocks: [{ id: "case", minutes: 90, purpose: "Aplicar", explanation: "Explicar concepto", activity: "Resolver caso", criteria: ["Justifica"], resources: ["Fuente"] }],
+  blocks: [{ id: "case", minutes: 90, quizMinutes: 5, purpose: "Aplicar", explanation: "Explicar concepto", activity: "Resolver caso", criteria: ["Justifica"], resources: ["Fuente"] }],
   nexusLinks: [],
 };
 const material: SessionMaterials = {
-  quizzes: [{ id: "quiz-1", blockId: "case", question: "¿Qué evidencia permite revisar el caso?", options: ["Resultado justificado", "Opinión sin evidencia"], correct: 0, explanation: "EXPLICACION_PRIVADA", sourceRefs: ["source-1"] }],
+  quizzes: [{ id: "quiz-1", blockId: "case", question: "¿Qué evidencia permite revisar el caso?", options: ["Resultado justificado", "Opinión sin evidencia","Sin datos","Por intuición"], correct: 0, explanation: "EXPLICACION_PRIVADA", sourceRefs: ["source-1"] }],
   concepts: [{ title: "Concepto", explanation: "Explicación", example: "Ejemplo", misconceptions: ["Confusión"], sourceRefs: ["source-1"] }],
   activities: [{ id: "case", title: "Caso", instructions: "Resuelve", template: "Plantilla", answer: "RESPUESTA_PRIVADA", criteria: ["Criterio privado"], sourceRefs: ["source-1"] }],
   preparation: { understand: "PREPARACION_PRIVADA", explain: "Explicar", conduct: "Conducir", deepen: "Fuente aprobada", expand: "Ampliar" },
@@ -125,7 +125,7 @@ test("exportaciones coherentes, escapadas y distintas por audiencia", () => {
   assert.ok(!participant.includes("<script>"));
   for (const secret of ["RESPUESTA_PRIVADA", "NOTA_PRIVADA", "PREPARACION_PRIVADA"]) assert.ok(!participant.includes(secret));
   assert.ok(renderDeliveryExport(workspace, context, "facilitator").includes("RESPUESTA_PRIVADA"));
-  assert.ok(renderDeliveryExport(workspace, context, "presentation").includes("NOTA_PRIVADA"));
+  assert.ok(!renderDeliveryExport(workspace, context, "presentation").includes("NOTA_PRIVADA"));
 });
 test("hash canónico es independiente del orden de claves", () => {
   assert.equal(deliveryHash({ a: 1, b: [2] }), deliveryHash({ b: [2], a: 1 }));
