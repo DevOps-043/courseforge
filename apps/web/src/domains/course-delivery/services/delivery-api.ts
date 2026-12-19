@@ -8,6 +8,9 @@ import { resolveDeliverySettings } from "./delivery-settings";
 import { dispatchBackgroundFunctionJson } from "../../../lib/server/background-function-client";
 import { deliveryEnabled } from "../config/delivery-enabled";
 import { deliverLivePreparation,livePreparationTargets,sendLiveAgenda } from "./delivery-live";
+import { createOperationalLogger } from "../../../lib/server/operational-logger";
+import { deliveryFailureSummary } from "../lib/delivery-failure-summary";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const deliveryCommandSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("PREVIEW_RESTORE"), revision: z.number().int().nonnegative(), sourceRevision: z.number().int().positive() }).strict(),
@@ -58,6 +61,13 @@ export async function deliverySnapshot(artifactId: string, includeSettings = tru
     sourceOptions: context.sources.map(source => ({ id: source.id, title: source.title || "Fuente aprobada", lessonId: source.lessonId })), run, settings,
     canReview };
 }
+/** Marca FAILED una ejecución aún en cola cuyo despacho falló; deja evidencia si la marca no se guarda. */
+async function recordDispatchFailure(admin: SupabaseClient, runId: string, failure: unknown, lastError: string) {
+  const logger = createOperationalLogger("imparticion.despacho", { runId });
+  logger.error("despacho_fallido", deliveryFailureSummary(failure));
+  const { error } = await admin.from("course_delivery_runs").update({ status: "FAILED", last_error: lastError }).eq("id", runId).eq("status", "QUEUED");
+  if (error) logger.error("marca_despacho_fallido_no_guardada", deliveryFailureSummary(error));
+}
 async function dispatch(runId: string) {
   await dispatchBackgroundFunctionJson("course-delivery-background", { runId }, {
     fallbackError: "La ejecución quedó reservada. Reanuda si no comienza.",
@@ -104,8 +114,8 @@ export async function executeDeliveryCommand(artifactId: string, input: z.infer<
     try {
       // Coordinación autorizada por el usuario: validar y reservar antes de gastar.
       await dispatch(runId);
-    } catch {
-      await admin.from("course_delivery_runs").update({ status: "FAILED", last_error: "No se pudo despachar la ejecución; puedes reanudarla." }).eq("id", runId).eq("status", "QUEUED");
+    } catch (failure) {
+      await recordDispatchFailure(admin, runId, failure, "No se pudo despachar la ejecución; puedes reanudarla.");
     }
     return { runId };
   }
@@ -127,8 +137,8 @@ export async function executeDeliveryCommand(artifactId: string, input: z.infer<
   if (queueError || !queued) throw new Error("Otra solicitud modificó la ejecución.");
   try {
     await dispatch(run.id);
-  } catch {
-    await admin.from("course_delivery_runs").update({ status: "FAILED", last_error: "Revisa la rama Nexus o el despacho y vuelve a reanudar." }).eq("id", run.id).eq("status", "QUEUED");
+  } catch (failure) {
+    await recordDispatchFailure(admin, run.id, failure, "Revisa la rama Nexus o el despacho y vuelve a reanudar.");
   }
   return { runId: run.id };
 }

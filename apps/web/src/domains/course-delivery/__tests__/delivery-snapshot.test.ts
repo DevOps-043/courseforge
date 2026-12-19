@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { load } from "../../../app/login/__tests__/source-test-loader";
+import { deliveryFailureSummary } from "../lib/delivery-failure-summary";
 import { documentFixture } from "./delivery-documents.fixture";
 
 test("la lectura devuelve la versión confirmada si el worker guardó entre las dos consultas", async () => {
@@ -18,7 +19,7 @@ test("la lectura devuelve la versión confirmada si el worker guardó entre las 
     "./delivery-repository": { readDeliveryWorkspace: async () => ++reads === 1 ? previous : workspace, readDeliveryContext: async () => context },
     "./delivery-readiness": { deliveryReadiness: () => ({}) },
     "./delivery-commands": {}, "./delivery-settings": {}, "./delivery-live": {},
-    "../../../lib/server/background-function-client": {},
+    "../../../lib/server/background-function-client": {}, "../../../lib/server/operational-logger": { createOperationalLogger: () => ({ error() {}, info() {}, warn() {} }) }, "../lib/delivery-failure-summary": { deliveryFailureSummary },
     "../config/delivery-enabled": { deliveryEnabled: () => true },
   });
   const snapshot = await deliverySnapshot(id, false);

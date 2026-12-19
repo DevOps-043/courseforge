@@ -3,7 +3,9 @@ import { z } from "zod";
 import { backgroundGuardFailureResponse, methodNotAllowedResponse, parseVerifiedBackgroundBody, jsonResponse } from "./shared/http";
 import { createServiceRoleClient } from "./shared/bootstrap";
 import { executeDeliveryRun } from "../../src/domains/course-delivery/services/delivery-generation";
+import { deliveryFailureSummary } from "../../src/domains/course-delivery/lib/delivery-failure-summary";
 import { dispatchBackgroundFunctionJson } from "../../src/lib/server/background-function-client";
+import { createOperationalLogger } from "../../src/lib/server/operational-logger";
 
 export const handler: Handler = async event => {
   if (event.httpMethod !== "POST") return methodNotAllowedResponse();
@@ -11,13 +13,22 @@ export const handler: Handler = async event => {
   try { payload = await parseVerifiedBackgroundBody(event); } catch (error) { return backgroundGuardFailureResponse(error); }
   const parsed = z.object({ runId: z.uuid() }).strict().safeParse(payload);
   if (!parsed.success) return jsonResponse({ error: "Solicitud de generación inválida." }, 400);
+  // Nadie lee la respuesta de un job en segundo plano: el log es la única evidencia del fallo.
+  let stage: "ejecucion" | "redespacho" = "ejecucion";
   try {
     const result = await executeDeliveryRun(createServiceRoleClient(), parsed.data.runId);
-    if (result.status === "QUEUED") await dispatchBackgroundFunctionJson("course-delivery-background", { runId: result.runId }, {
-      fallbackError: "El reintento quedó en cola. Actualiza el estado para reanudar si no comienza.",
-      localHandlerLoader: async () => ({ handler }),
-    });
+    if (result.status === "QUEUED") {
+      stage = "redespacho";
+      await dispatchBackgroundFunctionJson("course-delivery-background", { runId: result.runId }, {
+        fallbackError: "El reintento quedó en cola. Actualiza el estado para reanudar si no comienza.",
+        localHandlerLoader: async () => ({ handler }),
+      });
+    }
     return jsonResponse({ success: result.status !== "FAILED", ...result }, result.status === "FAILED" ? 503 : 200);
   }
-  catch { return jsonResponse({ error: "No se pudo ejecutar la generación de sesiones." }, 503); }
+  catch (error) {
+    createOperationalLogger("imparticion.job", { runId: parsed.data.runId })
+      .error(stage === "redespacho" ? "redespacho_fallido" : "ejecucion_fallida", deliveryFailureSummary(error), { etapa: stage });
+    return jsonResponse({ error: "No se pudo ejecutar la generación de sesiones." }, 503);
+  }
 };

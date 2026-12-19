@@ -6,6 +6,7 @@ import { emptyDeliveryDocument } from "../types/delivery.schemas";
 import { deliveryHash } from "../lib/delivery-hash";
 import * as academyPolicy from "../lib/academy-scope";
 import { load } from "../../../app/login/__tests__/source-test-loader";
+import { deliveryFailureSummary } from "../lib/delivery-failure-summary";
 import { selectLatestComponentsByType } from "../../materials/lib/material-component-versions";
 import { materialComponentDistributionIssue } from "../../materials/lib/material-component-distribution";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -171,8 +172,50 @@ test("el botón de sesiones reserva y despacha solo preparación de Hub", async 
     "./delivery-readiness": {}, "./delivery-settings": {},
     "./delivery-commands": { reserveDeliveryRun: async (_admin: object, _workspace: object, operation: string) => { calls.push(operation); return "run"; } },
     "../../../lib/server/background-function-client": { dispatchBackgroundFunctionJson: async (name: string) => { calls.push(name); } },
-    "../config/delivery-enabled": { deliveryEnabled: () => true }, "./delivery-live": {},
+    "../config/delivery-enabled": { deliveryEnabled: () => true }, "./delivery-live": {}, "../../../lib/server/operational-logger": { createOperationalLogger: () => ({ error() {}, info() {}, warn() {} }) }, "../lib/delivery-failure-summary": { deliveryFailureSummary },
   });
   await service.executeDeliveryCommand("course", { action: "GENERATE", revision: 1, operation: "PLAN" });
   assert.deepEqual(calls, ["PLAN", "course-delivery-background"]);
+});
+
+test("un despacho fallido marca la ejecución en cola y registra el fallo, incluso si la marca no se guarda", async () => {
+  const { document } = fixture();
+  for (const action of ["GENERATE", "RESUME"] as const) {
+    for (const markFails of [false, true]) {
+      const events: string[] = [];
+      const updates: Array<{ values: Record<string, unknown>; filters: string[] }> = [];
+      const admin = { from: (table: string) => {
+        assert.equal(table, "course_delivery_runs");
+        const filters: string[] = [];
+        let values: Record<string, unknown> = {};
+        const query = {
+          select: () => query, eq: (column: string, value: unknown) => { filters.push(`${column}=${value}`); return query; },
+          single: async () => ({ data: { id: "run", status: "PAUSED", operation: "PLAN", expected_revision: 1, lease_expires_at: null }, error: null }),
+          maybeSingle: async () => ({ data: { id: "run" }, error: null }),
+          update: (next: Record<string, unknown>) => { values = next; updates.push({ values, filters }); return query; },
+          then: (resolve: (value: unknown) => void) => resolve({ error: values.status === "FAILED" && markFails ? { code: "08006", message: "conexión" } : null }),
+        };
+        return query;
+      } };
+      const service = load<{ executeDeliveryCommand: (id: string, input: object) => Promise<unknown> }>("src/domains/course-delivery/services/delivery-api.ts", {
+        "./delivery-access": { requireDeliveryAccess: async () => ({ admin, tenant: { organizationId: "org" } }) },
+        "./delivery-repository": { readDeliveryWorkspace: async () => ({ revision: 1, document }) },
+        "./delivery-readiness": {}, "./delivery-settings": {},
+        "./delivery-commands": { reserveDeliveryRun: async () => "run" },
+        "../../../lib/server/background-function-client": { dispatchBackgroundFunctionJson: async () => { throw new Error("fetch failed: https://interno.example/privado"); } },
+        "../config/delivery-enabled": { deliveryEnabled: () => true }, "./delivery-live": {},
+        "../lib/delivery-failure-summary": { deliveryFailureSummary },
+        "../../../lib/server/operational-logger": { createOperationalLogger: (_component: string, base: Record<string, unknown>) => ({
+          error: (event: string, error: unknown) => { assert.deepEqual(JSON.parse(JSON.stringify(base)), { runId: "run" }); assert.doesNotMatch(JSON.stringify(error), /privado|conexión/); events.push(event); },
+          info() {}, warn() {},
+        }) },
+      });
+      const input = action === "GENERATE" ? { action, revision: 1, operation: "PLAN" } : { action, revision: 1, runId: "10000000-0000-4000-8000-000000000009" };
+      assert.deepEqual(JSON.parse(JSON.stringify(await service.executeDeliveryCommand("course", input))), { runId: "run" });
+      const failed = updates.find(update => update.values.status === "FAILED");
+      assert.ok(failed);
+      assert.deepEqual(failed.filters, ["id=run", "status=QUEUED"]);
+      assert.deepEqual(events, markFails ? ["despacho_fallido", "marca_despacho_fallido_no_guardada"] : ["despacho_fallido"]);
+    }
+  }
 });

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { buildHybridSessionTemplate } from "../services/delivery-live-payload";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { load } from "../../../app/login/__tests__/source-test-loader";
+import { deliveryFailureSummary } from "../lib/delivery-failure-summary";
 import * as schemas from "../types/delivery.schemas";
 import * as policy from "../lib/delivery-policy";
 import * as hybrid from "../lib/hybrid-route";
@@ -92,7 +93,8 @@ test("API exige revisor, rechaza una edición tardía y no proyecta respuestas p
     } },
     "./delivery-repository": { readDeliveryWorkspace: async () => { read++; return f.workspace; } },
     "./delivery-readiness": {}, "./delivery-settings": {}, "./delivery-live": {},
-    "../../../lib/server/background-function-client": {}, "../config/delivery-enabled": { deliveryEnabled: () => true },
+    "../../../lib/server/background-function-client": {}, "../../../lib/server/operational-logger": { createOperationalLogger: () => ({ error() {}, info() {}, warn() {} }) }, "../lib/delivery-failure-summary": { deliveryFailureSummary },
+    "../config/delivery-enabled": { deliveryEnabled: () => true },
     "./delivery-commands": { previewDeliveryRestore: () => f.commands.previewDeliveryRestore(f.admin, f.workspace, 1),
       restoreDeliveryDraft: async () => { restored++; return 3; } },
   });

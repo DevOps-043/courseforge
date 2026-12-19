@@ -5,6 +5,9 @@ import { deliveryGenerationFailure } from "../lib/delivery-generation-failure";
 import { load } from "../../../app/login/__tests__/source-test-loader";
 import { materialGenerationError } from "../../../lib/material-generation-error";
 import { sourceGroundingFailure } from "../../course-sources/course-source-error";
+import { deliveryFailureSummary } from "../lib/delivery-failure-summary";
+
+const silentLogger = { "../../src/lib/server/operational-logger": { createOperationalLogger: () => ({ error() {}, info() {}, warn() {} }) } };
 
 test("ambos flujos conservan los cuatro motivos específicos sin exponer citas ni el mensaje privado", () => {
   for (const reason of ["UNSUPPORTED_OUTPUT", "SOURCE_NOT_IN_CONTEXT", "QUOTE_NOT_IN_SOURCE", "CLAIM_NOT_IN_OUTPUT"]) {
@@ -59,10 +62,56 @@ test("el handler informa el resultado del worker y vuelve a despachar los reinte
       "../../src/domains/course-delivery/services/delivery-generation": {
         executeDeliveryRun: async () => ({ status, runId: "run" }),
       },
+      "../../src/domains/course-delivery/lib/delivery-failure-summary": { deliveryFailureSummary },
+      ...silentLogger,
     });
     const response = await handler({ httpMethod: "POST" });
     assert.equal(response.statusCode, status === "FAILED" ? 503 : 200);
     assert.equal(JSON.parse(response.body).success, status !== "FAILED");
     assert.deepEqual(dispatched, status === "QUEUED" ? [{ name: "course-delivery-background", runId: "run", handler }] : []);
+  }
+});
+
+test("el resumen de fallo conserva códigos y omite mensajes libres", () => {
+  assert.deepEqual(deliveryFailureSummary(new Error("DELIVERY_STALE_RUN")), { name: "Error", reason: "DELIVERY_STALE_RUN" });
+  assert.deepEqual(deliveryFailureSummary({ name: "PostgrestError", code: "P0001", message: "Key (title)=(Curso privado) already exists", details: "fila privada" }),
+    { name: "PostgrestError", code: "P0001" });
+  assert.deepEqual(deliveryFailureSummary("texto"), { name: "Error" });
+  assert.deepEqual(deliveryFailureSummary({ code: "código con espacios", message: "no es código" }), { name: "Error" });
+});
+
+test("el handler registra el fallo de ejecución y de redespacho con runId y sin contenido privado", async () => {
+  const runId = "10000000-0000-4000-8000-000000000001";
+  for (const scenario of ["ejecucion", "redespacho"] as const) {
+    const records: Array<{ component: string; base: Record<string, unknown>; event: string; error: unknown; context: Record<string, unknown> }> = [];
+    const { handler } = load<{ handler: (event: { httpMethod: string }) => Promise<{ statusCode: number; body: string }> }>("netlify/functions/course-delivery-background.ts", {
+      "./shared/http": {
+        parseVerifiedBackgroundBody: async () => ({ runId }),
+        jsonResponse: (body: unknown, statusCode = 200) => ({ statusCode, body: JSON.stringify(body) }),
+      },
+      "./shared/bootstrap": { createServiceRoleClient: () => ({}) },
+      "../../src/lib/server/background-function-client": { dispatchBackgroundFunctionJson: async () => { throw new Error("fetch failed: https://interno.example/privado"); } },
+      "../../src/domains/course-delivery/services/delivery-generation": {
+        executeDeliveryRun: async () => {
+          if (scenario === "redespacho") return { status: "QUEUED", runId };
+          throw Object.assign(new Error("valor privado del curso"), { name: "PostgrestError", code: "P0001" });
+        },
+      },
+      "../../src/domains/course-delivery/lib/delivery-failure-summary": { deliveryFailureSummary },
+      "../../src/lib/server/operational-logger": { createOperationalLogger: (component: string, base: Record<string, unknown>) => ({
+        error: (event: string, error: unknown, context: Record<string, unknown> = {}) => { records.push({ component, base, event, error, context }); },
+        info() {}, warn() {},
+      }) },
+    });
+    const response = await handler({ httpMethod: "POST" });
+    assert.equal(response.statusCode, 503);
+    const logged = JSON.parse(JSON.stringify(records)) as typeof records;
+    assert.equal(logged.length, 1);
+    assert.equal(logged[0].component, "imparticion.job");
+    assert.deepEqual(logged[0].base, { runId });
+    assert.equal(logged[0].event, scenario === "redespacho" ? "redespacho_fallido" : "ejecucion_fallida");
+    assert.deepEqual(logged[0].context, { etapa: scenario });
+    assert.deepEqual(logged[0].error, scenario === "redespacho" ? { name: "Error" } : { name: "PostgrestError", code: "P0001" });
+    assert.doesNotMatch(JSON.stringify(logged) + response.body, /privado|interno\.example/);
   }
 });
