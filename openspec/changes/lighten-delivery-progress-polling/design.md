@@ -38,7 +38,8 @@ En cada sondeo, el hook pide `view=progress` y aplica esta regla:
 
 1. Si `artifactId` no coincide con el curso activo, descarta la respuesta.
 2. Si `revision` difiere de la del snapshot, `run.id` difiere o `run.status` ya no es
-   `QUEUED` ni `RUNNING`, pide el snapshot completo con el modo de recarga existente.
+   `QUEUED` ni `RUNNING`, pide el snapshot completo con la misma lectura que al recuperar
+   el foco, que cede ante una consulta manual pendiente.
 3. Si no, sustituye solo `snapshot.run` y conserva el resto del snapshot.
 
 Las reglas existentes de concurrencia se mantienen: una consulta manual pendiente

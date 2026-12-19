@@ -16,6 +16,17 @@ export async function readDeliveryWorkspace(admin: SupabaseClient, artifactId: s
   }
   return data ? { ...data, document: deliveryDocumentSchema.parse(data.document) } : { artifact_id: artifactId, organization_id: organizationId, revision: 0, document: emptyDeliveryDocument() };
 }
+/** Revisión y modalidad del agregado sin transferir el documento; para el sondeo de progreso. */
+export async function readDeliveryRevision(admin: SupabaseClient, artifactId: string, organizationId: string): Promise<{ revision: number; mode: string | null }> {
+  const { data, error } = await admin.from("course_delivery_workspaces").select("revision,mode:document->config->>mode")
+    .eq("artifact_id", artifactId).eq("organization_id", organizationId).maybeSingle();
+  if (error) {
+    // Misma compatibilidad que readDeliveryWorkspace antes de aplicar la migración.
+    if (!deliveryEnabled() && (error.code === "42P01" || error.code === "PGRST205")) return { revision: 0, mode: null };
+    throw new Error("No se pudo leer la configuración de impartición.");
+  }
+  return data ? { revision: Number(data.revision) || 0, mode: typeof data.mode === "string" ? data.mode : null } : { revision: 0, mode: null };
+}
 export async function saveDeliveryWorkspace(admin: SupabaseClient, workspace: DeliveryWorkspace, document: DeliveryDocument) {
   const { data, error } = await admin.rpc("save_course_delivery", {
     p_artifact_id: workspace.artifact_id, p_organization_id: workspace.organization_id, p_revision: workspace.revision,

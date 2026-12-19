@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { deliveryCommandSchema, deliverySnapshot, executeDeliveryCommand } from "@/domains/course-delivery/services/delivery-api";
+import { deliveryCommandSchema, deliveryProgress, deliverySnapshot, executeDeliveryCommand } from "@/domains/course-delivery/services/delivery-api";
 import { DELIVERY_LIMITS } from "@/domains/course-delivery/config/delivery.config";
 import { API_ERROR_CODE, parseJsonRequest } from "@/lib/server/api-contract";
 import { apiErrorResponse, apiSuccessResponse } from "@/lib/server/api-response";
@@ -16,7 +16,12 @@ async function respond(request: Request, context: Context) {
   try {
     const { artifactId } = await context.params;
     if (!z.uuid().safeParse(artifactId).success) return apiErrorResponse({ code: API_ERROR_CODE.invalidRequest, message: "Curso inválido.", requestId, status: 400 });
-    if (request.method === "GET") return apiSuccessResponse(await deliverySnapshot(artifactId, new URL(request.url).searchParams.get("progress") !== "1"), { requestId, headers: { "Cache-Control": "no-store" } });
+    if (request.method === "GET") {
+      const search = new URL(request.url).searchParams;
+      // view=progress: sondeo ligero. progress=1 conserva el snapshot completo para clientes anteriores.
+      const body = search.get("view") === "progress" ? await deliveryProgress(artifactId) : await deliverySnapshot(artifactId, search.get("progress") !== "1");
+      return apiSuccessResponse(body, { requestId, headers: { "Cache-Control": "no-store" } });
+    }
     const parsed = await parseJsonRequest(request, deliveryCommandSchema, DELIVERY_LIMITS.requestBytes);
     if (!parsed.success) return apiErrorResponse({ code: parsed.reason === "too_large" ? API_ERROR_CODE.payloadTooLarge : API_ERROR_CODE.invalidRequest, message: "Solicitud de impartición inválida.", requestId, status: parsed.reason === "too_large" ? 413 : 400 });
     return apiSuccessResponse(await executeDeliveryCommand(artifactId, parsed.data), { requestId, status: parsed.data.action === "GENERATE" || parsed.data.action === "RESUME" ? 202 : 200 });

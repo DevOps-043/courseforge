@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { requireDeliveryAccess } from "./delivery-access";
-import { readDeliveryContext, readDeliveryWorkspace } from "./delivery-repository";
+import { readDeliveryContext, readDeliveryRevision, readDeliveryWorkspace } from "./delivery-repository";
 import { saveDeliveryWorkspace } from "./delivery-repository";
 import { deliveryReadiness } from "./delivery-readiness";
 import { editDelivery, approveDelivery, reserveDeliveryRun, previewDeliveryRestore, restoreDeliveryDraft } from "./delivery-commands";
@@ -31,10 +31,7 @@ export async function deliverySnapshot(artifactId: string, includeSettings = tru
   const { tenant, admin } = await requireDeliveryAccess(artifactId);
   let workspace = await readDeliveryWorkspace(admin, artifactId, tenant.organizationId);
   const canReview = ["ADMIN", "ARQUITECTO", "SUPERADMIN"].includes(tenant.platformRole || "");
-  const { data: run, error } = workspace.revision && workspace.document.config.mode !== "NEXUS" ? await admin.from("course_delivery_runs")
-    .select("id,operation,status,units,last_error,lease_expires_at,retry_units,expected_revision").eq("artifact_id", artifactId).eq("organization_id", tenant.organizationId)
-    .order("created_at", { ascending: false }).limit(1).maybeSingle() : { data: null, error: null };
-  if (error) throw new Error("No se pudo leer el progreso de impartición.");
+  const run = workspace.revision && workspace.document.config.mode !== "NEXUS" ? await readLatestDeliveryRun(admin, artifactId, tenant.organizationId) : null;
   // Si el guardado ocurrió entre consultas, devuelve su revisión antes de detener el sondeo.
   if (run && run.expected_revision > workspace.revision) {
     workspace = await readDeliveryWorkspace(admin, artifactId, tenant.organizationId);
@@ -63,6 +60,24 @@ export async function deliverySnapshot(artifactId: string, includeSettings = tru
     sourceOptions: context.sources.map(source => ({ id: source.id, title: source.title || "Fuente aprobada", lessonId: source.lessonId })), run, settings,
     canReview };
 }
+async function readLatestDeliveryRun(admin: SupabaseClient, artifactId: string, organizationId: string) {
+  const { data, error } = await admin.from("course_delivery_runs")
+    .select("id,operation,status,units,last_error,lease_expires_at,retry_units,expected_revision").eq("artifact_id", artifactId).eq("organization_id", organizationId)
+    .order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new Error("No se pudo leer el progreso de impartición.");
+  return data;
+}
+/**
+ * Vista ligera del sondeo: solo revisión y ejecución más reciente, con la misma autorización
+ * que el snapshot completo. No lee el documento, el contexto del curso ni la configuración.
+ */
+export async function deliveryProgress(artifactId: string) {
+  const { tenant, admin } = await requireDeliveryAccess(artifactId);
+  const { revision, mode } = await readDeliveryRevision(admin, artifactId, tenant.organizationId);
+  const run = revision && mode !== "NEXUS" ? await readLatestDeliveryRun(admin, artifactId, tenant.organizationId) : null;
+  return { view: "progress" as const, artifactId, revision, run };
+}
+export type DeliveryProgress = Awaited<ReturnType<typeof deliveryProgress>>;
 /** Marca FAILED una ejecución aún en cola cuyo despacho falló; deja evidencia si la marca no se guarda. */
 async function recordDispatchFailure(admin: SupabaseClient, runId: string, failure: unknown, lastError: string) {
   const logger = createOperationalLogger("imparticion.despacho", { runId });

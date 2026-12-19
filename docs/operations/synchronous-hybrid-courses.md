@@ -74,6 +74,7 @@ Las tablas privadas y RPCs solo permiten acceso del backend. Las funciones SQL d
 - Agregado y snapshot limitados a 8 MiB cada uno; petición de edición limitada a 2 MiB.
 - Una ejecución activa por curso y unidades secuenciales. Cada solicitud al modelo admite 90 segundos en Agenda y Plan y 180 en Materiales; la comprobación de fuentes reserva hasta 120 segundos y el guardado 15, dentro de un presupuesto de job de nueve minutos. Si no cabe otra unidad con su posible respaldo, se pausa.
 - Lease de doce minutos. Un proceso repetido no reclama una ejecución activa; un token anterior no guarda después de cancelación o sustitución.
+- Mientras una ejecución está en cola o en curso, el panel consulta cada 3 segundos `GET …/delivery?view=progress`, que solo devuelve la revisión y la ejecución más reciente, con la misma autorización por identidad, rol y organización. El snapshot completo se recarga cuando cambia la revisión, cambia la ejecución o esta termina, además de al recuperar el foco y en la consulta manual. `?progress=1` conserva la respuesta completa para clientes anteriores durante el despliegue; su retirada es un cambio posterior.
 - La suficiencia pedagógica de las fuentes requiere revisión humana; una referencia válida no acredita por sí sola exactitud semántica.
 
 La serialización es por curso y se limita a transacciones cortas; no hay locks durante llamadas a IA. No se promete carga masiva ni existe un benchmark de producción. El historial puede crecer: no hay limpieza automática ni eliminación de revisiones aprobadas.
