@@ -26,10 +26,14 @@ export function deliverySessionPreview(workspace: DeliveryWorkspace, sessionId: 
   add("Objetivos de la sesión", "", session.objectives);
   if (plan.simulatedCase) add("Caso simulado", plan.simulatedCase);
   for (const item of content.concepts) add(item.title, [item.explanation, item.example].join("\n"));
-  for (const item of content.activities) add(item.title, [item.instructions, item.template].join("\n"));
-  if (!academyQuizzes(document.config)) content.quizzes?.forEach((quiz, index) => add("Quiz " + (index + 1) + " · " + quiz.question, "", quiz.options));
   const docs = content.documents;
-  docs?.instruments.forEach((item, index) => add("Consigna " + (index + 1), item.instructions, item.participantCriteria));
+  for (const item of content.activities) {
+    const rubric = docs?.instruments.find(entry => entry.activityId === item.id);
+    const body = new Set([item.instructions, item.template, rubric?.instructions || ""].map(displayText));
+    add(item.title, [...body].join("\n"), rubric?.participantCriteria);
+  }
+  if (!academyQuizzes(document.config)) content.quizzes?.forEach((quiz, index) => add("Quiz " + (index + 1) + " · " + quiz.question, "", quiz.options));
+
   if (docs?.jobAid) add("Ayuda de trabajo", docs.jobAid);
   if (docs?.followUp) add("Refuerzo posterior", docs.followUp);
   if (docs?.absence) add("Alternativa por ausencia", docs.absence);

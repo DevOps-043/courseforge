@@ -16,6 +16,8 @@ export function renderDeliveryExport(workspace: DeliveryWorkspace, context: Deli
   const document = workspace.document;
   const usedRefs = new Set<string>();
   const body = document.agenda.map((session, index) => {
+    const title = displayText(session.title);
+    const numberedTitle = /^\d+[.)]\s/.test(title) ? title : `${index + 1}. ${title}`;
     const material = document.materials[session.id];
     const plan = document.plans[session.id];
     if (!material || !plan) return `<section>${heading(displayText(session.title))}${paragraph("Contenido pendiente de generar.")}</section>`;
@@ -26,7 +28,7 @@ export function renderDeliveryExport(workspace: DeliveryWorkspace, context: Deli
       const details = item.details?.map(detail => heading(detail.title) + paragraph(detail.body)).join("") || "";
       return `<article class="${audience === "presentation" ? "slide" : ""}">${heading(item.title)}${item.body ? paragraph(item.body) : ""}${item.points?.length ? list(item.points) : ""}${details}</article>`;
     }).join("");
-    return `<section>${heading(`${index + 1}. ${displayText(session.title)} · ${session.minutes} min`)}${content}</section>`;
+    return `<section>${heading(`${numberedTitle} · ${session.minutes} min`)}${content}</section>`;
   }).join("");
   const sources = context.sources.filter(source => usedRefs.has(source.id)).map(source => {
     let link = "";

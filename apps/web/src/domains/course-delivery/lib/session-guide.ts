@@ -25,12 +25,14 @@ export function sessionGuide(session: AgendaSession, plan: SessionPlan, material
   }
   const [before, live, after] = phases;
   add(before, "Objetivos", session.objectives);
-  add(before, "Qué comprender", [prep.understand, prep.explain]);
+  const objectives = new Set(session.objectives.map(displayText));
+  add(before, "Qué comprender", [prep.understand, prep.explain].filter(value => !objectives.has(displayText(value))));
   for (const item of material.concepts) add(before, item.title, [item.explanation, item.example]);
   add(before, "Estudio en Academy", plan.nexusLinks.map(link =>
     (link.timing === "BEFORE" ? "Antes · " : "Después · ") + link.lessonId + " · " + link.purpose));
   if (!/\b\d+\s*min|\d{1,2}:\d{2}/i.test(prep.conduct)) add(before, "Orientaciones de conducción", [prep.conduct]);
-  add(before, "Dónde profundizar", [prep.deepen, prep.expand]);
+  const followUp = docs?.followUp.applicable ? displayText(docs.followUp.content) : "";
+  add(before, "Dónde profundizar", [prep.deepen, prep.expand].filter(value => displayText(value) !== followUp));
   add(before, "Verificación de recursos", plan.blocks.flatMap(block => block.resources));
   if (plan.simulatedCase) add(before, "Caso simulado", [plan.simulatedCase]);
   if (docs?.jobAid.applicable) add(before, "Ayuda de trabajo", [docs.jobAid.content]);
@@ -47,7 +49,11 @@ export function sessionGuide(session: AgendaSession, plan: SessionPlan, material
     const linked = (item: { blockId?: string }) => item.blockId === block.id || (!item.blockId && plan.blocks.length === 1);
     detail("Notas de diapositiva", material.slides.filter(linked).filter(s => s.notes.trim()).map(s => s.title + " · " + s.notes));
     detail("Errores comunes a vigilar", material.concepts.filter(linked).flatMap(c => c.misconceptions));
-    for (const a of activities) detail("Respuesta modelo · " + a.title, [a.answer, ...a.criteria]);
+    for (const a of activities) {
+      const rubric = docs?.instruments.find(item => item.activityId === a.id);
+      const criteria = new Set(rubric?.participantCriteria.map(displayText));
+      detail("Respuesta modelo · " + a.title, [a.answer, ...a.criteria.filter(value => !criteria.has(displayText(value)))]);
+    }
     for (const quiz of asyncQuiz ? [] : material.quizzes || []) {
       if (linked(quiz)) detail("Quiz · " + quiz.question, [...quiz.options, "Respuesta correcta · " + quiz.options[quiz.correct], quiz.explanation]);
     }
@@ -65,16 +71,19 @@ export function sessionGuide(session: AgendaSession, plan: SessionPlan, material
   for (const a of material.activities.filter(a => !plan.blocks.some(b => b.id === a.id))) {
     add(live, a.title, [a.instructions, a.template, a.answer, ...a.criteria]);
   }
-  add(after, "Evidencia y criterios", [session.evidence, ...plan.blocks.flatMap(b => b.criteria)]);
+  const assessed = new Set(docs?.instruments.flatMap(item => item.participantCriteria.map(displayText)));
+  add(after, "Evidencia y criterios", [session.evidence, ...plan.blocks.flatMap(b => b.criteria).filter(value => !assessed.has(displayText(value)))]);
   for (const item of docs?.instruments || []) {
-    add(after, "Rúbrica · " + (material.activities.find(a => a.id === item.activityId)?.title || "Entrega"),
-      [item.instructions, ...item.participantCriteria, item.expectedAnswer, item.feedback, ...item.criticalErrors, item.retry]);
+    const activity = material.activities.find(a => a.id === item.activityId);
+    const solution = activity && displayText(activity.answer) === displayText(item.expectedAnswer) ? [] : [item.expectedAnswer];
+    add(after, "Rúbrica · " + (activity?.title || "Entrega"),
+      [item.instructions, ...item.participantCriteria, ...solution, item.feedback, ...item.criticalErrors, item.retry]);
   }
   if (docs) {
     add(after, "Registro de sesión", [...docs.recordTemplate.sessionFields, docs.recordTemplate.instructions]);
     add(after, "Registro por participante", docs.recordTemplate.participantFields);
     if (docs.absence.applicable) add(after, "Protocolo de ausencias", [docs.absence.content]);
-    if (docs.followUp.applicable) add(after, "Refuerzo posterior", [docs.followUp.content]);
+    if (followUp && !material.activities.some(a => displayText(a.answer) === followUp)) add(after, "Refuerzo posterior", [followUp]);
   }
   return sections;
 }

@@ -83,6 +83,19 @@ export function sessionReviewIssues(document: DeliveryDocument, session: AgendaS
   }
   if (!material.documents?.jobAid.applicable || !material.documents.jobAid.content.trim()) issues.push("Completa la ayuda de trabajo.");
   if (material.activities.some(item => !item.template.trim())) issues.push("Completa la plantilla de cada actividad.");
+  const answers = new Map(material.activities.map(item => [item.id, item.answer]));
+  for (const instrument of material.documents?.instruments || []) {
+    const reserved = [instrument.expectedAnswer, answers.get(instrument.activityId) || ""]
+      .map(answer => answer.trim().toLocaleLowerCase("es")).filter(Boolean);
+    const visible = [instrument.instructions, ...instrument.participantCriteria];
+    if (visible.some(text => {
+      const value = text.trim().toLocaleLowerCase("es");
+      return reserved.some(answer => value === answer || (answer.length >= 12 && value.includes(answer)));
+    })) {
+      issues.push("Retira la solución del instrumento público. Describe qué se evalúa sin dar el resultado.");
+      break;
+    }
+  }
   const blocks = new Set(plan.blocks.map(block => block.id));
   if ([...material.slides, ...material.concepts].some(item => !item.blockId || !blocks.has(item.blockId))) {
     issues.push("Asigna cada lámina y concepto a un bloque del plan.");

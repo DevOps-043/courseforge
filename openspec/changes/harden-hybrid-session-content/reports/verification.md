@@ -38,3 +38,41 @@ por tarea compleja declarada. La reparación aislada admite un reactivo de
 opciones incompletas en un objeto legible. Una respuesta cortada o con varios
 defectos se rechaza y conserva el flujo de recuperación por unidad. No se ha
 medido el porcentaje de reducción con los documentos originales.
+
+## Piloto local de cinco sesiones · Decisiones operativas con IA
+
+Por elección del usuario se creó el contenido directamente con Codex y se
+procesó con los esquemas, las proyecciones y los exportadores de Architect. El
+cliente de desarrollo carecía de proveedor local y la consulta de modelos
+desde Netlify devolvió 401. No se usaron expedientes reales, cuentas de
+alumnos, aprobaciones, publicación ni generación pagada.
+
+El curso usa cinco casos simulados originales, una lección previa de diez
+minutos por sesión y bloques de 10, 25, 15 y 10 minutos. En la primera pasada
+el control técnico de las presentaciones pasó, pero la lectura detectó un
+denominador separado de su oración, cuatro respuestas repetidas por sesión,
+numeración doble y criterios públicos que adelantaban la elección. Se
+corrigieron la proyección, la paginación y la redacción. La versión v3 de
+presentaciones distingue el nuevo resultado de los archivos previos.
+
+- Se procesaron las cinco sesiones con validación de plan, revisión de material,
+  construcción de plantilla y exportación por audiencia. Se obtuvieron 14
+  documentos por plantilla, 25 láminas en total con QA aprobado y cero
+  respuestas modelo duplicadas en las guías del piloto.
+- Se rechazaron 16 alteraciones por sesión, 80 en total. Incluyeron referencias
+  ajenas, caso pendiente, tiempos, ayudas, respuestas expuestas y metatexto.
+  En la variante asíncrona se verificó la ausencia del quiz en las tres vistas
+  de sesión y en la plantilla del aula. Las pruebas del paquete comprueban
+  por separado el destino en la lección.
+- Se revisaron en Chrome local las tres vistas por sesión y audiencia del
+  paquete interactivo, en 1280 y 375 píxeles, sin desbordamiento horizontal.
+  Se contrastaron las claves, los cálculos y los guiones. La carpeta local
+  ignorada `.tmp/piloto-cinco` conserva los resultados y las comprobaciones.
+- `npm run verify:pr` y `npm run test:course-delivery` pasaron con 150 pruebas
+  de impartición. Cero diferencias de lint y cero ciclos. Los resultados
+  locales quedan en `.tmp/piloto-cinco/verify-final.log` y `test3.log`.
+
+La revisión pedagógica avala un piloto facilitado. Falta observar participantes
+reales, verificar tiempos y medir transferencia. Los filtros deterministas
+identifican copias directas de soluciones, no toda paráfrasis. Los guiones son
+texto breve para estudio, sin producción de vídeo.

@@ -254,3 +254,13 @@ Los desplegables reúnen notas, soluciones y contingencias. El HTML imprime el
 detalle abierto. La presentación pública excluye las notas. El registro describe
 los campos a completar durante la impartición. La revisión humana debe confirmar
 la fidelidad del caso, la carga real y la correspondencia de los ejemplos.
+
+En el cuaderno, cada consigna se acompaña de sus criterios públicos. Redáctalos
+como acciones observables y deja la solución en la respuesta reservada. El
+control automático detecta copias directas de la solución. Revisa también
+si una frase distinta delata el resultado. La guía conserva la respuesta en
+el bloque correspondiente y añade en la rúbrica solo la solución que difiere.
+
+En las presentaciones de sesión, cada viñeta debe expresar una idea completa.
+La paginación v3 prioriza oraciones completas cuando caben en los límites de
+diseño. Los archivos anteriores se conservan con la identidad de su versión.

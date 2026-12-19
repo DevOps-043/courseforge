@@ -86,3 +86,31 @@ test("un quiz corto se lee como borrador y se corrige de forma aislada sin susti
   })), original);
   assert.equal(quizRepairRequest('{"quizzes":', true), null);
 });
+
+test("la guía conserva la devolución propia y no repite soluciones ni el número de sesión", () => {
+  const { workspace, session, material, context, id } = hybridDocumentFixture();
+  session.title = "1. Priorización";
+  material.activities[0].answer = "Respuesta exclusiva";
+  material.documents!.instruments[0].expectedAnswer = material.activities[0].answer;
+  material.documents!.instruments[0].feedback = "Devolución exclusiva";
+  const guide = renderDeliveryExport(workspace, context, "facilitator");
+  assert.equal(guide.split("Respuesta exclusiva").length, 2);
+  assert.match(guide, /Devolución exclusiva/);
+  assert.doesNotMatch(guide, /1\. 1\. Priorización/);
+  material.documents!.instruments[0].instructions = material.activities[0].instructions;
+  const participant = deliverySessionPreview(workspace, id, "participant");
+  assert.ok(participant.some(item => item.body?.includes("Resuelve") && item.points?.includes("Justifica")));
+});
+
+test("el instrumento público no admite la solución copiada en un criterio ni en la consigna", () => {
+  const { workspace, session, material, id, context } = hybridDocumentFixture();
+  const instrument = material.documents!.instruments[0];
+  instrument.participantCriteria = ["Justifica tu elección con datos."];
+  instrument.expectedAnswer = "Sí";
+  assert.deepEqual(sessionReviewIssues(workspace.document, session, material), []);
+  instrument.participantCriteria = ["Se espera " + material.activities[0].answer.toLowerCase()];
+  assert.throws(() => buildHybridSessionTemplate(workspace, id, context), /solución del instrumento/);
+  instrument.participantCriteria = ["Contrasta los denominadores."];
+  instrument.instructions = instrument.expectedAnswer;
+  assert.match(sessionReviewIssues(workspace.document, session, material).join(" "), /solución del instrumento/);
+});
