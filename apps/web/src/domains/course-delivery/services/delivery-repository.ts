@@ -36,14 +36,18 @@ export async function saveDeliveryWorkspace(admin: SupabaseClient, workspace: De
   return data as number;
 }
 export async function readDeliveryContext(admin: SupabaseClient, artifactId: string, organizationId: string) {
-  const [artifact, syllabus, nexus, materials, curation] = await Promise.all([
-    admin.from("artifacts").select("id,organization_id,idea_central").eq("id", artifactId).eq("organization_id", organizationId).single(),
+  const artifact = await admin.from("artifacts").select("id,organization_id,idea_central").eq("id", artifactId).eq("organization_id", organizationId).single();
+  if (artifact.error || !artifact.data) throw new Error("No se pudo verificar el contexto del curso.");
+  // Estas tablas no tienen organization_id: solo se leen después de comprobar que el
+  // artefacto pertenece a la organización. materials y curation_rows se leen completos
+  // porque approve_course_delivery compara esas filas tal cual.
+  const [syllabus, nexus, materials, curation] = await Promise.all([
     admin.from("syllabus").select("modules,state").eq("artifact_id", artifactId).maybeSingle(),
     admin.from("instructional_plans").select("lesson_plans,state").eq("artifact_id", artifactId).maybeSingle(),
     admin.from("materials").select("*").eq("artifact_id", artifactId).maybeSingle(),
     admin.from("curation").select("id,state,qa_decision").eq("artifact_id", artifactId).maybeSingle(),
   ]);
-  if ([artifact, syllabus, nexus, materials, curation].some(result => result.error) || !artifact.data) throw new Error("No se pudo verificar el contexto del curso.");
+  if ([syllabus, nexus, materials, curation].some(result => result.error)) throw new Error("No se pudo verificar el contexto del curso.");
   const rows = curation.data ? await admin.from("curation_rows").select("*").eq("curation_id", curation.data.id).order("id") : { data: [], error: null };
   if (rows.error) throw new Error("No se pudieron verificar las fuentes del curso.");
   const allSources = rows.data || [];

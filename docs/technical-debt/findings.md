@@ -46,7 +46,7 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 | TD-10 | Deuda estructural | P2 | 2/2/2/3/2 | Orquestador UI de 4.195 líneas reúne guardado/preview/edición/render | 5–12 d / baja |
 | TD-15 | Deuda operativa | P2 | 2/1/2/3/2 | Log y error crudos en job BASE, logger seguro de adopción parcial | 2–5 d / media |
 | TD-20 | Deuda documental | P2 | 2/1/3/3/2 | Contexto contradice rutas reales; métricas históricas divergentes | 1–3 d / alta |
-| TD-32 | Defensa en profundidad multi-tenant | P3 | 2/2/1/3/3 | Lecturas secundarias de impartición filtradas solo por artefacto tras autorización por organización | 0,5–1 d / alta |
+| TD-32 | Defensa en profundidad multi-tenant | P3 | 2/2/1/3/3 | Lecturas secundarias de impartición sin organización; corregido localmente, pendiente de verificación desplegada | 0,5–1 d / alta |
 | TD-33 | Riesgo operativo de proveedor | P3 | 2/2/2/2/2 | Prompts de impartición sin presupuesto explícito de tamaño | 1–3 d / media |
 | TD-34 | Deuda de rendimiento | P3 | 2/2/1/1/2 | Validación de B-roll mantiene el archivo descargado en memoria | 1–2 d / media |
 
@@ -352,16 +352,25 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 
 ## TD-32 — Lecturas secundarias de impartición sin filtro de organización
 
-- **Origen:** H-10 de la auditoría del flujo híbrido (2026-12-19). Estado: **validado**.
+- **Origen:** H-10 de la auditoría del flujo híbrido (2026-12-19). Estado: **resuelto pendiente
+  de verificación**: corrección local con pruebas; sin verificación en un entorno desplegado.
 - **Estándar:** security-and-tenancy: cada consulta privilegiada se acota por organización.
 - **Hecho:** `readDeliveryContext` (`course-delivery/services/delivery-repository.ts`)
   filtra `artifacts` por artefacto y organización, pero `syllabus`, `instructional_plans`,
-  `materials` y `curation` solo por `artifact_id`, con cliente service-role.
+  `materials` y `curation` solo por `artifact_id`, con cliente service-role. Esas tablas no
+  tienen `organization_id`, y las cinco consultas se lanzaban en paralelo: con un artefacto de
+  otra organización la función fallaba, pero los datos ajenos ya se habían leído.
 - **Mitigación existente:** `requireDeliveryAccess` valida identidad, rol y organización
   del artefacto antes de leer, y los IDs son UUID únicos. No se demostró acceso cruzado.
 - **Riesgo/causa:** una llamada futura sin esa autorización previa leería datos de otra
   organización; la barrera depende de un único punto.
-- **Corrección/aceptación:** añadir el filtro de organización por join con `artifacts` o
+- **Corrección aplicada:** `readDeliveryContext` comprueba primero que el artefacto pertenece
+  a la organización y solo entonces lee las tablas secundarias. Se descartó el join con
+  `artifacts` porque añade campos a la fila de `materials` que `approve_course_delivery`
+  compara completa. Coste: una consulta más en serie por lectura de contexto.
+  [delivery-context-scope.test.ts](../../apps/web/src/domains/course-delivery/__tests__/delivery-context-scope.test.ts)
+  acredita que con un artefacto ajeno solo se consulta `artifacts`; falla con el código anterior.
+- **Aceptación original:** añadir el filtro de organización por join con `artifacts` o
   columna propia, sin alterar el `select("*")` de `materials` y `curation_rows`, que
   `approve_course_delivery` compara completo (CAS). Prueba con artefacto de otra
   organización que devuelva vacío o error.
