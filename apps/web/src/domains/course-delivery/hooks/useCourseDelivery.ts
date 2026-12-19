@@ -7,7 +7,7 @@ import type { z } from "zod";
 import type { deliveryCommandSchema } from "../services/delivery-api";
 import { usePolling } from "../../../shared/hooks/usePolling";
 import { DELIVERY_LIMITS } from "../config/delivery.config";
-import { deliveryProgressNeedsReload, isDeliveryProgressFor } from "../lib/delivery-progress";
+import { interpretDeliveryRead } from "../lib/delivery-progress";
 
 type CommandInput = z.infer<typeof deliveryCommandSchema> extends infer Command ? Command extends { revision: number } ? Omit<Command, "revision"> : never : never;
 export function useCourseDelivery(artifactId: string, contextVersion = "") {
@@ -38,23 +38,16 @@ export function useCourseDelivery(artifactId: string, contextVersion = "") {
     }).then(async response => {
       const result = await response.json().catch(() => null);
       if (!current()) return false;
-      const lightweight = progress && isDeliveryProgressFor(result, artifactId);
-      // Un servidor anterior (despliegue escalonado o rollback) ignora view=progress y devuelve el snapshot completo.
-      if (!response.ok || (!lightweight && result?.workspace?.artifact_id !== artifactId)) {
-        setError(!response.ok && typeof result?.message === "string" && result.message
-          ? result.message : "No se pudo consultar la impartición. Vuelve a intentarlo.");
-        return false;
-      }
-      if (lightweight) {
-        const previous = latestSnapshot.current;
-        if (!previous || previous.workspace.artifact_id !== artifactId
-          || deliveryProgressNeedsReload({ revision: previous.workspace.revision, run: previous.run }, result)) return true;
+      const outcome = interpretDeliveryRead({ ok: response.ok, result, artifactId, progress, previous: latestSnapshot.current });
+      if (outcome.kind === "error") { setError(outcome.message); return false; }
+      if (outcome.kind === "reload") return true;
+      if (outcome.kind === "run") {
         // Misma revisión y misma ejecución en curso: solo cambia el estado de la ejecución.
-        setSnapshot((latest): DeliverySnapshot | null => latest && latest.workspace.artifact_id === artifactId ? { ...latest, run: result.run } as DeliverySnapshot : latest);
+        setSnapshot((latest): DeliverySnapshot | null => latest && latest.workspace.artifact_id === artifactId ? { ...latest, run: outcome.run } as DeliverySnapshot : latest);
         setError("");
         return false;
       }
-      setSnapshot(previous => progress ? { ...result, settings: previous?.settings || [] } : result);
+      setSnapshot(previous => outcome.keepSettings ? { ...result, settings: previous?.settings || [] } : result);
       setError("");
       if (manual) setCheckedAt(new Date().toLocaleTimeString("es-MX"));
       return false;

@@ -5,7 +5,7 @@ import { load } from "../../../app/login/__tests__/source-test-loader";
 import * as sqlErrors from "../lib/delivery-sql-error";
 import * as runStatus from "../lib/delivery-run-status";
 import { deliveryFailureSummary } from "../lib/delivery-failure-summary";
-import { deliveryProgressNeedsReload, isDeliveryProgressFor } from "../lib/delivery-progress";
+import { DELIVERY_READ_ERROR, deliveryProgressNeedsReload, interpretDeliveryRead, isDeliveryProgressFor } from "../lib/delivery-progress";
 import { readDeliveryRevision } from "../services/delivery-repository";
 import { DELIVERY_LIMITS } from "../config/delivery.config";
 import { authorizationUnavailableResponse } from "../../../lib/server/authorization-unavailable-response";
@@ -208,4 +208,30 @@ test("evidencia estructural: la vista de progreso no crece con el documento", as
   const light = Buffer.byteLength(JSON.stringify(await service.deliveryProgress(id)));
   t.diagnostic(`fixture de una sesión: snapshot sin settings ${full} B, vista de progreso ${light} B`);
   assert.ok(light < full);
+});
+
+test("el panel interpreta cada respuesta: error, recarga, ejecución o snapshot completo", () => {
+  const previous = { workspace: { artifact_id: ARTIFACT, revision: 4 }, run: running };
+  const read = (input: Partial<Parameters<typeof interpretDeliveryRead>[0]>) =>
+    interpretDeliveryRead({ ok: true, result: null, artifactId: ARTIFACT, progress: true, previous, ...input });
+  const light = (patch: object) => ({ view: "progress", artifactId: ARTIFACT, revision: 4, run: { ...running }, ...patch });
+  // Sondeo sin cambios: solo se actualiza la ejecución.
+  assert.deepEqual(read({ result: light({ run: { ...running, status: "QUEUED" } }) }), { kind: "run", run: { ...running, status: "QUEUED" } });
+  // Unidad confirmada, ejecución terminada o sin snapshot previo: recarga completa.
+  assert.deepEqual(read({ result: light({ revision: 5 }) }), { kind: "reload" });
+  assert.deepEqual(read({ result: light({ run: { ...running, status: "COMPLETED" } }) }), { kind: "reload" });
+  assert.deepEqual(read({ result: light({}), previous: null }), { kind: "reload" });
+  assert.deepEqual(read({ result: light({}), previous: { ...previous, workspace: { artifact_id: "otro", revision: 4 } } }), { kind: "reload" });
+  // Servidor anterior durante el despliegue: el snapshot completo se acepta y conserva settings.
+  assert.deepEqual(read({ result: { workspace: { artifact_id: ARTIFACT } } }), { kind: "snapshot", keepSettings: true });
+  // Lecturas completas (foco, manual, recarga) sustituyen el snapshot.
+  assert.deepEqual(read({ progress: false, result: { workspace: { artifact_id: ARTIFACT } } }), { kind: "snapshot", keepSettings: false });
+  // Una vista de progreso no se acepta como snapshot completo fuera del sondeo.
+  assert.deepEqual(read({ progress: false, result: light({}) }), { kind: "error", message: DELIVERY_READ_ERROR });
+  // Respuesta de otro curso: error genérico, nunca se mezcla.
+  assert.deepEqual(read({ result: light({ artifactId: "otro" }) }), { kind: "error", message: DELIVERY_READ_ERROR });
+  assert.deepEqual(read({ progress: false, result: { workspace: { artifact_id: "otro" } } }), { kind: "error", message: DELIVERY_READ_ERROR });
+  // Error HTTP: se muestra el mensaje del servidor o el genérico.
+  assert.deepEqual(read({ ok: false, result: { message: "Sin permiso." } }), { kind: "error", message: "Sin permiso." });
+  assert.deepEqual(read({ ok: false, result: null }), { kind: "error", message: DELIVERY_READ_ERROR });
 });

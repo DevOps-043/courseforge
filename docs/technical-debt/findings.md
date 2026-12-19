@@ -223,11 +223,22 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 ## TD-31 — Compuertas funcionales y de datos incompletas
 
 - **Seguimiento impartición (2026-12-19):** la auditoría del flujo híbrido añadió
-  pruebas en cada lote (`test:course-delivery` pasó de 149/152 a 179/179) y cubrió con
+  pruebas en cada lote (`test:course-delivery` pasó de 149/152 a 186/186) y cubrió con
   mutaciones la invalidación de materiales por el plan y el respaldo de la agenda.
-  **Pendiente:** no hubo un barrido dedicado del dominio; el hook `useCourseDelivery`
-  carece de prueba de renderizado, y `test:delivery-run-retention` (SQL PGlite) y
-  `test:hybrid-production` no forman parte de `verify` ni de CI.
+  **Resuelto para impartición:** `verify` ejecuta `test:hybrid-production` (incluye
+  `test:course-delivery`, decks de sesión, revisión de producción y UI de asignación
+  híbrida) en lugar de solo `test:course-delivery`. Nuevo `test:delivery-sql` agrupa
+  las tres pruebas PGlite de impartición (RPC base, reintentos coordinados de
+  materiales y liberación de snapshots: 33/33); CI lo corre en el paso «Verificar
+  impartición en PostgreSQL aislado», tras instalar PGlite en `.tmp/sql-verification`,
+  ruta que los scripts resuelven además de la local de web y de
+  `COURSE_DELIVERY_PGLITE_PATH`. Neutralizar el trigger de retención hace fallar la
+  compuerta (exit 1). La interpretación de lecturas del panel se extrajo del hook a
+  `interpretDeliveryRead` (`lib/delivery-progress.ts`) con prueba de cada rama.
+  **Pendiente:** el hook `useCourseDelivery` sigue sin prueba de renderizado (requiere
+  decidir una dependencia DOM de prueba, hoy inexistente) y el alcance global de
+  TD-31 (suites de auth-bridge, curación, publicación y generación de materiales)
+  sigue fuera de compuertas.
 - **Estándar:** testing.md; QA proporcional de permisos, fallos, concurrencia y regresiones.
 - **Hecho:** root `package.json:88`, `scripts/quality/gate-plan.mjs` y
   `.github/workflows/quality.yml` no invocan las suites completas test:auth-bridge,

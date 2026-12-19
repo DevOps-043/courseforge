@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
 
 // PostgreSQL local en memoria, sin .env ni conexión remota.
-const modulePath = resolve(process.env.COURSE_DELIVERY_PGLITE_PATH || "apps/web/.tmp/syllabus-sql-runtime/node_modules/@electric-sql/pglite/dist/index.js");
+// Runtime PGlite: variable explícita, el de CI (.tmp/sql-verification) o el local de web.
+const pgliteCandidates = [".tmp/sql-verification/node_modules/@electric-sql/pglite/dist/index.js", "apps/web/.tmp/syllabus-sql-runtime/node_modules/@electric-sql/pglite/dist/index.js"];
+const modulePath = resolve(process.env.COURSE_DELIVERY_PGLITE_PATH || pgliteCandidates.find(candidate => existsSync(resolve(candidate))) || pgliteCandidates[0]);
 const { PGlite } = await import(pathToFileURL(modulePath).href);
 const base = await readFile("supabase/migrations/20261026160000_synchronous_course_delivery.sql", "utf8");
 const retries = await readFile("supabase/migrations/20261121010000_coordinated_material_retries.sql", "utf8");
