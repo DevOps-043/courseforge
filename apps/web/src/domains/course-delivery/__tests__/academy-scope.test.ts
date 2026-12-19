@@ -6,6 +6,8 @@ import { emptyDeliveryDocument } from "../types/delivery.schemas";
 import { deliveryHash } from "../lib/delivery-hash";
 import * as academyPolicy from "../lib/academy-scope";
 import { load } from "../../../app/login/__tests__/source-test-loader";
+import * as sqlErrors from "../lib/delivery-sql-error";
+import * as runStatus from "../lib/delivery-run-status";
 import { deliverySqlError } from "../lib/delivery-sql-error";
 import { deliveryFailureSummary } from "../lib/delivery-failure-summary";
 import { selectLatestComponentsByType } from "../../materials/lib/material-component-versions";
@@ -173,7 +175,7 @@ test("el botón de sesiones reserva y despacha solo preparación de Hub", async 
     "./delivery-readiness": {}, "./delivery-settings": {},
     "./delivery-commands": { reserveDeliveryRun: async (_admin: object, _workspace: object, operation: string) => { calls.push(operation); return "run"; } },
     "../../../lib/server/background-function-client": { dispatchBackgroundFunctionJson: async (name: string) => { calls.push(name); } },
-    "../config/delivery-enabled": { deliveryEnabled: () => true }, "./delivery-live": {}, "../../../lib/server/operational-logger": { createOperationalLogger: () => ({ error() {}, info() {}, warn() {} }) }, "../lib/delivery-failure-summary": { deliveryFailureSummary },
+    "../config/delivery-enabled": { deliveryEnabled: () => true }, "./delivery-live": {}, "../../../lib/server/operational-logger": { createOperationalLogger: () => ({ error() {}, info() {}, warn() {} }) }, "../lib/delivery-failure-summary": { deliveryFailureSummary }, "../lib/delivery-sql-error": sqlErrors, "../lib/delivery-run-status": runStatus,
   });
   await service.executeDeliveryCommand("course", { action: "GENERATE", revision: 1, operation: "PLAN" });
   assert.deepEqual(calls, ["PLAN", "course-delivery-background"]);
@@ -205,7 +207,7 @@ test("un despacho fallido marca la ejecución en cola y registra el fallo, inclu
         "./delivery-commands": { reserveDeliveryRun: async () => "run" },
         "../../../lib/server/background-function-client": { dispatchBackgroundFunctionJson: async () => { throw new Error("fetch failed: https://interno.example/privado"); } },
         "../config/delivery-enabled": { deliveryEnabled: () => true }, "./delivery-live": {},
-        "../lib/delivery-failure-summary": { deliveryFailureSummary },
+        "../lib/delivery-failure-summary": { deliveryFailureSummary }, "../lib/delivery-sql-error": sqlErrors, "../lib/delivery-run-status": runStatus,
         "../../../lib/server/operational-logger": { createOperationalLogger: (_component: string, base: Record<string, unknown>) => ({
           error: (event: string, error: unknown) => { assert.deepEqual(JSON.parse(JSON.stringify(base)), { runId: "run" }); assert.doesNotMatch(JSON.stringify(error), /privado|conexión/); events.push(event); },
           info() {}, warn() {},

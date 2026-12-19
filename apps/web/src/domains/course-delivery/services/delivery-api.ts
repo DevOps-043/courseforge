@@ -10,6 +10,8 @@ import { deliveryEnabled } from "../config/delivery-enabled";
 import { deliverLivePreparation,livePreparationTargets,sendLiveAgenda } from "./delivery-live";
 import { createOperationalLogger } from "../../../lib/server/operational-logger";
 import { deliveryFailureSummary } from "../lib/delivery-failure-summary";
+import { DeliveryCommandError } from "../lib/delivery-sql-error";
+import { isActiveDeliveryRun } from "../lib/delivery-run-status";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const deliveryCommandSchema = z.discriminatedUnion("action", [
@@ -123,9 +125,12 @@ export async function executeDeliveryCommand(artifactId: string, input: z.infer<
     .eq("id", input.runId).eq("artifact_id", artifactId).eq("organization_id", tenant.organizationId).single();
   if (error || !run) throw new Error("Ejecución ajena o no disponible.");
   if (input.action === "CANCEL") {
-    const { error: cancelError } = await admin.from("course_delivery_runs").update({ status: "CANCELLED", lease_token: null, lease_expires_at: null })
-      .eq("id", run.id).eq("status", run.status);
+    // Una ejecución terminada conserva su estado final; cancelarla falsearía el historial.
+    if (!isActiveDeliveryRun(run.status)) throw new DeliveryCommandError("La ejecución ya terminó o se canceló. Actualiza el estado.", "DELIVERY_RUN_FINISHED");
+    const { data: cancelled, error: cancelError } = await admin.from("course_delivery_runs").update({ status: "CANCELLED", lease_token: null, lease_expires_at: null })
+      .eq("id", run.id).eq("status", run.status).select("id").maybeSingle();
     if (cancelError) throw new Error("No se pudo cancelar la ejecución.");
+    if (!cancelled) throw new DeliveryCommandError("Otra solicitud modificó la ejecución. Actualiza el estado antes de cancelar.", "DELIVERY_RUN_CHANGED");
     return { success: true };
   }
   if (run.expected_revision !== workspace.revision) throw new Error("Las entradas cambiaron. Cancela esta ejecución e inicia una nueva.");

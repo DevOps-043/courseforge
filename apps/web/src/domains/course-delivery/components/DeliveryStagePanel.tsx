@@ -11,6 +11,7 @@ import { DeliveryConfigurationFields } from "./DeliveryConfigurationFields";
 import { DeliveryLivePanel } from "./DeliveryLivePanel";
 import styles from "./delivery-ui.module.css";
 import { routeIssues } from "../lib/hybrid-route";
+import { isActiveDeliveryRun } from "../lib/delivery-run-status";
 import type { DeliveryRunUnit } from "../services/delivery-commands";
 import { DELIVERY_LIMITS } from "../config/delivery.config";
 import { DeliveryMaterialRunStatus } from "./DeliveryMaterialRunStatus";
@@ -59,7 +60,7 @@ export function DeliveryStagePanel({ controller, stage, coordinatedReview = fals
   if (!snapshot.enabled) return <p role="status" className="rounded border p-4">La autoría sincrónica no está habilitada en este entorno. Los datos existentes se conservan.</p>;
   const operation = stage === 2 ? "AGENDA" : stage === 3 ? "PLAN" : "MATERIALS";
   const run = snapshot.run;
-  const active = Boolean(run && ["QUEUED", "RUNNING", "PAUSED", "FAILED"].includes(run.status));
+  const active = Boolean(run && isActiveDeliveryRun(run.status));
   const materialRun = stage === 5 && run?.operation === "MATERIALS";
   const canResume = !materialRun || (run!.units as DeliveryRunUnit[]).some(unit=>!unit.ready && unit.retryable !== false && (unit.attempts || 0) < DELIVERY_LIMITS.unitAttempts);
   const setting = snapshot.settings.find(item => item.operation === operation);
