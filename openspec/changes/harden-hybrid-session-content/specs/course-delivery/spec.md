@@ -42,3 +42,11 @@ El generador SHALL respetar la duración aprobada aunque la plantilla heredada s
 #### Scenario: Lección vinculada con UUID
 - **WHEN** se cita por número una lección en el plan o material
 - **THEN** se contrasta su posición actual con el identificador vinculado en Academy
+
+### Requirement: Reconciliación explícita de un recorrido híbrido
+El editor SHALL permitir revisar el recorrido guardado tras un cambio del temario si las referencias y la cobertura siguen siendo válidas.
+
+#### Scenario: Se recupera el orden original tras asignar identificadores a los módulos
+- **WHEN** el temario aprobado tiene otra versión y el recorrido sigue siendo compatible
+- **THEN** se puede abrir el recorrido como borrador sin regenerar sesiones
+- **AND** guardar exige una acción explícita y la comprobación de la versión actual por el servidor

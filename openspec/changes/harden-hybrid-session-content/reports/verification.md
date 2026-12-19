@@ -95,3 +95,7 @@ Se ejecutaron los validadores locales sobre los cinco planes reales de la versi�
 | Currículo y entregables | Los nueve vínculos estructurados respetan el recorrido. Las menciones 4.3 y 5.2 corresponden a ejercicios en vivo. Ninguno de los planes antiguos reservó minutos estructurados para el quiz. Falta verificar ayudas y plantillas. |
 
 La progresión va de diferenciar hechos e hipótesis a defender una decisión ante objeciones. Para revisar respuestas, el primer cambio equivale a seis puntos, Delta lidera en tasa y Norte en volumen, Azul duplica la tasa de Verde sin acreditar una mejora de 30 %, Brisa excede el límite de daños y la ventaja de cuatro puntos de Áurea está confundida por zona. No se evaluaron resultados de participantes. El borrador no se aprobó para impartición.
+
+## Reconciliación del recorrido híbrido
+
+Con el editor real y el temario sintético, `node scripts/test-hybrid-assignment-ui.cjs` comprobó que la opción de revisión aparece al cambiar la versión, se deshabilita sin aprobación y desaparece al retirar una lección necesaria. La versión sin cambios no ofrece reconciliación. El guardado queda bloqueado hasta abrir o editar el borrador.

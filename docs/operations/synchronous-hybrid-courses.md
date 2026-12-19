@@ -285,3 +285,5 @@ preguntas o intervalos de menos de cinco minutos, revisa el bloque antes de apro
 Contrasta las menciones por número con la posición actual de la lección vinculada.
 Tras reordenar módulos vuelve a comprobar la vigencia de la agenda, incluso si se
 recupera el orden anterior y se conservan las lecciones.
+
+Si cambió el temario y todas las lecciones mantienen una asignación válida, «Revisar y conservar recorrido» permite abrir el diseño guardado como borrador. Revisa el orden, los tiempos y los objetivos antes de guardar. Guardar con una versión nueva deja los planes pendientes de actualización. Si faltan referencias, vuelve a proponer la agenda.

@@ -183,7 +183,20 @@ export function AgendaEditor({
           cambios.
         </p>
       )}
-      {changed && <p role="alert">El temario cambió. Vuelve a proponer la agenda con las lecciones actuales.</p>}
+      {changed && (
+        <div role="alert" className={styles.agendaAlert}>
+          {hybrid && exists && !issues.length && !local ? (
+            <>
+              El temario cambió. Revisa los objetivos, tiempos y destinos antes de guardar. Los planes requerirán revisión.
+              <button type="button" disabled={disabled} onClick={() => change(draft, true)}>
+                Revisar y conservar recorrido
+              </button>
+            </>
+          ) : (
+            "El temario cambió. Vuelve a proponer la agenda con las lecciones actuales."
+          )}
+        </div>
+      )}
       {(hybrid || exists || local) && (
         <fieldset className={styles.routeList} disabled={disabled || stale || Boolean(changed)}>
           <Editor draft={draft} change={change} config={config} lessons={lessons} />
