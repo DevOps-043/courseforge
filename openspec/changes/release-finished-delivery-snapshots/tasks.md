@@ -17,4 +17,5 @@
 
 - [x] 3.1 Actualizar `docs/operations/synchronous-hybrid-courses.md` (límites, aplicación manual y prueba SQL).
 - [x] 3.2 Registrar verificación en `reports/verification.md`.
-- [ ] 3.3 Aplicar manualmente la migración en cada entorno autorizado y verificar el postflight.
+- [x] 3.3 Aplicar manualmente la migración. Aplicación informada por la persona usuaria el
+  2026-12-19; entorno y postflight no verificados desde este checkout.

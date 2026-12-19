@@ -36,6 +36,15 @@ no se publicó ni se desplegó. Faltan RLS/esquema efectivo, concurrencia Postgr
 E2E/render, carga/telemetría y revisión exhaustiva de las superficies pendientes.
 La ausencia de P0 demostrado no certifica ausencia de riesgos críticos.
 
+**Seguimiento 2026-12-19 — flujo híbrido de impartición.** Una auditoría acotada a
+`course-delivery` registró 17 hallazgos (H-01–H-17) y corrigió 12 en commits locales,
+con pruebas y documentación: suite y lint en rojo, logs de fallos del job, clasificación
+de errores y 503, cancelación de ejecuciones terminadas, sondeo ligero, sandbox de la
+presentación, división del worker y liberación de instantáneas terminadas (migración
+`20261219120000`, aplicada según la persona usuaria). Los pendientes se registran como
+TD-32–34 y como seguimientos de TD-12 y TD-31 en el [registro](docs/technical-debt/findings.md).
+No altera los conteos de la línea base de noviembre.
+
 - [Inventario, cobertura por módulo/flujo y pendientes](docs/technical-debt/coverage.md)
 - [Registro priorizado con evidencia y aceptación](docs/technical-debt/findings.md)
 - [Corrección por etapas, dependencias, métricas y reversión](docs/technical-debt/remediation-plan.md)

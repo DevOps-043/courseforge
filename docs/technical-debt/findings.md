@@ -46,6 +46,9 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 | TD-10 | Deuda estructural | P2 | 2/2/2/3/2 | Orquestador UI de 4.195 líneas reúne guardado/preview/edición/render | 5–12 d / baja |
 | TD-15 | Deuda operativa | P2 | 2/1/2/3/2 | Log y error crudos en job BASE, logger seguro de adopción parcial | 2–5 d / media |
 | TD-20 | Deuda documental | P2 | 2/1/3/3/2 | Contexto contradice rutas reales; métricas históricas divergentes | 1–3 d / alta |
+| TD-32 | Defensa en profundidad multi-tenant | P3 | 2/2/1/3/3 | Lecturas secundarias de impartición filtradas solo por artefacto tras autorización por organización | 0,5–1 d / alta |
+| TD-33 | Riesgo operativo de proveedor | P3 | 2/2/2/2/2 | Prompts de impartición sin presupuesto explícito de tamaño | 1–3 d / media |
+| TD-34 | Deuda de rendimiento | P3 | 2/2/1/1/2 | Validación de B-roll mantiene el archivo descargado en memoria | 1–2 d / media |
 
 ## TD-26 — Cookies de presentación como autoridad de fallback
 
@@ -219,6 +222,12 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 
 ## TD-31 — Compuertas funcionales y de datos incompletas
 
+- **Seguimiento impartición (2026-12-19):** la auditoría del flujo híbrido añadió
+  pruebas en cada lote (`test:course-delivery` pasó de 149/152 a 179/179) y cubrió con
+  mutaciones la invalidación de materiales por el plan y el respaldo de la agenda.
+  **Pendiente:** no hubo un barrido dedicado del dominio; el hook `useCourseDelivery`
+  carece de prueba de renderizado, y `test:delivery-run-retention` (SQL PGlite) y
+  `test:hybrid-production` no forman parte de `verify` ni de CI.
 - **Estándar:** testing.md; QA proporcional de permisos, fallos, concurrencia y regresiones.
 - **Hecho:** root `package.json:88`, `scripts/quality/gate-plan.mjs` y
   `.github/workflows/quality.yml` no invocan las suites completas test:auth-bridge,
@@ -238,6 +247,17 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 
 ## TD-12 — Once ciclos reportados por el grafo de dependencias
 
+- **Seguimiento impartición (2026-12-19):** `delivery-generation.ts` ya no importa
+  `netlify/functions/shared/bootstrap` (commit `a9227be2`): `resolveAiModel` vive en
+  `src/shared/ai/openai-text-model.ts` y bootstrap lo reexporta. **Pendiente:**
+  `approveDelivery` (`course-delivery/services/delivery-commands.ts`) importa las
+  Server Actions `updateInstructionalPlanStatusAction`, `submitMaterialsToQaAction` y
+  `applyMaterialsQaDecisionAction`. Funciona y conserva permisos y validadores, pero el
+  dominio depende del transporte. Corrección: extraer casos de uso de aprobación de plan
+  y QA de materiales que acepten identidad y organización ya verificadas, y dejar las
+  acciones como adaptadores. Toca la autorización de `plan` y `materials`; esfuerzo L.
+  Aceptación: `course-delivery` no importa `**/actions/**` y las suites de plan,
+  materiales e impartición conservan los casos de permiso denegado.
 - **Estado actualizado (2026-11-05): resuelto pendiente de verificación en CI.**
   F3.5.e conserva 8.923 aristas, cero ciclos/desconocidos y dos casos de bundler
   comprobados. Trece canarios y grafos iguales en Node 24/22; verify:pr aprobado.
@@ -329,6 +349,51 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
   de rutas coincide en README/contexto y consumidores; ninguna cifra histórica
   se presenta como avance actual sin criterio verificable. docs:check no acredita
   semántica. Rollback documental por Git sin restaurar afirmaciones invalidadas.
+
+## TD-32 — Lecturas secundarias de impartición sin filtro de organización
+
+- **Origen:** H-10 de la auditoría del flujo híbrido (2026-12-19). Estado: **validado**.
+- **Estándar:** security-and-tenancy: cada consulta privilegiada se acota por organización.
+- **Hecho:** `readDeliveryContext` (`course-delivery/services/delivery-repository.ts`)
+  filtra `artifacts` por artefacto y organización, pero `syllabus`, `instructional_plans`,
+  `materials` y `curation` solo por `artifact_id`, con cliente service-role.
+- **Mitigación existente:** `requireDeliveryAccess` valida identidad, rol y organización
+  del artefacto antes de leer, y los IDs son UUID únicos. No se demostró acceso cruzado.
+- **Riesgo/causa:** una llamada futura sin esa autorización previa leería datos de otra
+  organización; la barrera depende de un único punto.
+- **Corrección/aceptación:** añadir el filtro de organización por join con `artifacts` o
+  columna propia, sin alterar el `select("*")` de `materials` y `curation_rows`, que
+  `approve_course_delivery` compara completo (CAS). Prueba con artefacto de otra
+  organización que devuelva vacío o error.
+
+## TD-33 — Prompts de impartición sin presupuesto de tamaño
+
+- **Origen:** H-15 (2026-12-19). Estado: **identificado**. Relacionado con TD-24, que
+  cubre timeouts y reintentos, no el tamaño de entrada.
+- **Hecho:** `generateDeliveryUnit` (`course-delivery/services/delivery-generation.ts`)
+  serializa curso, temario, ruta híbrida, agenda, plan y fuentes de la sesión sin medir
+  ni acotar el resultado. Los límites indirectos son 8 MiB por agregado, 24 sesiones y
+  300 lecciones.
+- **Riesgo:** un curso grande puede exceder el contexto del modelo o encarecer la
+  generación; el fallo llega como error del proveedor y no como validación previa.
+  No hay medición de tamaños reales.
+- **Corrección/aceptación:** medir caracteres o tokens por operación con fixtures,
+  fijar un presupuesto por modelo, recortar fuentes con criterio explícito y rechazar
+  con mensaje accionable antes de llamar al proveedor; registrar el tamaño en el log
+  operativo sin contenido.
+
+## TD-34 — Validación de B-roll mantiene el archivo completo en memoria
+
+- **Origen:** H-06 (2026-12-19). Estado: **resuelto parcialmente**. El commit `2db763f7`
+  eliminó la segunda copia (hash por fragmentos e inspección con `BlobSource`).
+- **Hecho:** `commandSessionBroll` (`course-delivery/services/session-broll.server.ts`)
+  descarga el clip con `storage.download`, que materializa el `Blob` completo (hasta
+  100 MiB) en la memoria de la función.
+- **Riesgo:** varias validaciones concurrentes pueden presionar la memoria de la función.
+  No hay medición de uso ni de concurrencia real.
+- **Corrección/aceptación:** leer desde una URL firmada con streaming para hash e
+  inspección, garantizando que ambos lean los mismos bytes (por ejemplo, comprobando
+  ETag o tamaño antes y después). Prueba con fixture que acredite memoria acotada.
 
 ## Resto del backlog histórico
 

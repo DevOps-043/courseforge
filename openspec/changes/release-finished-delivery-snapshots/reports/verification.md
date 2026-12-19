@@ -40,4 +40,15 @@ omitir `CANCELLED`, quitar el backfill y quitar el revoke. Cada una hace fallar 
 
 - PGlite con un esquema fixture no sustituye la aplicación sobre el esquema completo desplegado.
 - No hay medición del espacio liberado en producción. La reutilización del espacio depende de `VACUUM`.
-- Queda pendiente aplicar la migración manualmente en cada entorno autorizado (tarea 3.3).
+- La persona usuaria informó el 2026-12-19 que aplicó la migración. No se indicó el entorno
+  y no se ejecutó ni recibió un postflight desde este checkout.
+
+## Postflight sugerido (solo lectura)
+
+~~~sql
+select count(*) as terminadas_con_snapshot from public.course_delivery_runs
+  where status in ('COMPLETED','CANCELLED') and snapshot is distinct from '{}'::jsonb;  -- esperado: 0
+select tgname, tgenabled from pg_trigger
+  where tgrelid = 'public.course_delivery_runs'::regclass and tgname = 'release_finished_delivery_run_snapshot';
+select has_function_privilege('authenticated','public.release_finished_delivery_run_snapshot()','EXECUTE');  -- esperado: false
+~~~
