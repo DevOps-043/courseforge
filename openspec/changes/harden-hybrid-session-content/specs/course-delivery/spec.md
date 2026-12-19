@@ -23,3 +23,22 @@ completa respete los límites del diseño.
 #### Scenario: Mismo texto de solución en el instrumento y la actividad
 - **WHEN** se prepara la guía
 - **THEN** se muestra una sola vez y se conserva el resto de la retroalimentación
+
+### Requirement: Acceso al proveedor de generación
+La generación de impartición SHALL detener el lote si falta la credencial compartida o el proveedor devuelve 401.
+
+#### Scenario: Credencial rechazada durante Materiales
+- **WHEN** OpenAI rechaza la autenticación de la primera unidad pendiente
+- **THEN** se conserva el progreso sin probar el mismo acceso con otro modelo ni avanzar a otra sesión
+- **AND** el diagnóstico permite revisar el entorno sin exponer la respuesta del proveedor
+
+### Requirement: Prioridad de la ficha y numeración curricular
+El generador SHALL respetar la duración aprobada aunque la plantilla heredada solicite otro rango.
+
+#### Scenario: Taller de una hora con plantilla para sesiones largas
+- **WHEN** la ficha híbrida indica 60 minutos
+- **THEN** la salida estructurada exige tres o cuatro bloques y la consigna no contiene claves del quiz ni intervalos inferiores a cinco minutos
+
+#### Scenario: Lección vinculada con UUID
+- **WHEN** se cita por número una lección en el plan o material
+- **THEN** se contrasta su posición actual con el identificador vinculado en Academy

@@ -1,6 +1,6 @@
-import type { AgendaSession, DeliveryConfig, DeliveryDocument, SessionMaterials, SessionPlan } from "../types/delivery.schemas";
+import type { AgendaSession, CurriculumLesson, DeliveryConfig, DeliveryDocument, SessionMaterials, SessionPlan } from "../types/delivery.schemas";
 
-const internal = /(?:requiere revisión humana|pendiente (?:de )?aprobación|conflicto (?:de |entre )?(?:agenda|tiempos|duraciones)|no adelantar (?:el bloque )?academy|facilitator_only|qa_metadata|pending_case|no se califica ninguna confusión|las fuentes no documentan su frecuencia|pendiente\s*:[^\n]*(?:caso|cohortes|facilitador)|(?:alerta|nota) de qa|(?:agenda|distribución)[^\n]{0,80}\bvs\.?\s*\d|(?:debe|deberá) preparar un caso hipotético|caso (?:simulado |hipotético )?pendiente)/i;
+const internal = /(?:\bblockId\b|\bquiz-[a-z0-9_-]+|requiere revisión humana|pendiente (?:de )?aprobación|conflicto (?:de |entre )?(?:agenda|tiempos|duraciones)|no adelantar (?:el bloque )?academy|facilitator_only|qa_metadata|pending_case|no se califica ninguna confusión|las fuentes no documentan su frecuencia|pendiente\s*:[^\n]*(?:caso|cohortes|facilitador)|(?:alerta|nota) de qa|(?:agenda|distribución)[^\n]{0,80}\bvs\.?\s*\d|(?:debe|deberá) preparar un caso hipotético|caso (?:simulado |hipotético )?pendiente)/i;
 const technical = /\b(?:s\d+-[\p{L}\d_-]+|[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12})\b/giu;
 const lesson = /\blesson-(\d+)-(\d+)\b/gi;
 
@@ -43,8 +43,35 @@ export function academyQuizzes(config: DeliveryConfig) {
   return config.mode === "HYBRID" && config.quizMode === "ASYNC";
 }
 
-export function hybridScheduleIssues(session: AgendaSession, plan: SessionPlan, config: DeliveryConfig) {
-  const issues = editorialIssues([{ title: session.title, evidence: session.evidence, objectives: session.objectives }, plan], new Set(plan.nexusLinks.map(item => item.lessonId)));
+function hasShortInterval(text: string) {
+  if (/\b0?[1-4]\s*min(?:uto)?s?\b/i.test(text)) return true;
+  for (const [, from, to] of text.matchAll(/(?:^|\s)(\d{1,3})\s*[-–—]\s*(\d{1,3})(?=\s*min(?:uto)?s?\b|:)/gi)) {
+    const duration = Number(to) - Number(from);
+    if (duration > 0 && duration < 5) return true;
+  }
+  return false;
+}
+
+/** La numeración visible sigue el orden actual. La identidad del vínculo puede ser un UUID. */
+function linkedLessons(plan: SessionPlan, lessons?: CurriculumLesson[]) {
+  const ids = new Set(plan.nexusLinks.map(link => link.lessonId));
+  if (!lessons?.length) return ids;
+  const positions = new Map<number, number>();
+  const allowed = new Set<string>();
+  for (const lesson of lessons) {
+    if (lesson.moduleIndex === undefined) {
+      if (ids.has(lesson.id)) allowed.add(lesson.id);
+      continue;
+    }
+    const position = (positions.get(lesson.moduleIndex) || 0) + 1;
+    positions.set(lesson.moduleIndex, position);
+    if (ids.has(lesson.id)) allowed.add(`lesson-${lesson.moduleIndex + 1}-${position}`);
+  }
+  return allowed;
+}
+
+export function hybridScheduleIssues(session: AgendaSession, plan: SessionPlan, config: DeliveryConfig, lessons?: CurriculumLesson[]) {
+  const issues = editorialIssues([{ title: session.title, evidence: session.evidence, objectives: session.objectives }, plan], linkedLessons(plan, lessons));
   if (session.minutes === 60 && (plan.blocks.length < 3 || plan.blocks.length > 4)) {
     issues.push("Distribuye los 60 minutos en tres o cuatro bloques.");
   }
@@ -69,15 +96,15 @@ export function hybridScheduleIssues(session: AgendaSession, plan: SessionPlan, 
       issues.push(label + " requiere un cierre por muestreo o autoverificación.");
     }
     if (block.quizMinutes && block.quizMinutes < 5) issues.push(label + " requiere cinco minutos como mínimo para el quiz.");
-    if (/\b[1-4]\s*min(?:uto)?s?\b/i.test(block.activity)) issues.push(label + " contiene un subbloque inferior a cinco minutos.");
+    if ([block.activity, block.explanation, block.purpose].some(hasShortInterval)) issues.push(label + " contiene un subbloque inferior a cinco minutos.");
   });
   return issues;
 }
 
-export function sessionReviewIssues(document: DeliveryDocument, session: AgendaSession, material: SessionMaterials) {
+export function sessionReviewIssues(document: DeliveryDocument, session: AgendaSession, material: SessionMaterials, lessons?: CurriculumLesson[]) {
   const plan = document.plans[session.id];
   if (!plan || document.config.mode !== "HYBRID") return [];
-  const issues = editorialIssues(material, new Set(plan.nexusLinks.map(item => item.lessonId)));
+  const issues = editorialIssues(material, linkedLessons(plan, lessons));
   if (!plan.simulatedCase && material.activities.some(item => /(?:usa|analiza|resuelve) el caso simulado/i.test(item.instructions))) {
     issues.push("Define el caso simulado en el plan antes de usarlo en las consignas.");
   }

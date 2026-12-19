@@ -76,3 +76,22 @@ La revisión pedagógica avala un piloto facilitado. Falta observar participante
 reales, verificar tiempos y medir transferencia. Los filtros deterministas
 identifican copias directas de soluciones, no toda paráfrasis. Los guiones son
 texto breve para estudio, sin producción de vídeo.
+
+## Prueba de Architect publicado del 19 de diciembre de 2026
+
+La consulta local de modelos devolvió 401. En la instancia publicada hubo 21 operaciones de IA exitosas para el borrador de prueba entre Base, Temario y Plan, incluidas dos ejecuciones de cinco sesiones. No se modificaron secretos ni la plantilla compartida.
+
+El primer temario estimó 695 minutos. Tras iteración y edición se comprobaron cinco módulos con tiempos de 10, 25 y 35 minutos, cinco preparaciones en Academy y cinco sesiones de una hora en Hub. El primer plan produjo cinco solicitudes de aclaración por la plantilla de 90 a 180 minutos. Al confirmar la excepción en las fichas, los cinco planes distribuyeron 10, 25, 15 y 10 minutos. Se recuperó la secuencia original tras una reordenación. Cambiaron los identificadores de módulo y quedó pendiente reconciliar la agenda.
+
+Se ejecutaron los validadores locales sobre los cinco planes reales de la versión publicada, sin copiar registros al repositorio.
+
+| Incidencia | Resultado observado |
+| --- | --- |
+| Separación de QA | Los cinco planes contenían identificadores en texto. Falta revisar los documentos finales. |
+| Coherencia | Se reprodujo el conflicto de duración. Falta contrastar los casos con Materiales. |
+| Viabilidad | Las cinco sumas son correctas. Hay intervalos demasiado cortos en nueve bloques de las sesiones 2, 3 y 5. |
+| Guía y redundancia | Pendiente de generar y abrir las guías de esta ejecución. |
+| Narrativa y quizzes | Hay detalles técnicos de preguntas en consignas. No se generaron aún los guiones ni los quizzes definitivos. |
+| Currículo y entregables | Los nueve vínculos estructurados respetan el recorrido. Las menciones 4.3 y 5.2 corresponden a ejercicios en vivo. Ninguno de los planes antiguos reservó minutos estructurados para el quiz. Falta verificar ayudas y plantillas. |
+
+La progresión va de diferenciar hechos e hipótesis a defender una decisión ante objeciones. Para revisar respuestas, el primer cambio equivale a seis puntos, Delta lidera en tasa y Norte en volumen, Azul duplica la tasa de Verde sin acreditar una mejora de 30 %, Brisa excede el límite de daños y la ventaja de cuatro puntos de Áurea está confundida por zona. No se evaluaron resultados de participantes. El borrador no se aprobó para impartición.

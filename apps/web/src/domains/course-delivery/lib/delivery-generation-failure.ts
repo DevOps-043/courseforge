@@ -1,6 +1,18 @@
 import { materialGenerationError } from "../../../lib/material-generation-error";
 import { DeliveryPlanValidationError } from "./delivery-plan-generation";
 
+/** Los modelos de la misma ejecución comparten la credencial de OpenAI. */
+export function providerAccessFailure(failure: unknown) {
+  if (!failure || typeof failure !== "object") return;
+  const error = failure as { status?: number; statusCode?: number; code?: string; message?: string };
+  if (error.message === "Missing environment variable: OPENAI_API_KEY") {
+    return "Falta configurar el acceso a OpenAI en este entorno. Revisa la configuración antes de reanudar.";
+  }
+  if (error.status === 401 || error.statusCode === 401 || error.code === "invalid_api_key") {
+    return "OpenAI rechazó la credencial de este entorno. Revisa el acceso antes de reanudar.";
+  }
+}
+
 export type DeliveryGenerationStage = "PREPARATION" | "GENERATION" | "VALIDATION" | "GROUNDING" | "PERSISTENCE";
 const STAGES: Record<DeliveryGenerationStage, string> = {
   PREPARATION: "Preparación de entradas", GENERATION: "Generación de contenido",
@@ -9,6 +21,8 @@ const STAGES: Record<DeliveryGenerationStage, string> = {
 
 /** Mensajes públicos acotados: nunca persistir prompts, respuestas del proveedor o textos privados. */
 export function deliveryGenerationFailure(failure: unknown, stage: DeliveryGenerationStage, timeoutMs: number) {
+  const access = stage === "GENERATION" && providerAccessFailure(failure);
+  if (access) return { code: "PROVIDER_CONFIGURATION", stage, message: `${STAGES[stage]} · PROVIDER_CONFIGURATION: ${access}` };
   if (stage === "GROUNDING") {
     const diagnostic = materialGenerationError(failure, stage);
     return { ...diagnostic, message: diagnostic.message.replace("Respaldo de fuentes", "Comprobación de respaldo") };

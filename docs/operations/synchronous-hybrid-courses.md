@@ -264,3 +264,24 @@ el bloque correspondiente y añade en la rúbrica solo la solución que difiere.
 En las presentaciones de sesión, cada viñeta debe expresar una idea completa.
 La paginación v3 prioriza oraciones completas cuando caben en los límites de
 diseño. Los archivos anteriores se conservan con la identidad de su versión.
+
+## Acceso a OpenAI en impartición
+
+Ante un 401 comprueba primero dónde se ejecutó la llamada. Un listado local de modelos
+con la CLI de Netlify no acredita el estado del despliegue. Los [secretos de Netlify](https://docs.netlify.com/api-and-cli-guides/cli-guides/get-started-with-cli/)
+pueden no estar disponibles en la CLI. Comprueba el resultado de la operación del curso
+en el entorno afectado mediante los estados de uso de IA, sin imprimir claves ni respuestas privadas.
+
+Si falta la configuración de OpenAI o se rechaza la credencial, la generación de sesiones
+se detiene. Ambos modelos usan el mismo acceso. Tras corregir el entorno, reanuda los
+pendientes. Un 403 o 404 limitado a un modelo todavía permite probar el alternativo.
+
+## Revisión de planes híbridos generados
+
+La ficha aprobada determina la duración incluso con plantillas para sesiones más largas.
+Una hora requiere tres o cuatro bloques. El quiz se reserva con minutos en el plan y
+sus preguntas se generan en Materiales. Si una consigna incluye identificadores de
+preguntas o intervalos de menos de cinco minutos, revisa el bloque antes de aprobar.
+Contrasta las menciones por número con la posición actual de la lección vinculada.
+Tras reordenar módulos vuelve a comprobar la vigencia de la agenda, incluso si se
+recupera el orden anterior y se conservan las lecciones.

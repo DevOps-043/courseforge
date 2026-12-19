@@ -111,8 +111,8 @@ export function DeliveryContentEditor({ controller, kind }: { controller: Course
     const sources = approvedSources ? [...new Map(approvedSources.filter(source => session.coverage.some(item => item.lessonId === source.lessonId)).map(source => [source.id, source])).values()]
       : sourceIds.map((id, index) => ({ id, title: `Fuente citada ${index + 1}` }));
     const plan = document.plans[session.id];
-    const warnings = plan && kind === "PLAN" ? [...planIssues(session, plan, document.config), ...hybridPlanIssues(document, session, plan)]
-      : material ? reviewSessionMaterials(document, session, material, sources.map(source => source.id)).qa_metadata.warnings : [];
+    const warnings = plan && kind === "PLAN" ? [...planIssues(session, plan, document.config, controller.snapshot!.lessons), ...hybridPlanIssues(document, session, plan)]
+      : material ? reviewSessionMaterials(document, session, material, sources.map(source => source.id), controller.snapshot!.lessons).qa_metadata.warnings : [];
     return <details key={session.id} className={styles.session}><summary><span className={styles.sessionTitle}>{session.title}<small>{session.minutes} min</small></span><span className={styles.status}>{missingQuizzes ? "Quizzes pendientes" : stale ? "Pendiente de actualizar; versión anterior conservada" : content ? "Generado" : "Pendiente"}</span></summary>
       {warnings.length > 0 && <aside role="status"><strong>Revisión de la versión guardada</strong>
         <ul>{warnings.map(message => <li key={message}>{message}</li>)}</ul>

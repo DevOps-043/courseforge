@@ -23,6 +23,15 @@ test("agenda de 60 minutos limita fragmentación, logística, tareas y cierre", 
   assert.match(check(), /Bloque 2 requiere al menos 10/);
   block.activity = "Formar equipos en 1 minuto";
   assert.match(check(), /subbloque/);
+  block.activity = "0–4: identificar la pregunta. 4–8: compartirla.";
+  assert.match(check(), /subbloque/);
+  block.activity = "Contrastar dos explicaciones.";
+  block.explanation = "10–13 min para organizar los grupos.";
+  assert.match(check(), /subbloque/);
+  block.explanation = "10–35 min de práctica.";
+  assert.doesNotMatch(check(), /subbloque/);
+  block.activity = "Quiz quiz-ruta-01, blockId de cierre";
+  assert.match(check(), /avisos internos/);
   plan.blocks[2].minutes = 9;
   assert.match(check(), /Bloque 3 requiere al menos 10/);
   plan.blocks.push(block, block);
@@ -113,4 +122,17 @@ test("el instrumento público no admite la solución copiada en un criterio ni e
   instrument.participantCriteria = ["Contrasta los denominadores."];
   instrument.instructions = instrument.expectedAnswer;
   assert.match(sessionReviewIssues(workspace.document, session, material).join(" "), /solución del instrumento/);
+});
+
+test("la referencia visible de Academy se comprueba por posición y vínculo aunque tenga UUID", () => {
+  const { workspace, plan, session, material, id } = hybridDocumentFixture();
+  const lessons = [id, "lesson-5-1"].map(key => ({ id: key, title: "Tema", module: "Módulo", moduleIndex: 4, objective: "Aplicar" }));
+  plan.nexusLinks = [{ lessonId: id, timing: "BEFORE", purpose: "Preparar" }];
+  session.evidence = "Lección 5.1";
+  assert.deepEqual(planIssues(session, plan, workspace.document.config, lessons), []);
+  material.preparation.understand = "Lección 5.2";
+  assert.match(sessionReviewIssues(workspace.document, session, material, lessons).join(" "), /numeración/);
+  plan.nexusLinks[0].lessonId = "lesson-5-1";
+  assert.match(planIssues(session, plan, workspace.document.config, lessons).join(" "), /numeración/);
+  assert.deepEqual(sessionReviewIssues(workspace.document, session, material, lessons), []);
 });

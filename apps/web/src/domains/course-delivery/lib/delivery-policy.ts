@@ -4,10 +4,10 @@ import { hybridScheduleIssues, sessionReviewIssues } from "./session-quality";
 import { sessionQuizIssues } from "./session-quiz-policy";
 
 /** QA es derivado de la versión y las fuentes actuales. Solo se persiste el contenido validado. */
-export function reviewSessionMaterials(document: DeliveryDocument, session: AgendaSession, material: SessionMaterials, sourceIds: string[]) {
+export function reviewSessionMaterials(document: DeliveryDocument, session: AgendaSession, material: SessionMaterials, sourceIds: string[], lessons?: CurriculumLesson[]) {
   const plan = document.plans[session.id];
   const warnings = plan
-    ? [...materialIssues(plan, material, sourceIds), ...sessionReviewIssues(document, session, material)]
+    ? [...materialIssues(plan, material, sourceIds), ...sessionReviewIssues(document, session, material, lessons)]
     : ["Falta el plan de la sesión."];
   return { content_payload: material, qa_metadata: { warnings, human_review_required: warnings.length > 0 } };
 }
@@ -41,9 +41,9 @@ export function agendaIssues(agenda: AgendaSession[], lessons: CurriculumLesson[
   if (requireFullCoverage) for (const lesson of lessons) if (!covered.has(lesson.id)) issues.push(`Falta cobertura principal para ${lesson.title}.`);
   return issues;
 }
-export function planIssues(session: AgendaSession, plan: SessionPlan, config: DeliveryConfig) {
+export function planIssues(session: AgendaSession, plan: SessionPlan, config: DeliveryConfig, lessons?: CurriculumLesson[]) {
   const issues: string[] = [];
-  if (config.mode === "HYBRID") issues.push(...hybridScheduleIssues(session, plan, config));
+  if (config.mode === "HYBRID") issues.push(...hybridScheduleIssues(session, plan, config, lessons));
   const minutes = plan.blocks.reduce((sum, block) => sum + block.minutes, 0);
   if (minutes !== session.minutes) issues.push(`Los bloques suman ${minutes} minutos; deben distribuir exactamente ${session.minutes} minutos disponibles.`);
   if (new Set(plan.blocks.map(block => block.id)).size !== plan.blocks.length) issues.push("Los bloques repiten identificadores.");
@@ -94,5 +94,5 @@ export function participantMaterials(material: SessionMaterials) {
 }
 export function completeSessionPlan(document: DeliveryDocument, lessons: CurriculumLesson[]) {
   return [...agendaIssues(document.agenda, lessons, document.config.sessionCount, document.config.mode !== "HYBRID"), ...routeIssues(document, lessons),
-    ...document.agenda.flatMap(session => document.plans[session.id] ? [...planIssues(session, document.plans[session.id], document.config), ...hybridPlanIssues(document, session, document.plans[session.id])] : [`Falta el plan de ${session.title}.`])];
+    ...document.agenda.flatMap(session => document.plans[session.id] ? [...planIssues(session, document.plans[session.id], document.config, lessons), ...hybridPlanIssues(document, session, document.plans[session.id])] : [`Falta el plan de ${session.title}.`])];
 }

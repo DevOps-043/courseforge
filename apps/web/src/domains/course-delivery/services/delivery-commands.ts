@@ -52,7 +52,7 @@ export async function previewDeliveryRestore(admin: SupabaseClient, workspace: D
   document.staleMaterials = document.agenda.filter(session => document.staleMaterials.includes(session.id) ||
     document.materialInputHashes[session.id] !== sessionMaterialInputHash(document, session, context) ||
     !document.materials[session.id] || reviewSessionMaterials(document, session, document.materials[session.id],
-      sessionSources(session, context.sources).map(source => source.id)).qa_metadata.human_review_required).map(session => session.id);
+      sessionSources(session, context.sources).map(source => source.id), context.lessons).qa_metadata.human_review_required).map(session => session.id);
   return { document, sourceHash, sourceRevision, academyPlanMatches: data.document.planApproval.nexus === context.nexusHash };
 }
 
@@ -108,7 +108,7 @@ export async function editDelivery(admin: SupabaseClient, workspace: DeliveryWor
         }
         if (!plan || previous.stalePlans.includes(session.id) ||
             previous.planInputHashes[session.id] !== sessionPlanInputHash(previous, oldSession, context) ||
-            planIssues(session, plan, document.config).length || hybridPlanIssues(document, session, plan).length) {
+            planIssues(session, plan, document.config, context.lessons).length || hybridPlanIssues(document, session, plan).length) {
           return [session.id];
         }
         // La aprobación del recorrido se renueva. El plan validado conserva el contenido y sus materiales.
@@ -172,7 +172,7 @@ export async function approveDelivery(admin: SupabaseClient, workspace: Delivery
       if (!document.materials[session.id]) throw new Error(`Faltan materiales de ${session.title}.`);
       if (!document.materials[session.id].documents) throw new Error(`Actualiza los documentos de ${session.title} antes de aprobar materiales.`);
       requireValid(reviewSessionMaterials(document, session, document.materials[session.id],
-        sessionSources(session, context.sources).map(source => source.id)).qa_metadata.warnings);
+        sessionSources(session, context.sources).map(source => source.id), context.lessons).qa_metadata.warnings);
     }
   }
   // Una intención de aprobación coordina las acciones QA existentes, sin reemplazar
@@ -248,10 +248,10 @@ export async function reserveDeliveryRun(admin: SupabaseClient, workspace: Deliv
   const units: DeliveryRunUnit[] = operation === "AGENDA" ? [{ id: randomUUID(), ready: false }] :
     document.agenda.map(session => ({ id: session.id, ready: operation === "PLAN"
       ? Boolean(document.plans[session.id]) && !document.stalePlans.includes(session.id) && document.planInputHashes[session.id] === sessionPlanInputHash(document, session, context)
-        && !planIssues(session, document.plans[session.id], document.config).length && !hybridPlanIssues(document, session, document.plans[session.id]).length
+        && !planIssues(session, document.plans[session.id], document.config, context.lessons).length && !hybridPlanIssues(document, session, document.plans[session.id]).length
       : Boolean(document.materials[session.id]?.documents) && !document.staleMaterials.includes(session.id) && document.materialInputHashes[session.id] === sessionMaterialInputHash(document, session, context) &&
         !reviewSessionMaterials(document, session, document.materials[session.id],
-          sessionSources(session, context.sources).map(source => source.id)).qa_metadata.human_review_required }));
+          sessionSources(session, context.sources).map(source => source.id), context.lessons).qa_metadata.human_review_required }));
   if (units.every(unit => unit.ready)) throw new Error("Las sesiones ya tienen contenido. Edita la unidad que requiere cambios o modifica su agenda antes de generar pendientes.");
   const { data, error } = await admin.rpc("reserve_course_delivery_run", {
     p_artifact_id: workspace.artifact_id, p_organization_id: workspace.organization_id, p_revision: workspace.revision,

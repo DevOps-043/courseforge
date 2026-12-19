@@ -8,6 +8,8 @@ import { academyQuizzes, sessionReviewIssues } from "../lib/session-quality";
 import { sessionQuizIssues } from "../lib/session-quiz-policy";
 import { planIssues, sessionSources } from "../lib/delivery-policy";
 
+type SessionContext = Pick<DeliveryContext, "sources"> & Partial<Pick<DeliveryContext, "lessons">>;
+
 function stableId(key: string) {
   const value = createHash("sha256").update(key).digest("hex");
   return `${value.slice(0, 8)}-${value.slice(8, 12)}-5${value.slice(13, 16)}-a${value.slice(17, 20)}-${value.slice(20, 32)}`;
@@ -16,7 +18,7 @@ function stableId(key: string) {
 function sessionContent(
   workspace: DeliveryWorkspace,
   sourceSessionId: string,
-  context?: Pick<DeliveryContext, "sources">,
+  context?: SessionContext,
 ) {
   if (workspace.document.config.mode === "NEXUS") throw new Error("El curso utiliza publicación Nexus.");
   const session = workspace.document.agenda.find(item => item.id === sourceSessionId);
@@ -27,7 +29,7 @@ function sessionContent(
   const quizIssues = sessionQuizIssues(plan, material, context ? sessionSources(session, context.sources).map(source => source.id) : undefined);
   if (quizIssues.length) throw new Error(quizIssues.join(" "));
 
-  const issues = [...planIssues(session, plan, workspace.document.config), ...hybridPlanIssues(workspace.document, session, plan), ...sessionReviewIssues(workspace.document, session, material)];
+  const issues = [...planIssues(session, plan, workspace.document.config, context?.lessons), ...hybridPlanIssues(workspace.document, session, plan), ...sessionReviewIssues(workspace.document, session, material, context?.lessons)];
   if (issues.length) throw new Error("Revisa tiempos y contenido. " + issues.join(" "));
 
   const scenes = material.slides.map((slide, index) => ({
@@ -63,7 +65,7 @@ function sessionContent(
   };
 }
 
-export function buildHybridSessionTemplate(workspace: DeliveryWorkspace, sessionId: string, context: Pick<DeliveryContext, "sources">) {
+export function buildHybridSessionTemplate(workspace: DeliveryWorkspace, sessionId: string, context: SessionContext) {
   return engineSessionTemplateSchema.parse(sessionContent(workspace, sessionId, context));
 }
 
@@ -72,7 +74,7 @@ export function buildEnginePreparation(
   sourceSessionId: string,
   target: { organization_slug: string; session_id: string; course_id: string },
   actorId: string,
-  context?: Pick<DeliveryContext, "sources">,
+  context?: SessionContext,
 ) {
   const result = enginePreparationSchema.safeParse({
     version: 1, actor_id: actorId, artifact_id: workspace.artifact_id,
