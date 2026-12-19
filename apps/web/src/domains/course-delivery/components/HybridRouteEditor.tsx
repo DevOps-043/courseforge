@@ -1,5 +1,7 @@
 "use client";
 
+import { ReorderControls } from "@/components/ui/ReorderControls";
+import { CalendarClock, ChevronDown, GraduationCap, Map as MapIcon, Plus, Radio, Trash2, Undo2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { AgendaSession, HybridRoute } from "../types/delivery.schemas";
 import { addSegment } from "../lib/agenda-proposal";
@@ -8,7 +10,7 @@ import type { AgendaEditorProps } from "./agenda-editor.types";
 import styles from "./delivery-ui.module.css";
 import { HybridLessonAssignments } from "./HybridLessonAssignments";
 
-export function HybridRouteEditor({ draft, change, config, lessons }: AgendaEditorProps) {
+export function HybridRouteEditor({ draft, change, config, lessons, readOnly = false }: AgendaEditorProps) {
   const { agenda, route } = draft;
   const editorId = useId();
   const assignmentsId = `${editorId}-asignaciones`;
@@ -52,121 +54,126 @@ export function HybridRouteEditor({ draft, change, config, lessons }: AgendaEdit
   }
   return (
     <>
-      <nav className={styles.agendaNavigation} aria-label="Secciones de la agenda híbrida">
+      <nav className={styles.segmented} aria-label="Secciones de la agenda híbrida">
         <a href={`#${assignmentsId}`}>Asignar lecciones</a>
         <a href={`#${routeId}`}>Ver recorrido</a>
       </nav>
-      <HybridLessonAssignments id={assignmentsId} agenda={agenda} route={route} lessons={lessons} config={config} onChange={change} />
-      <section className={styles.routeResult} aria-labelledby={routeId}>
-        <div>
-          <h3 id={routeId} tabIndex={-1}>Recorrido resultante</h3>
-          <p role="status">
-            Hub · {agenda.length} {agenda.length === 1 ? "sesión" : "sesiones"} · {totals.synchronous} min
-            {" | "}Academy · {academyCount} {academyCount === 1 ? "tramo" : "tramos"} · {totals.asynchronous} min
-            {" | "}Total · {totals.synchronous + totals.asynchronous} min
-          </p>
+      <HybridLessonAssignments id={assignmentsId} agenda={agenda} route={route} lessons={lessons} config={config} onChange={change} readOnly={readOnly} />
+      <section className={styles.planner} aria-labelledby={routeId}>
+        <header className={styles.plannerHeader}>
+          <span className={styles.plannerIcon}><MapIcon size={20} aria-hidden="true" /></span>
+          <div>
+            <h3 id={routeId} tabIndex={-1} className={styles.plannerTitle}>Recorrido resultante</h3>
+            <p className={styles.hint}>El orden en que el participante vive el curso entre Hub y Academy.</p>
+          </div>
+        </header>
+        <div className={styles.statGrid} role="status" aria-label="Duración del recorrido">
+          <div className={styles.stat} data-tone="hub"><span className={styles.statDot} aria-hidden="true" /><strong>{totals.synchronous} min</strong>
+            <span>Hub · {agenda.length} {agenda.length === 1 ? "sesión" : "sesiones"}</span></div>
+          <div className={styles.stat} data-tone="academy"><span className={styles.statDot} aria-hidden="true" /><strong>{totals.asynchronous} min</strong>
+            <span>Academy · {academyCount} {academyCount === 1 ? "tramo" : "tramos"}</span></div>
+          <div className={styles.stat} data-tone="total"><span className={styles.statDot} aria-hidden="true" /><strong>{totals.synchronous + totals.asynchronous} min</strong>
+            <span>Total del recorrido</span></div>
         </div>
-        <div className={styles.actions}>
-          <button type="button" disabled={agenda.length >= 24 || route.length >= 324} onClick={() => add("SYNCHRONOUS")}>
-            Añadir sesión en Hub
+        <div className={styles.toolbar}>
+          <button type="button" className={styles.button} disabled={readOnly || agenda.length >= 24 || route.length >= 324} onClick={() => add("SYNCHRONOUS")}>
+            <Plus size={16} aria-hidden="true" />Añadir sesión en Hub
           </button>
-          <button type="button" disabled={route.length >= 324} onClick={() => add("ASYNCHRONOUS")}>
-            Añadir tramo en Academy
+          <button type="button" className={styles.button} disabled={readOnly || route.length >= 324} onClick={() => add("ASYNCHRONOUS")}>
+            <Plus size={16} aria-hidden="true" />Añadir tramo en Academy
           </button>
           {lastAdded && (
-            <button type="button" onClick={() => remove(lastAdded)}>
-              Deshacer último tramo añadido
+            <button type="button" className={styles.button} data-variant="ghost" disabled={readOnly} onClick={() => remove(lastAdded)}>
+              <Undo2 size={16} aria-hidden="true" />Deshacer último tramo añadido
             </button>
           )}
         </div>
-        <fieldset ref={list} className={styles.routeList}>
+        <fieldset ref={list} className={styles.sessionList} disabled={readOnly}>
+          <legend className="sr-only">Tramos del recorrido</legend>
           {route.map((item, index) => {
             const session = item.kind === "SYNCHRONOUS" ? agenda.find((value) => value.id === item.sessionId) : undefined;
             const id = item.kind === "SYNCHRONOUS" ? item.sessionId : item.id;
+            const live = item.kind === "SYNCHRONOUS";
             const selected = session
               ? session.coverage.map((coverage) => coverage.lessonId)
               : item.kind === "ASYNCHRONOUS"
                 ? item.lessonIds
                 : [];
+            const minutes = session?.minutes ?? (item.kind === "ASYNCHRONOUS" ? item.minutes : 0);
             return (
-              <details key={`${item.kind}-${id}`} className={styles.session} data-segment={id}>
-                <summary>
-                  <span className={styles.sessionTitle}>
-                    {session?.title || (item.kind === "ASYNCHRONOUS" ? item.title : "Sesión no encontrada")}
+              <details key={`${item.kind}-${id}`} className={styles.sessionCard} data-segment={id}>
+                <summary className={styles.sessionSummary}>
+                  <span className={styles.sessionIcon} data-tone={live ? "hub" : "academy"}>
+                    {live ? <Radio size={18} aria-hidden="true" /> : <GraduationCap size={18} aria-hidden="true" />}
                   </span>
-                  <small>{index + 1} · {item.kind === "SYNCHRONOUS" ? "Hub en vivo" : "Academy a tu ritmo"} · {selected.length} {selected.length === 1 ? "lección" : "lecciones"}</small>
+                  <span className={styles.sessionHeading}>
+                    <strong>{session?.title || (item.kind === "ASYNCHRONOUS" ? item.title : "Sesión no encontrada")}</strong>
+                    <span className={styles.sessionMeta}>
+                      Tramo {index + 1} · {live ? "Hub en vivo" : "Academy a tu ritmo"} · {minutes} min · {selected.length} {selected.length === 1 ? "lección" : "lecciones"}
+                    </span>
+                  </span>
+                  <span className={styles.sessionAside}><ChevronDown size={20} className={styles.chevron} aria-hidden="true" /></span>
                 </summary>
-                <div className={styles.sessionBody}>
-                  <label className={styles.field}>
-                    Título del tramo {index + 1}
-                    <input
-                      value={session?.title || (item.kind === "ASYNCHRONOUS" ? item.title : "")}
-                      maxLength={8000}
-                      onChange={(event) =>
-                        session
-                          ? updateSession(id, { title: event.target.value })
-                          : setAsync(index, { title: event.target.value })
-                      }
-                    />
-                  </label>
-                  <label className={styles.field}>
-                    Minutos del tramo {index + 1}
-                    <input
-                      type="number"
-                      min={session ? 15 : 1}
-                      max={session ? 480 : 4800}
-                      value={session?.minutes ?? (item.kind === "ASYNCHRONOUS" ? item.minutes : 0)}
-                      onChange={(event) =>
-                        session
-                          ? updateSession(id, { minutes: Number(event.target.value) })
-                          : setAsync(index, { minutes: Number(event.target.value) })
-                      }
-                    />
-                  </label>
+                <div className={styles.sessionContent}>
+                  <div className={styles.fieldRow}>
+                    <label className={styles.formField}>
+                      <span>Título del tramo {index + 1}</span>
+                      <input
+                        className={styles.control}
+                        value={session?.title || (item.kind === "ASYNCHRONOUS" ? item.title : "")}
+                        maxLength={8000}
+                        onChange={(event) =>
+                          session
+                            ? updateSession(id, { title: event.target.value })
+                            : setAsync(index, { title: event.target.value })
+                        }
+                      />
+                    </label>
+                    <label className={styles.formField}>
+                      <span>Minutos del tramo {index + 1}</span>
+                      <input
+                        className={styles.control}
+                        type="number"
+                        min={session ? 15 : 1}
+                        max={session ? 480 : 4800}
+                        value={minutes}
+                        onChange={(event) =>
+                          session
+                            ? updateSession(id, { minutes: Number(event.target.value) })
+                            : setAsync(index, { minutes: Number(event.target.value) })
+                        }
+                      />
+                    </label>
+                  </div>
                   {session && (
                     <>
-                      <label className={styles.field}>
-                        Objetivos de la sesión {index + 1}, uno por línea
+                      <label className={styles.formField}>
+                        <span>Objetivos de la sesión {index + 1}, uno por línea</span>
                         <textarea
+                          className={styles.control}
                           value={session.objectives.join("\n")}
                           onChange={(event) => updateSession(id, { objectives: event.target.value.split("\n") })}
                         />
                       </label>
-                      <label className={styles.field}>
-                        Evidencia de la sesión {index + 1}
+                      <label className={styles.formField}>
+                        <span>Evidencia de la sesión {index + 1}</span>
                         <textarea
+                          className={styles.control}
                           value={session.evidence}
                           onChange={(event) => updateSession(id, { evidence: event.target.value })}
                         />
                       </label>
                     </>
                   )}
-                  <div>
-                    <p>
-                      {session ? "Temas que se trabajarán en vivo" : "Lecciones que se estudiarán en Academy"}: {selected.length}
-                    </p>
-
-                    <a href={`#${assignmentsId}`}>Editar asignaciones por módulo</a>
-                  </div>
-                  <div className={styles.actions}>
-                    <button
-                      type="button"
-                      aria-label={`Subir tramo ${index + 1}`}
-                      disabled={index === 0}
-                      onClick={() => move(index, -1)}
-                    >
-                      Subir
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Bajar tramo ${index + 1}`}
-                      disabled={index === route.length - 1}
-                      onClick={() => move(index, 1)}
-                    >
-                      Bajar
-                    </button>
-                    <button type="button" aria-label={`Quitar tramo ${index + 1}`} onClick={() => remove(id)}>
-                      Quitar del borrador
+                  <p className={styles.hint}>
+                    {session ? "Temas que se trabajarán en vivo" : "Lecciones que se estudiarán en Academy"}: <strong>{selected.length}</strong>
+                    {" · "}<a className={styles.textLink} href={`#${assignmentsId}`}>Editar asignaciones por módulo</a>
+                  </p>
+                  <div className={styles.toolbar}>
+                    <ReorderControls label={`tramo ${index + 1}`} canMoveUp={index > 0} canMoveDown={index < route.length - 1}
+                      onMoveUp={() => move(index, -1)} onMoveDown={() => move(index, 1)} />
+                    <button type="button" className={styles.button} data-variant="danger" aria-label={`Quitar tramo ${index + 1}`} onClick={() => remove(id)}>
+                      <Trash2 size={15} aria-hidden="true" />Quitar del borrador
                     </button>
                   </div>
                 </div>
@@ -174,9 +181,11 @@ export function HybridRouteEditor({ draft, change, config, lessons }: AgendaEdit
             );
           })}
         </fieldset>
-        <details className={styles.fieldGroup}>
-          <summary>Programación y acceso al aula</summary>
-          <p>Indica el correo del instructor en <strong>Publicar</strong>. Tras la activación, programa fecha, hora y zona horaria en <strong>Academy → Talleres híbridos</strong>. En <strong>In Live</strong> se consultan participantes y se abre el aula de Hub.</p>
+        <details className={styles.disclosure}>
+          <summary><CalendarClock size={16} aria-hidden="true" /><span>Programación y acceso al aula</span><ChevronDown size={16} className={styles.chevron} aria-hidden="true" /></summary>
+          <div className={styles.disclosureBody}>
+            <p className={styles.hint}>Indica el correo del instructor en <strong>Publicar</strong>. Tras la activación, programa fecha, hora y zona horaria en <strong>Academy → Talleres híbridos</strong>. En <strong>In Live</strong> se consultan participantes y se abre el aula de Hub.</p>
+          </div>
         </details>
       </section>
     </>

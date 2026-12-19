@@ -1,18 +1,21 @@
 import type { DeliveryWorkspace } from "../types/delivery.schemas";
 import { sessionGuide, type SessionPreviewSection } from "./session-guide";
-import { academyQuizzes, displayText } from "./session-quality";
+import { academyQuizzes, displayText as baseDisplayText } from "./session-quality";
 import { participantMaterials } from "./delivery-policy";
+import { deliveryReadableNames, type DeliveryTextReferences } from "./delivery-readable-text";
 
 export type { SessionPreviewSection };
 export type DeliveryAudience = "participant" | "facilitator" | "presentation";
 
-export function deliverySessionPreview(workspace: DeliveryWorkspace, sessionId: string, audience: DeliveryAudience): SessionPreviewSection[] {
+export function deliverySessionPreview(workspace: DeliveryWorkspace, sessionId: string, audience: DeliveryAudience, references?: DeliveryTextReferences): SessionPreviewSection[] {
+  const names = deliveryReadableNames(references);
+  const displayText = (text: string) => baseDisplayText(text, names);
   const document = workspace.document;
   const session = document.agenda.find(item => item.id === sessionId);
   const material = document.materials[sessionId];
   const plan = document.plans[sessionId];
   if (!session || !material || !plan) return [];
-  if (audience === "facilitator") return sessionGuide(session, plan, material, academyQuizzes(workspace.document.config)).map(section => ({ ...section, reserved: true }));
+  if (audience === "facilitator") return sessionGuide(session, plan, material, academyQuizzes(workspace.document.config), names).map(section => ({ ...section, reserved: true }));
   const content = participantMaterials(material);
   const sections: SessionPreviewSection[] = [];
   function add(title: string, body: string, points: string[] = []) {

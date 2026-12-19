@@ -6,6 +6,7 @@ import { sourceJsonRequest as jsonRequest, uploadSourceBytes } from "./course-so
 import { CourseSourceReconciliation } from "./CourseSourceReconciliation";
 import { CourseSourceReviewPanel } from "./CourseSourceReviewPanel";
 import { CourseSourceLegacyImport } from "./CourseSourceLegacyImport";
+import { ChevronDown, FileUp, FolderOpen } from "lucide-react";
 import styles from "./course-source-ui.module.css";
 
 type DocumentSummary = { id: string; filename: string; status: string; supersedesId?: string | null; diagnosticCode?: string | null; extractionTextLimit?: number | null; canRetryExtraction?: boolean };
@@ -27,6 +28,7 @@ export function CourseSourceLibrary({ artifactId }: { artifactId: string }) {
   const [replacement, setReplacement] = useState<DocumentSummary | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const uploadController = useRef<AbortController | null>(null);
+  const [selectedNames, setSelectedNames] = useState("");
   const root = `/api/artifacts/${artifactId}/sources`;
   const refresh = useCallback(async () => {
     const result = await jsonRequest(`${root}?limit=50`); setDocuments(result.documents);
@@ -89,7 +91,8 @@ export function CourseSourceLibrary({ artifactId }: { artifactId: string }) {
     finally { setBusy(false); setProgress(null); uploadController.current = null; }
   }
   return <details aria-busy={busy} className={styles.library}>
-    <summary className={styles.summary}>Mis documentos del curso</summary>
+    <summary className={styles.summary}><FolderOpen size={18} aria-hidden="true" /><span>Mis documentos del curso</span>
+      {documents.length > 0 && <span className={styles.count}>{documents.length}</span>}<ChevronDown size={18} className={styles.chevron} aria-hidden="true" /></summary>
     <div className={styles.body}>
     <p className={styles.intro}>Una biblioteca para todo el curso. Los documentos aportan contenido a las etapas de generación y evidencia para la revisión de fuentes.</p>
     <div className={styles.steps} aria-label="Cómo se usan los documentos">
@@ -100,9 +103,16 @@ export function CourseSourceLibrary({ artifactId }: { artifactId: string }) {
     <CourseSourceReviewPanel artifactId={artifactId} policyOnly />
     {replacement && <p role="status">Sustituyendo: {replacement.filename}. El original se conserva hasta que termine la extracción. <button type="button" disabled={busy} onClick={() => setReplacement(null)}>Cancelar sustitución</button></p>}
     <label className={styles.upload} onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); if (!busy) void upload(Array.from(event.dataTransfer.files)); }}>
+      <span className={styles.uploadIcon} aria-hidden="true"><FileUp size={22} /></span>
       <strong>Selecciona o arrastra tus archivos</strong>
       <span className={styles.intro}>PDF, DOCX, PPTX o TXT · Hasta 15 MB por archivo; 8 archivos y 40 MB por lote.</span>
-      <input className="block w-full min-w-0 text-sm" type="file" multiple={!replacement} accept=".pdf,.docx,.pptx,.txt" disabled={busy} onChange={event => { void upload(Array.from(event.target.files || [])); event.target.value = ""; }} />
+      <input className="sr-only" type="file" multiple={!replacement} accept=".pdf,.docx,.pptx,.txt" disabled={busy} onChange={event => {
+        const files = Array.from(event.target.files || []);
+        setSelectedNames(files.map(file => file.name).join(", "));
+        void upload(files); event.target.value = "";
+      }} />
+      <span className={styles.picker}><span className={styles.pickerButton}>{replacement ? "Elegir archivo" : "Elegir archivos"}</span>
+        <span className={styles.pickerName}>{selectedNames || "Ningún archivo seleccionado"}</span></span>
       <span className={styles.intro}>Hasta {COURSE_SOURCE_LIMITS.activeTextCharacters.toLocaleString("es-MX")} unidades de texto activo por curso. La extracción no incluye OCR; los documentos escaneados necesitan texto reconocible.</span>
     </label>
     {busy && <button type="button" onClick={() => uploadController.current?.abort()}>Cancelar transferencia</button>}

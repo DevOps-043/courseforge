@@ -2,6 +2,7 @@
 import { useUnsavedWarning } from "../../../hooks/useUnsavedWarning";
 import { DeliveryRestorePanel } from "./DeliveryRestorePanel";
 
+import { AlertTriangle, CheckCircle2, Pencil, RefreshCw, RotateCcw, Save, Settings2, Sparkles, XCircle } from "lucide-react";
 import { useState } from "react";
 import type { CourseDeliveryController } from "../hooks/useCourseDelivery";
 import { AgendaEditor } from "./AgendaEditor";
@@ -23,9 +24,10 @@ function Configuration({ controller }: { controller: CourseDeliveryController })
   useUnsavedWarning(JSON.stringify(config) !== JSON.stringify(controller.snapshot!.workspace.document.config));
   return <>
     <details className={styles.configurationSummary}>
-      <summary>Modalidad actual: {config.mode === "NEXUS" ? "Asíncrono" : config.mode === "SYNCHRONOUS" ? "Síncrono" : "Híbrido"}<span>Editar ajustes</span></summary>
+      <summary><span className={styles.configurationCurrent}><Settings2 size={16} aria-hidden="true" />Modalidad actual: <strong>{config.mode === "NEXUS" ? "Asíncrono" : config.mode === "SYNCHRONOUS" ? "Síncrono" : "Híbrido"}</strong></span>
+        <span className={styles.configurationEdit}><Pencil size={13} aria-hidden="true" />Editar ajustes</span></summary>
       <div><DeliveryConfigurationFields value={config} onChange={setConfig} disabled={controller.busy} sessionsEnabled={controller.snapshot!.enabled} />
-        <button type="button" disabled={controller.busy} onClick={() => { void controller.command({ action: "SAVE", kind: "CONFIG", value: config.mode === "NEXUS" ? { mode: "NEXUS" } : config } as Parameters<typeof controller.command>[0]).catch(() => {}); }}>Guardar modalidad y preferencias</button>
+        <button type="button" className={styles.button} data-variant="primary" disabled={controller.busy} onClick={() => { void controller.command({ action: "SAVE", kind: "CONFIG", value: config.mode === "NEXUS" ? { mode: "NEXUS" } : config } as Parameters<typeof controller.command>[0]).catch(() => {}); }}><Save size={16} aria-hidden="true" />Guardar modalidad y preferencias</button>
       </div>
     </details>
     {config.mode === "HYBRID" && <HybridPublicationPreflight key={controller.artifactId} artifactId={controller.artifactId} />}
@@ -34,14 +36,15 @@ function Configuration({ controller }: { controller: CourseDeliveryController })
 function DeliveryRefresh({ controller }: { controller: CourseDeliveryController }) {
   const { busy, refreshing, checkedAt, error, refresh } = controller;
   return <div className="flex flex-wrap items-center gap-3">
-    <button type="button" disabled={busy || refreshing} aria-busy={refreshing}
+    <button type="button" className={styles.button} data-variant="ghost" disabled={busy || refreshing} aria-busy={refreshing}
       onClick={() => void refresh()}>
+      <RefreshCw size={15} className={refreshing ? "animate-spin" : undefined} aria-hidden="true" />
       {refreshing ? "Actualizando impartición…" : "Actualizar estado de impartición"}
     </button>
-    <span role="status" aria-atomic="true" className="text-sm">
+    <span role="status" aria-atomic="true" className="text-sm text-[var(--engine-text-muted)]">
       {refreshing ? "Consultando la impartición…" : checkedAt && !error ? "Impartición consultada a las " + checkedAt : ""}
     </span>
-    {error && <p role="alert" className="w-full">{error}</p>}
+    {error && <div role="alert" className={`${styles.notice} w-full`} data-tone="danger"><AlertTriangle size={18} aria-hidden="true" /><p>{error}</p></div>}
   </div>;
 }
 
@@ -56,7 +59,7 @@ export function DeliveryStagePanel({ controller, stage, coordinatedReview = fals
   }
   const document = snapshot.workspace.document;
   if (stage !== 1 && document.config.mode === "NEXUS") return null;
-  if (!snapshot.enabled) return <p role="status" className="rounded border p-4">La autoría sincrónica no está habilitada en este entorno. Los datos existentes se conservan.</p>;
+  if (!snapshot.enabled) return <p role="status" className={styles.notice}>La autoría sincrónica no está habilitada en este entorno. Los datos existentes se conservan.</p>;
   const operation = stage === 2 ? "AGENDA" : stage === 3 ? "PLAN" : "MATERIALS";
   const run = snapshot.run;
   const active = Boolean(run && ["QUEUED", "RUNNING", "PAUSED", "FAILED"].includes(run.status));
@@ -84,29 +87,31 @@ export function DeliveryStagePanel({ controller, stage, coordinatedReview = fals
     <header className={styles.panelHeader}><p className={styles.eyebrow}>Impartición · {document.config.mode === "HYBRID" ? "Curso híbrido" : document.config.mode === "NEXUS" ? "Modalidad del curso" : "Sesiones en vivo"}</p>
     <h2>{stage === 1 ? "Modalidad del curso" : stage === 2 ? "Agenda de sesiones" : stage === 3 ? "Planes de sesiones en vivo · Hub" : stage === 5 ? "Materiales para impartir · Hub" : stage === 6 ? "Presentación y documentos · Hub" : "Entrega del paquete sincrónico · Hub"}</h2></header>
     {document.config.mode === "HYBRID" && [3, 5].includes(stage) && <p>Este apartado genera únicamente la preparación de las sesiones en vivo. El estudio asíncrono se prepara en el apartado de Academy. La aprobación conjunta verifica ambas partes.</p>}
-    {localError && <p role="alert">{localError}</p>}
+    {localError && <div role="alert" className={styles.notice} data-tone="danger"><AlertTriangle size={18} aria-hidden="true" /><p>{localError}</p></div>}
     {materialRun && <DeliveryMaterialRunStatus status={run!.status} units={run!.units as DeliveryRunUnit[]} />}
     <DeliveryRefresh controller={controller} />
     {stage === 1 ? <Configuration key={snapshot.workspace.revision} controller={controller} /> : <>
       {stage !== 2 && snapshot.settings.length > 0 && <p className="text-sm">Configuración para nuevas ejecuciones: {snapshot.settings.filter(setting => setting.operation === operation).map(setting => `${setting.model}${setting.inherited ? " (heredado)" : ""} · prompt ${setting.version}`).join("")}. Modificable en Configuración.</p>}
       {[2, 3, 5].includes(stage) && <>
-        {blockers.length > 0 && <ul aria-label="Requisitos pendientes">{blockers.map(message => <li key={message}>{message}</li>)}</ul>}
-        {stage !== 2 && <button disabled={blockers.length > 0} onClick={generate} className={styles.primary}>{controller.busy ? "Procesando…" : stage === 3 ? "Generar planes de sesiones en vivo" : "Generar materiales de sesiones en vivo"}</button>}
+        {blockers.length > 0 && <div className={styles.notice} data-tone="warning"><AlertTriangle size={18} aria-hidden="true" />
+          <div><strong>Antes de continuar</strong><ul aria-label="Requisitos pendientes">{blockers.map(message => <li key={message}>{message}</li>)}</ul></div></div>}
+        {stage !== 2 && <div><button type="button" disabled={blockers.length > 0} onClick={generate} className={styles.button} data-variant="primary">
+          <Sparkles size={16} aria-hidden="true" />{controller.busy ? "Procesando…" : stage === 3 ? "Generar planes de sesiones en vivo" : "Generar materiales de sesiones en vivo"}</button></div>}
         {active && run && <div role="status" className="space-y-2">
           <p>{RUN_LABELS[run.operation]} · {RUN_LABELS[run.status]} · {run.units.filter((unit: { ready: boolean }) => unit.ready).length}/{run.units.length} unidades guardadas.</p>
           {run.last_error && <p>{run.last_error}</p>}
-          {run.status !== "RUNNING" && <button disabled={controller.busy || !canResume} className="mr-3 rounded border px-3 py-1" onClick={() => { void controller.command({ action: "RESUME", runId: run.id } as Parameters<typeof controller.command>[0]).catch(() => {}); }}>Reanudar pendientes</button>}
+          {run.status !== "RUNNING" && <button type="button" disabled={controller.busy || !canResume} className={`${styles.button} mr-2`} onClick={() => { void controller.command({ action: "RESUME", runId: run.id } as Parameters<typeof controller.command>[0]).catch(() => {}); }}><RotateCcw size={15} aria-hidden="true" />Reanudar pendientes</button>}
           {!canResume && <p>No hay unidades que admitan reintento directo. Revisa las fuentes y el contenido señalado, o el límite de intentos, antes de iniciar otra generación.</p>}
-          <button disabled={controller.busy} className="rounded border px-3 py-1" onClick={() => { void controller.command({ action: "CANCEL", runId: run.id } as Parameters<typeof controller.command>[0]).catch(() => {}); }}>Cancelar ejecución</button>
+          <button type="button" disabled={controller.busy} className={styles.button} data-variant="danger" onClick={() => { void controller.command({ action: "CANCEL", runId: run.id } as Parameters<typeof controller.command>[0]).catch(() => {}); }}><XCircle size={15} aria-hidden="true" />Cancelar ejecución</button>
         </div>}
         {stage === 5 && run?.operation === "MATERIALS" && <div className="space-y-3" aria-label="Progreso de sesiones">
-          {(run.units as DeliveryRunUnit[]).map(unit => <article key={unit.id} className="space-y-2 rounded-xl border border-[var(--engine-border)] bg-[var(--engine-surface-solid)] p-4">
+          {(run.units as DeliveryRunUnit[]).map(unit => <article key={unit.id} className="space-y-2 rounded-2xl bg-[var(--engine-canvas)] p-4">
             <p className="font-semibold">{document.agenda.find(session => session.id === unit.id)?.title || "Sesión"}</p>
             <p>{unit.ready ? "Guardado" : unit.generating && run.status === "RUNNING" ? "Generando…" : unit.error ? "Requiere atención" : "Pendiente"} · Intentos: {unit.attempts || 0}/{DELIVERY_LIMITS.unitAttempts}</p>
             {unit.error && <p>{unit.error}</p>}
-            {unit.error && !unit.ready && <button type="button" disabled={controller.busy || unit.retryable === false || (unit.attempts || 0) >= DELIVERY_LIMITS.unitAttempts || run.retry_units?.includes(unit.id) || !["RUNNING", "QUEUED", "PAUSED", "FAILED"].includes(run.status)}
+            {unit.error && !unit.ready && <button type="button" className={styles.button} disabled={controller.busy || unit.retryable === false || (unit.attempts || 0) >= DELIVERY_LIMITS.unitAttempts || run.retry_units?.includes(unit.id) || !["RUNNING", "QUEUED", "PAUSED", "FAILED"].includes(run.status)}
               onClick={() => { void controller.command({ action: "RETRY_UNIT", runId: run.id, unitId: unit.id }).catch(() => {}); }}>
-              {run.retry_units?.includes(unit.id) ? "Reintento en cola" : "Reintentar esta sesión"}</button>}
+              <RotateCcw size={15} aria-hidden="true" />{run.retry_units?.includes(unit.id) ? "Reintento en cola" : "Reintentar esta sesión"}</button>}
           </article>)}
           <p className="text-sm">Los reintentos se atienden después de la sesión en curso, antes de la siguiente pendiente. No detienen Academy.</p>
         </div>}
@@ -115,7 +120,7 @@ export function DeliveryStagePanel({ controller, stage, coordinatedReview = fals
       {stage === 2 && <DeliveryRestorePanel key={`restore:${controller.artifactId}:${snapshot.workspace.revision}`} controller={controller} />}
       {(stage === 3 || stage === 5) && <><DeliveryContentEditor controller={controller} kind={stage === 3 ? "PLAN" : "MATERIALS"} />
         {!(coordinatedReview && stage === 5) && <><p>La aprobación confirma todas las partes requeridas por la modalidad y sus versiones actuales.</p>
-        {snapshot.canReview && <button disabled={controller.busy || active} className={styles.approve} onClick={() => { void controller.command({ action: "APPROVE", operation: stage === 3 ? "PLAN" : "MATERIALS" } as Parameters<typeof controller.command>[0]).catch(() => {}); }}>{stage === 3 ? "Aprobar plan completo" : "Aprobar materiales completos"}</button>}
+        {snapshot.canReview && <div><button type="button" disabled={controller.busy || active} className={styles.button} data-variant="primary" onClick={() => { void controller.command({ action: "APPROVE", operation: stage === 3 ? "PLAN" : "MATERIALS" } as Parameters<typeof controller.command>[0]).catch(() => {}); }}><CheckCircle2 size={16} aria-hidden="true" />{stage === 3 ? "Aprobar plan completo" : "Aprobar materiales completos"}</button></div>}
         <p role="status">{(stage === 3 ? snapshot.readiness.planReady : snapshot.readiness.materialsReady) ? "Aprobado y vigente." : "Pendiente de revisión o reconciliación."}</p></>}
       </>}
       {stage === 6 && <DeliveryProductionReview controller={controller} />}

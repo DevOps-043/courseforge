@@ -188,6 +188,7 @@ export async function fetchCurationSnapshot(
 export async function fetchArtifactAndPlanForCuration(
   admin: ServiceRoleClient,
   artifactId: string,
+  options: { requireApprovedPlan?: boolean } = {},
 ) {
   const { data: artifact, error: artifactError } = await admin
     .from("artifacts")
@@ -209,7 +210,7 @@ export async function fetchArtifactAndPlanForCuration(
     throw new Error(`Database error fetching plan: ${planError.message}`);
   }
 
-  const lessonPlans = await mergeDeliveryCurationPlan(admin, artifactId, plan?.lesson_plans);
+  const lessonPlans = await mergeDeliveryCurationPlan(admin, artifactId, plan?.lesson_plans, options);
   if (!lessonPlans.length) {
     throw new Error(
       "No Instructional Plan found. Please go back to Step 3 and generate/approve the plan first.",

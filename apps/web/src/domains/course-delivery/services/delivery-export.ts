@@ -24,7 +24,7 @@ export function renderDeliveryExport(workspace: DeliveryWorkspace, context: Deli
     const publicContent = participantMaterials(material);
     const relevant = audience === "participant" ? publicContent : material;
     [...relevant.concepts, ...relevant.activities, ...relevant.slides, ...(relevant.quizzes || [])].forEach(item => item.sourceRefs.forEach(ref => usedRefs.add(ref)));
-    const content = deliverySessionPreview(workspace, session.id, audience).map(item => {
+    const content = deliverySessionPreview(workspace, session.id, audience, context).map(item => {
       const details = item.details?.map(detail => heading(detail.title) + paragraph(detail.body)).join("") || "";
       return `<article class="${audience === "presentation" ? "slide" : ""}">${heading(item.title)}${item.body ? paragraph(item.body) : ""}${item.points?.length ? list(item.points) : ""}${details}</article>`;
     }).join("");

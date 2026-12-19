@@ -10,6 +10,8 @@ interface ArtifactWorkflowStepperProps {
   canAccessPostproductionStep: boolean;
   canAccessPublicationStep: boolean;
   canAccessSourcesStep: boolean;
+  /** Permite volver a Plan aunque el temario se haya reabierto. */
+  canAccessPlanStep?: boolean;
   currentStep: number;
   compact?: boolean;
   onStepChange: (step: number) => void;
@@ -102,6 +104,7 @@ export function ArtifactWorkflowStepper({
   canAccessPostproductionStep,
   canAccessPublicationStep,
   canAccessSourcesStep,
+  canAccessPlanStep,
   currentStep,
   compact = false,
   onStepChange,
@@ -161,7 +164,7 @@ export function ArtifactWorkflowStepper({
           active={currentStep === 3}
           onClick={() => onStepChange(3)}
           icon={<Layers size={17} />}
-          disabled={!stepStatus.syllabusDone}
+          disabled={!(canAccessPlanStep ?? stepStatus.syllabusDone)}
           done={stepStatus.planDone}
         />
         <StepDivider compact={compact} done={stepStatus.planDone} />

@@ -1,0 +1,18 @@
+.root { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 2px; color: var(--engine-text-muted); }
+.handle {
+  display: grid; place-items: center; width: 18px; height: 32px; border-radius: 6px;
+  color: color-mix(in srgb, var(--engine-text-muted) 70%, transparent);
+  cursor: grab; touch-action: none; user-select: none; transition: color 160ms ease, background-color 160ms ease;
+}
+.handle:hover { background: color-mix(in srgb, var(--engine-text) 6%, transparent); color: var(--engine-text); }
+.handle:active { cursor: grabbing; }
+.arrows { display: grid; grid-template-rows: 1fr 1fr; }
+.arrow {
+  display: grid; place-items: center; width: 20px; height: 16px; padding: 0; border: 0; border-radius: 5px;
+  background: transparent; color: color-mix(in srgb, var(--engine-text-muted) 85%, transparent);
+  cursor: pointer; transition: color 160ms ease, background-color 160ms ease;
+}
+.arrow:hover:not(:disabled) { background: color-mix(in srgb, var(--engine-accent) 14%, transparent); color: var(--engine-accent); }
+.arrow:focus-visible { outline: 2px solid var(--engine-accent-strong); outline-offset: 1px; }
+.arrow:disabled { opacity: .25; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .handle, .arrow { transition: none; } }

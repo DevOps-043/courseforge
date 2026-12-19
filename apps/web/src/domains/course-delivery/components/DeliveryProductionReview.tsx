@@ -21,7 +21,7 @@ function SessionPreview({ controller, sessionId, expanded }: { controller: Cours
   const [phase, setPhase] = useState<typeof phases[number]>(phases[0]);
   const panelId = useId();
   const workspace = controller.snapshot!.workspace;
-  const sections = deliverySessionPreview(workspace, sessionId, audience);
+  const sections = deliverySessionPreview(workspace, sessionId, audience, { lessons: controller.snapshot!.lessons, sources: controller.snapshot!.sourceOptions });
   const label = AUDIENCES.find(item => item.id === audience)!.label;
   const content = <DeliveryPreviewSections key={audience} sections={sections.filter(item => !item.phase || item.phase === phase)} />;
   return <div className={styles.sessionBody}>

@@ -1,5 +1,6 @@
 import { sessionGuide } from "../lib/session-guide";
-import { academyQuizzes, displayText } from "../lib/session-quality";
+import { academyQuizzes } from "../lib/session-quality";
+import { deliveryReadableNames, readableLessonTitle } from "../lib/delivery-readable-text";
 import { ENGINE_DOCUMENT_LABELS, engineSessionDocumentSchema, type EngineSessionDocument } from "../types/engine-session-documents.contract";
 import type { AgendaSession, DeliveryWorkspace, SessionMaterials, SessionPlan } from "../types/delivery.schemas";
 import type { DeliveryContext } from "./delivery-repository";
@@ -17,9 +18,10 @@ export function composeSessionDocuments(
   session: AgendaSession,
   plan: SessionPlan,
   material: SessionMaterials,
-  context: Pick<DeliveryContext, "sources">,
+  context: Pick<DeliveryContext, "sources"> & Partial<Pick<DeliveryContext, "lessons">>,
   options: { includeSources?: boolean } = {},
 ): EngineSessionDocument[] {
+  const names = deliveryReadableNames(context);
   const supplemental = material.documents;
   if (!supplemental) return [];
   const sourceRefs = [...new Set([
@@ -55,7 +57,7 @@ export function composeSessionDocuments(
       return section(item.title, [
         ...item.objectives, item.evidence,
         ...(courseSessionPlan?.blocks.flatMap(block => block.criteria) || []),
-        ...(courseSessionPlan?.nexusLinks.map(link => `${displayText(link.lessonId)} · ${link.timing === "BEFORE" ? "Antes" : "Después"} · ${link.purpose}`) || []),
+        ...(courseSessionPlan?.nexusLinks.map(link => [readableLessonTitle(link.lessonId, names), link.timing === "BEFORE" ? "Antes" : "Después", link.purpose].filter(Boolean).join(" · ")) || []),
       ].join("\n"));
     })),
     document("agenda", agenda, []),
@@ -72,7 +74,7 @@ export function composeSessionDocuments(
     ], []),
     document("presentation", material.slides.map(item => section(item.title, item.points.join("\n"))),
       material.slides.filter(item => item.notes.trim()).map(item => section(item.title, item.notes))),
-    document("facilitator_guide", [], sessionGuide(session, plan, material, academyQuizzes(workspace.document.config)).map((item, index) =>
+    document("facilitator_guide", [], sessionGuide(session, plan, material, academyQuizzes(workspace.document.config), names).map((item, index) =>
       section(item.title.length <= 160 ? item.title : "Sección " + (index + 1), [
         ...(item.title.length > 160 ? [item.title] : []), item.body,
         ...(item.details || []).flatMap(detail => [detail.title, detail.body]),

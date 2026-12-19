@@ -87,8 +87,8 @@ export function useCuration(artifactId: string) {
         }
         return;
       }
-      console.error("Error in useCuration fetch:", error);
-      toast.error("Error cargando datos de curaduria");
+      console.warn("Error in useCuration fetch:", error);
+      toast.error(error instanceof Error && error.message ? error.message : "Error cargando datos de curaduría");
     } finally {
       setLoading(false);
     }

@@ -139,7 +139,8 @@ export async function getCurationSnapshotAction(artifactId: string) {
     const [snapshot, { plan }, prompt] =
       await Promise.all([
         fetchCurationSnapshot(admin, artifactId),
-        fetchArtifactAndPlanForCuration(admin, artifactId),
+        // Solo lectura: mostrar fuentes existentes aunque el plan esté en revisión.
+        fetchArtifactAndPlanForCuration(admin, artifactId, { requireApprovedPlan: false }),
         resolvePromptWithMetadata(
           admin,
           CURATION_PROMPT_CODE,

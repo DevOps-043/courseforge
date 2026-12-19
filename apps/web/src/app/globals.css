@@ -10,6 +10,14 @@
   --color-secondary: var(--engine-primary);
 }
 
+/* Tailwind 4 usa currentColor como borde por defecto: en tema oscuro, cada `border`
+   sin color explícito dibujaba un marco blanco. Se adopta el token del tema. */
+@layer base {
+  *, ::after, ::before, ::backdrop, ::file-selector-button {
+    border-color: var(--engine-border, currentColor);
+  }
+}
+
 body {
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;

@@ -44,7 +44,7 @@ async function respond(request: Request, context: Context) {
       return apiSuccessResponse(
         {...await (new URL(request.url).searchParams.get("policyOnly") === "1"
           ? readSourcePolicySnapshot(admin, artifactId)
-          : readSourceReview(admin, artifactId)),canApprove:["ADMIN","SUPERADMIN","ARQUITECTO"].includes(tenant.platformRole||"")},
+          : readSourceReview(admin, artifactId, { requireApprovedPlan: false })),canApprove:["ADMIN","SUPERADMIN","ARQUITECTO"].includes(tenant.platformRole||"")},
         { requestId, headers },
       );
     const parsed = await parseJsonRequest(

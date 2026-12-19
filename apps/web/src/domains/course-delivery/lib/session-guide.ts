@@ -1,5 +1,6 @@
 import type { AgendaSession, SessionMaterials, SessionPlan } from "../types/delivery.schemas";
-import { displayText } from "./session-quality";
+import { displayText as baseDisplayText } from "./session-quality";
+import { readableLessonTitle, type DeliveryReadableNames } from "./delivery-readable-text";
 
 export const phases = ["Pre-sesión", "Consola en vivo", "Post-sesión"] as const;
 export interface SessionPreviewSection {
@@ -14,9 +15,10 @@ export interface SessionPreviewSection {
 function clock(minutes: number) {
   return [Math.floor(minutes / 60), minutes % 60].map(n => String(n).padStart(2, "0")).join(":");
 }
-const lines = (items: string[]) => [...new Set(items.map(displayText).filter(Boolean))].join("\n");
 
-export function sessionGuide(session: AgendaSession, plan: SessionPlan, material: SessionMaterials, asyncQuiz: boolean) {
+export function sessionGuide(session: AgendaSession, plan: SessionPlan, material: SessionMaterials, asyncQuiz: boolean, names?: DeliveryReadableNames) {
+  const displayText = (text: string) => baseDisplayText(text, names);
+  const lines = (items: string[]) => [...new Set(items.map(displayText).filter(Boolean))].join("\n");
   const sections: SessionPreviewSection[] = [];
   const docs = material.documents;
   const prep = material.preparation;
@@ -30,7 +32,7 @@ export function sessionGuide(session: AgendaSession, plan: SessionPlan, material
   add(before, "Qué comprender", [prep.understand, prep.explain].filter(value => !objectives.has(displayText(value))));
   for (const item of material.concepts) add(before, item.title, [item.explanation, item.example]);
   add(before, "Estudio en Academy", plan.nexusLinks.map(link =>
-    (link.timing === "BEFORE" ? "Antes · " : "Después · ") + link.lessonId + " · " + link.purpose));
+    [link.timing === "BEFORE" ? "Antes" : "Después", readableLessonTitle(link.lessonId, names), link.purpose].filter(Boolean).join(" · ")));
   if (!/\b\d+\s*min|\d{1,2}:\d{2}/i.test(prep.conduct)) add(before, "Orientaciones de conducción", [prep.conduct]);
   const followUp = docs?.followUp.applicable ? displayText(docs.followUp.content) : "";
   add(before, "Dónde profundizar", [prep.deepen, prep.expand].filter(value => displayText(value) !== followUp));

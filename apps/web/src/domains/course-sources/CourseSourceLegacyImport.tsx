@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
+import { History } from "lucide-react";
 import { sourceJsonRequest } from "./course-source.client";
+import styles from "./course-source-ui.module.css";
 type LegacySource = {
   id: string;
   kind: string;
@@ -51,7 +53,7 @@ export function CourseSourceLegacyImport({
     }
   }
   return (
-    <section aria-label="Fuentes históricas" className="mt-4 border-t pt-3">
+    <section aria-label="Fuentes históricas" className={styles.legacy}>
       <button
         disabled={busy}
         onClick={() =>
@@ -67,9 +69,10 @@ export function CourseSourceLegacyImport({
             .catch((error) => setMessage(error.message))
         }
       >
+        <History size={16} aria-hidden="true" />
         Consultar fuentes históricas
       </button>
-      <p role="status">{message}</p>
+      <p role="status" className={styles.intro}>{message}</p>
       <ul>
         {sources.map((source) => (
           <li key={`${source.kind}:${source.id}`} className="my-3 break-words">

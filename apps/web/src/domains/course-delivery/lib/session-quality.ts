@@ -1,4 +1,5 @@
 import type { AgendaSession, CurriculumLesson, DeliveryConfig, DeliveryDocument, SessionMaterials, SessionPlan } from "../types/delivery.schemas";
+import { readableDeliveryText, type DeliveryReadableNames } from "./delivery-readable-text";
 
 const internal = /(?:\bblockId\b|\bquiz-[a-z0-9_-]+|requiere revisión humana|pendiente (?:de )?aprobación|conflicto (?:de |entre )?(?:agenda|tiempos|duraciones)|no adelantar (?:el bloque )?academy|facilitator_only|qa_metadata|pending_case|no se califica ninguna confusión|las fuentes no documentan su frecuencia|pendiente\s*:[^\n]*(?:caso|cohortes|facilitador)|(?:alerta|nota) de qa|(?:agenda|distribución)[^\n]{0,80}\bvs\.?\s*\d|(?:debe|deberá) preparar un caso hipotético|caso (?:simulado |hipotético )?pendiente)/i;
 const technical = /\b(?:s\d+-[\p{L}\d_-]+|[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12})\b/giu;
@@ -9,9 +10,9 @@ export function hasInternalText(text: string) {
 }
 
 /** Defensa para vistas previas históricas. Nunca modifica el documento firmado. */
-export function displayText(text: string) {
+export function displayText(text: string, names?: DeliveryReadableNames) {
   return text.split(/\r?\n/).filter(line => !internal.test(line))
-    .map(line => line.replace(technical, "").replace(lesson, "Lección $1.$2").trim())
+    .map(line => readableDeliveryText(line, names).trim())
     .filter(Boolean).join("\n");
 }
 

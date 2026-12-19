@@ -4,8 +4,12 @@ import { selectLatestComponentsByType } from "../../materials/lib/material-compo
 import { materialComponentDistributionIssue } from "../../materials/lib/material-component-distribution";
 import { readDeliveryWorkspace } from "./delivery-repository";
 
-/** El consumidor debe autorizar el artefacto antes de llamar con cliente privilegiado. */
-export async function readAcademyScope(admin: SupabaseClient, artifactId: string, organizationId?: string) {
+/**
+ * El consumidor debe autorizar el artefacto antes de llamar con cliente privilegiado.
+ * Preparar Academy exige el temario aprobado; consultar lo ya generado no, para que
+ * reabrir el temario no impida ver los materiales existentes.
+ */
+export async function readAcademyScope(admin: SupabaseClient, artifactId: string, organizationId?: string, options: { requireApprovedSyllabus?: boolean } = {}) {
   const { data: artifact, error } = await admin.from("artifacts").select("organization_id").eq("id", artifactId).single();
   if (error || !artifact?.organization_id || (organizationId && organizationId !== artifact.organization_id)) throw new Error("No se pudo verificar el curso de Academy para esta organización.");
   const [workspace, syllabus] = await Promise.all([
@@ -13,7 +17,7 @@ export async function readAcademyScope(admin: SupabaseClient, artifactId: string
     admin.from("syllabus").select("modules,state").eq("artifact_id", artifactId).single(),
   ]);
   if (syllabus.error || !syllabus.data) throw new Error("No se pudo verificar el temario del curso.");
-  if (workspace.document.config.mode !== "NEXUS" && syllabus.data.state !== "STEP_APPROVED") throw new Error("Aprueba el temario antes de preparar Academy.");
+  if ((options.requireApprovedSyllabus ?? true) && workspace.document.config.mode !== "NEXUS" && syllabus.data.state !== "STEP_APPROVED") throw new Error("Aprueba el temario antes de preparar Academy.");
   return academyScope(workspace.document, syllabus.data.modules);
 }
 
