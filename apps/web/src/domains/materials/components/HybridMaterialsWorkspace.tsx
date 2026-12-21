@@ -7,6 +7,7 @@ import { DeliveryStagePanel } from "../../course-delivery/components/DeliverySta
 import type { CourseDeliveryController } from "../../course-delivery/hooks/useCourseDelivery";
 import type { DeliveryRunUnit } from "../../course-delivery/services/delivery-commands";
 import { HybridMaterialsQaPanel } from "./HybridMaterialsQaPanel";
+import deliveryStyles from "../../course-delivery/components/delivery-ui.module.css";
 
 const RUN_STATES: Record<string,string> = { RUNNING: "Generando", QUEUED: "En cola", FAILED: "Finalizado con errores", COMPLETED: "Completado", PAUSED: "En pausa", CANCELLED: "Cancelado" };
 
@@ -38,7 +39,7 @@ export function HybridMaterialsWorkspace({ artifactId, delivery, profile }: {
   return <div className="space-y-6">
     <header className="space-y-5 rounded-2xl border border-[var(--engine-border)] bg-[var(--engine-surface-solid)] p-5 sm:p-6">
       <div className="space-y-2"><p className="text-xs font-semibold uppercase tracking-wider text-[var(--engine-accent)]">Curso híbrido · Paso 5</p>
-        <h2 className="text-2xl text-[var(--engine-text)]">Generación de materiales</h2>
+        <h2 className={`${deliveryStyles.workspaceTitle} text-2xl text-[var(--engine-text)]`}>Generación de materiales</h2>
         <p className="text-sm leading-relaxed text-[var(--engine-text-muted)]">Inicia los dos destinos y revisa su avance por separado. Un fallo conserva el trabajo guardado y permite reintentar la unidad sin cancelar el otro flujo.</p></div>
       <button type="button" disabled={starting || delivery.busy || academy.isStartingGeneration || (!canStartHub && !canStartAcademy)} onClick={() => void start()}
         className="rounded-xl bg-[var(--engine-accent)] px-5 py-3 font-semibold text-slate-950 disabled:opacity-50">{starting ? "Iniciando destinos…" : "Generar materiales pendientes"}</button>

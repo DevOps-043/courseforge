@@ -1,5 +1,6 @@
 "use client";
 
+import { AlertTriangle, ChevronDown, Eye, History, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 import type { CourseDeliveryController } from "../hooks/useCourseDelivery";
@@ -25,30 +26,34 @@ export function DeliveryRestorePanel({ controller }: { controller: CourseDeliver
     try { setPreview(previewSchema.parse(await controller.command({ action: "PREVIEW_RESTORE", sourceRevision: revision }))); }
     catch (failure) { setError(failure instanceof Error ? failure.message : "No se pudo consultar la revisión."); }
   }
-  return <details className={styles.session}>
-    <summary>Recuperar un diseño anterior aprobado</summary>
-    <div className={styles.sessionBody}>
-      <p>Recupera el recorrido, la conducción y los materiales de sesión como borrador. Las ediciones ya programadas conservan su preparación.</p>
-      <label className={styles.field}>Revisión anterior
-        <input type="number" min="1" max={snapshot.workspace.revision - 1} value={source} disabled={controller.busy}
-          onChange={event => { setSource(event.target.value); setPreview(null); setConfirmed(false); }} />
-      </label>
-      <button type="button" disabled={!valid || controller.busy} onClick={() => void inspect()}>Previsualizar revisión</button>
-      {preview && <div>
-        <p>Revisión {preview.sourceRevision}: {preview.sessions.length} sesiones.</p>
+  return <details className={styles.disclosure}>
+    <summary><History size={16} aria-hidden="true" /><span>Recuperar un diseño anterior aprobado</span><ChevronDown size={16} className={styles.chevron} aria-hidden="true" /></summary>
+    <div className={styles.disclosureBody}>
+      <p className={styles.hint}>Recupera el recorrido, la conducción y los materiales de sesión como borrador. Las ediciones ya programadas conservan su preparación.</p>
+      <div className={styles.inlineForm}>
+        <label className={styles.formField}><span>Revisión anterior (1 a {snapshot.workspace.revision - 1})</span>
+          <input className={styles.control} type="number" inputMode="numeric" placeholder="Ej. 12" min="1" max={snapshot.workspace.revision - 1} value={source} disabled={controller.busy}
+            onChange={event => { setSource(event.target.value); setPreview(null); setConfirmed(false); }} />
+        </label>
+        <button type="button" className={styles.button} disabled={!valid || controller.busy} onClick={() => void inspect()}>
+          <Eye size={16} aria-hidden="true" />Previsualizar revisión</button>
+      </div>
+      {preview && <div className={styles.previewCard}>
+        <div className={styles.previewCardHeader}><h4>Revisión {preview.sourceRevision}</h4>
+          <span className={styles.pill}>{preview.sessions.length} sesiones</span></div>
         <ul>{preview.sessions.map((session, index) => <li key={index}>{session.title} · {session.minutes} min</li>)}</ul>
         <p>{preview.pendingPlans} planes y {preview.pendingMaterials} materiales de sesión requieren actualizar sus dependencias.</p>
         <p>{preview.academyPlanMatches ? "El plan de Academy coincide con el que respaldó esta revisión." : "El plan de Academy cambió. Debe reconciliarse y validarse por separado; no se sustituye con esta recuperación."}</p>
-        <label><input type="checkbox" checked={confirmed} disabled={controller.busy} onChange={event => setConfirmed(event.target.checked)} />
+        <label className={styles.toggleField}><input type="checkbox" checked={confirmed} disabled={controller.busy} onChange={event => setConfirmed(event.target.checked)} />
           Recuperar este diseño como borrador y retirar sus aprobaciones para revisarlo de nuevo.</label>
-        <button type="button" disabled={!confirmed || controller.busy} onClick={() => {
+        <div><button type="button" className={styles.button} data-variant="primary" disabled={!confirmed || controller.busy} onClick={() => {
           setError("");
           void controller.command({ action: "RESTORE_DRAFT", sourceRevision: preview.sourceRevision, sourceHash: preview.sourceHash })
             .then(() => { setPreview(null); setConfirmed(false); })
             .catch(failure => setError(failure instanceof Error ? failure.message : "No se pudo recuperar el borrador."));
-        }}>Recuperar borrador sin regenerar</button>
+        }}><RotateCcw size={16} aria-hidden="true" />Recuperar borrador sin regenerar</button></div>
       </div>}
-      {error && <p role="alert">{error}</p>}
+      {error && <div role="alert" className={styles.notice} data-tone="danger"><AlertTriangle size={18} aria-hidden="true" /><p>{error}</p></div>}
     </div>
   </details>;
 }

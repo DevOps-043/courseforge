@@ -18,8 +18,17 @@ function SettingCard({ operation, settings, reload }: { operation: DeliveryOpera
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
-    try { await saveDeliverySettingsAction({ operation, model: inherit ? null : model, prompt }); await reload(); setMessage("Configuración guardada. Se aplicará a nuevas ejecuciones."); }
-    catch (error) { setMessage(error instanceof Error ? error.message : "No se pudo guardar."); }
+    setMessage("");
+    try {
+      const result = await saveDeliverySettingsAction({ operation, model: inherit ? null : model, prompt });
+      if (!result.success) {
+        setMessage(result.message);
+        return;
+      }
+      await reload();
+    } catch {
+      setMessage("No se pudo confirmar el guardado. Recarga la página y comprueba los valores.");
+    }
     finally { setBusy(false); }
   };
   return <details className="rounded-xl border p-4">
@@ -54,13 +63,20 @@ function SettingCard({ operation, settings, reload }: { operation: DeliveryOpera
 }
 export function DeliverySettingsPanel() {
   const [rows, setRows] = useState<Awaited<ReturnType<typeof getDeliverySettingsAction>>>([]);
-  const [error, setError] = useState("");
-  const reload = async () => { try { setRows(await getDeliverySettingsAction()); } catch (failure) { setError(failure instanceof Error ? failure.message : "Configuración no disponible."); } };
+  const [status, setStatus] = useState("");
+  const reload = async (saved = false) => {
+    try {
+      setRows(await getDeliverySettingsAction());
+      setStatus(saved ? "Configuración guardada. Se aplicará a nuevas ejecuciones." : "");
+    } catch {
+      setStatus(saved ? "Configuración guardada. Recarga la página para ver los valores actualizados." : "Configuración no disponible. Revisa tu sesión y recarga la página.");
+    }
+  };
   useEffect(() => { void reload(); }, []);
   return <section className="space-y-3 rounded-xl border p-5">
     <h3 className="text-lg font-bold">Generación sincrónica e híbrida</h3>
     <p>Configura modelos y prompts de tu organización. Las ejecuciones iniciadas conservan su configuración original.</p>
-    {error && <p role="status">{error}</p>}
-    {rows.map(row => <SettingCard key={row.operation + row.settings.hash} {...row} reload={reload} />)}
+    {status && <p role="status">{status}</p>}
+    {rows.map(row => <SettingCard key={row.operation + row.settings.hash} {...row} reload={() => reload(true)} />)}
   </section>;
 }

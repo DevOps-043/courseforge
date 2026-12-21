@@ -377,9 +377,19 @@ export default function ArtifactClientView({
   const productionDone = assetsComplete || productionComplete;
   const postproductionDone = productionComplete;
 
-  // Progresión lineal estricta: cada paso requiere que su predecesor esté done
-  const canAccessSourcesStep = planDone;
-  const canAccessMaterialsStep = curationDone;
+  // Avanzar exige la aprobación del paso anterior. Volver a un paso ya alcanzado no:
+  // reabrir el temario invalida aprobaciones, pero el trabajo de Plan y Fuentes debe
+  // seguir consultable. Las acciones de generación y aprobación se validan en servidor.
+  const reachedStep = Math.max(
+    currentStep,
+    syllabusDone ? 3 : 0,
+    planDone ? 4 : 0,
+    curationDone ? 5 : 0,
+    materialsDone ? 6 : 0,
+  );
+  const canAccessPlanStep = syllabusDone || reachedStep >= 3;
+  const canAccessSourcesStep = planDone || reachedStep >= 4;
+  const canAccessMaterialsStep = curationDone || reachedStep >= 5;
   // Production, assembly and publication are parallel workspaces once
   // materials are approved. Completion in one must not gate access to another.
   const canAccessProductionStep = materialsDone;
@@ -411,6 +421,7 @@ export default function ArtifactClientView({
           canAccessPostproductionStep={canAccessPostproductionStep}
           canAccessPublicationStep={canAccessPublicationStep}
           canAccessSourcesStep={canAccessSourcesStep}
+          canAccessPlanStep={canAccessPlanStep}
           currentStep={currentStep}
           compact={isAssemblyStudio}
           onStepChange={(step) => {

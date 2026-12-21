@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { hasInternalText } from "../lib/session-quality";
 import { deliveryHash } from "../lib/delivery-hash";
 import type { DeliveryWorkspace } from "../types/delivery.schemas";
 import { courseDeckSpecSchema, courseSlideSpecSchema } from "../../production/slides/specs/course-deck.schema";
@@ -6,7 +7,7 @@ import { renderCourseDeckHtml } from "../../production/slides/render/html-deck-r
 import { validateCourseDeckQuality } from "../../production/slides/validation/course-deck-qa.service";
 import { copyBudgetForSlideType, normalizedVisibleText, MIN_SLIDE_EXPLANATION_CHARACTERS } from "../../production/slides/content/slide-copy-policy.service";
 
-export const SESSION_DECK_VERSION = "session-deck-v2";
+export const SESSION_DECK_VERSION = "session-deck-v3";
 const sessionDeckSchema = courseDeckSpecSchema.omit({ materialComponentId: true }).extend({
   sessionId: z.uuid(), slides: z.array(courseSlideSpecSchema).min(1).max(400),
 });
@@ -15,6 +16,10 @@ export function sessionDeckIdentity(workspace: DeliveryWorkspace, sessionId: str
   const session = workspace.document.agenda.find(item => item.id === sessionId);
   const material = workspace.document.materials[sessionId];
   if (!session || !material) throw new Error("La sesión no tiene materiales disponibles.");
+  if ([session.title, ...material.slides.flatMap(slide => [slide.title, ...slide.points])]
+    .some(hasInternalText)) {
+    throw new Error("Revisa los avisos internos o identificadores en la presentación antes de producirla.");
+  }
   const hash = deliveryHash({ version: SESSION_DECK_VERSION, artifactId: workspace.artifact_id,
     organizationId: workspace.organization_id, session, slides: material.slides,
     approval: workspace.document.materialsApproval });
@@ -23,58 +28,58 @@ export function sessionDeckIdentity(workspace: DeliveryWorkspace, sessionId: str
   return { id, hash, session, material };
 }
 
-/** Pagina sin resumir, inventar ni descartar puntos del contenido aprobado. */
+function splitPoint(point: string, limit: number) {
+  const chunks: string[] = [];
+  let chunk = "";
+  for (const word of point.trim().split(/\s+/)) {
+    if (chunk && chunk.length + word.length + 1 > limit) {
+      chunks.push(chunk);
+      chunk = "";
+    }
+    chunk = chunk ? chunk + " " + word : word;
+  }
+  if (chunk) chunks.push(chunk);
+  return chunks;
+}
+
+/** Primero intenta preservar oraciones completas. Si no caben, reparte las palabras sin truncar. */
 function paginatePoints(points: string[]) {
   const budget = copyBudgetForSlideType("concepto");
-  const pages: string[][] = [];
-  let page: string[] = [];
-  let length = 0;
-  for (const point of points) {
-    const chunks: string[] = [];
-    let chunk = "";
-    for (const word of point.trim().split(/\s+/)) {
-      if (chunk && chunk.length + word.length + 1 > budget.maxBodyItemCharacters) {
-        chunks.push(chunk); chunk = "";
-      }
-      chunk = chunk ? `${chunk} ${word}` : word;
-    }
-    if (chunk) chunks.push(chunk);
-    for (const chunk of chunks) {
-      const text = chunk.trim();
-      if (!text) continue;
-      if (page.length && (page.length === budget.maxBodyItems || length + text.length > budget.maxBodyCharacters)) {
-        pages.push(page); page = []; length = 0;
-      }
-      page.push(text); length += text.length;
-    }
-  }
-  if (page.length) pages.push(page);
-  const chunks = pages.flat();
-  // Buscar una distribución completa: corregir solo la última página puede
-  // dejar insuficiente la anterior. Medir igual que QA, sin contar puntuación.
-  const next = new Map<number, number>([[chunks.length, chunks.length]]);
-  for (let start = chunks.length - 1; start >= 0; start--) {
-    for (let count = budget.maxBodyItems; count >= 1; count--) {
-      const end = start + count;
-      if (end > chunks.length || !next.has(end)) continue;
-      const items = chunks.slice(start, end);
-      const text = items.join(" ");
-      if (text.length <= budget.maxBodyCharacters
-        && normalizedVisibleText(text).length >= MIN_SLIDE_EXPLANATION_CHARACTERS
-        && items.every(item => item.length <= budget.maxBodyItemCharacters)) {
-        next.set(start, end); break;
+  const chunks = points.flatMap(point => splitPoint(point, budget.maxBodyItemCharacters));
+  function partition(groups: string[][]) {
+    const next = new Map<number, number>([[groups.length, groups.length]]);
+    for (let start = groups.length - 1; start >= 0; start--) {
+      const items: string[] = [];
+      for (let end = start; end < groups.length; end++) {
+        items.push(...groups[end]);
+        const text = items.join(" ");
+        if (items.length > budget.maxBodyItems || text.length > budget.maxBodyCharacters) break;
+        if (next.has(end + 1) && normalizedVisibleText(text).length >= MIN_SLIDE_EXPLANATION_CHARACTERS &&
+            items.every(item => item.length <= budget.maxBodyItemCharacters)) next.set(start, end + 1);
       }
     }
-  }
-  if (next.has(0)) {
-    const balanced: string[][] = [];
-    for (let start = 0; start < chunks.length;) {
+    if (!next.has(0)) return null;
+    const pages: string[][] = [];
+    for (let start = 0; start < groups.length;) {
       const end = next.get(start)!;
-      balanced.push(chunks.slice(start, end)); start = end;
+      pages.push(groups.slice(start, end).flat());
+      start = end;
     }
-    return balanced;
+    return pages;
   }
-  // Si no existe partición válida, conservar el contenido y su rechazo real.
+  const sentences = points.flatMap(point => point.length <= budget.maxBodyItemCharacters ? [point] : point.split(/(?<=[.!?])\s+(?=[¿¡A-ZÁÉÍÓÚÑ])/u));
+  const whole = partition(sentences.map(sentence => splitPoint(sentence, budget.maxBodyItemCharacters)));
+  if (whole) return whole;
+  const balanced = partition(chunks.map(chunk => [chunk]));
+  if (balanced) return balanced;
+  // Sin partición válida, conservar el contenido para que QA identifique el incumplimiento.
+  const pages: string[][] = [];
+  for (const chunk of chunks) {
+    const page = pages.at(-1);
+    if (!page || page.length >= budget.maxBodyItems || page.join(" ").length + 1 + chunk.length > budget.maxBodyCharacters) {
+      pages.push([chunk]);
+    } else page.push(chunk);
+  }
   return pages;
 }
 

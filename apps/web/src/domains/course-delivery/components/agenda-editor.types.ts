@@ -6,4 +6,6 @@ export interface AgendaEditorProps {
   config: DeliveryConfig;
   lessons: CurriculumLesson[];
   change: (draft: AgendaDraft) => void;
+  /** Bloquea la edición sin impedir buscar, filtrar ni abrir módulos. */
+  readOnly?: boolean;
 }

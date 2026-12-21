@@ -5,8 +5,12 @@ import { deliveryReadiness } from "./delivery-readiness";
 import { deliveryEnabled } from "../config/delivery-enabled";
 import { academyScope, assertAcademyPlans } from "../lib/academy-scope";
 
-/** Adapta necesidades de sesión a lecciones reales, sin persistir un plan Nexus ficticio. */
-export async function mergeDeliveryCurationPlan(admin: SupabaseClient, artifactId: string, nexusPlans: unknown) {
+/**
+ * Adapta necesidades de sesión a lecciones reales, sin persistir un plan Nexus ficticio.
+ * Buscar o aprobar fuentes exige el plan vigente; consultar lo existente no, para que
+ * reabrir el temario o el plan no impida revisar las fuentes ya curadas.
+ */
+export async function mergeDeliveryCurationPlan(admin: SupabaseClient, artifactId: string, nexusPlans: unknown, options: { requireApprovedPlan?: boolean } = {}) {
   const legacy = Array.isArray(nexusPlans) ? nexusPlans : [];
   if (!deliveryEnabled()) return legacy;
   const { data: row, error } = await admin.from("course_delivery_workspaces").select("organization_id,document").eq("artifact_id", artifactId).maybeSingle();
@@ -15,7 +19,7 @@ export async function mergeDeliveryCurationPlan(admin: SupabaseClient, artifactI
   const document = deliveryDocumentSchema.parse(row.document);
   if (document.config.mode === "NEXUS") return legacy;
   const context = await readDeliveryContext(admin, artifactId, row.organization_id);
-  if (!deliveryReadiness(document, context).planReady) throw new Error("Aprueba el plan completo y vigente antes de buscar fuentes.");
+  if ((options.requireApprovedPlan ?? true) && !deliveryReadiness(document, context).planReady) throw new Error("Aprueba el plan completo y vigente antes de buscar fuentes.");
   const needs = context.lessons.filter(lesson => document.agenda.some(session => session.coverage.some(item => item.lessonId === lesson.id)))
     .map(lesson => ({
       lesson_id: lesson.id, lesson_title: lesson.title, module_title: lesson.module, oa_text: lesson.objective,

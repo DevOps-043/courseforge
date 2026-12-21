@@ -83,7 +83,7 @@ export async function fetchMaterialsSnapshot(
   if (!materials?.id) {
     return { materials: null, lessons: [], error: null };
   }
-  const scope = await readAcademyScope(admin, artifactId);
+  const scope = await readAcademyScope(admin, artifactId, undefined, { requireApprovedSyllabus: false });
   if (materials.state === "PHASE3_GENERATING" && isGenerationStale(materials.updated_at)) {
     const { data: recovered, error } = await admin.rpc("reset_material_generation", {
       p_materials_id: materials.id, p_version: materials.version, p_stale_before: materials.updated_at,
@@ -121,7 +121,7 @@ export async function fetchArtifactComponentsSnapshot(
   admin: SupabaseClient,
   artifactId: string,
 ) {
-  const scope = await readAcademyScope(admin, artifactId);
+  const scope = await readAcademyScope(admin, artifactId, undefined, { requireApprovedSyllabus: false });
   if (!scope.lessonIds.length) return { data: [], error: null };
   const result = await admin
     .from("material_components")

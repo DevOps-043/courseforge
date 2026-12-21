@@ -7,7 +7,7 @@ import { agendaSchema, deliveryConfigSchema, emptyDeliveryDocument, type AgendaS
 import { renderDeliveryExport } from "../services/delivery-export";
 import { deliveryReadiness, planContentHash, sessionPlanInputHash, sessionMaterialInputHash } from "../services/delivery-readiness";
 import type { DeliveryContext } from "../services/delivery-repository";
-import { resolveDeliverySettings } from "../services/delivery-settings";
+import { parseDeliverySetting, resolveDeliverySettings } from "../services/delivery-settings";
 import { deliveryEnabled } from "../config/delivery-enabled";
 
 const id = "b1986264-1265-478a-b25d-b6b49a2cdd13";
@@ -16,11 +16,11 @@ const session: AgendaSession = {
   coverage: [{ lessonId: "lesson-1-1", scope: "Aplicar", review: false }],
 };
 const plan: SessionPlan = {
-  blocks: [{ id: "case", minutes: 90, purpose: "Aplicar", explanation: "Explicar concepto", activity: "Resolver caso", criteria: ["Justifica"], resources: ["Fuente"] }],
+  blocks: [{ id: "case", minutes: 90, quizMinutes: 5, purpose: "Aplicar", explanation: "Explicar concepto", activity: "Resolver caso", criteria: ["Justifica"], resources: ["Fuente"] }],
   nexusLinks: [],
 };
 const material: SessionMaterials = {
-  quizzes: [{ id: "quiz-1", blockId: "case", question: "¿Qué evidencia permite revisar el caso?", options: ["Resultado justificado", "Opinión sin evidencia"], correct: 0, explanation: "EXPLICACION_PRIVADA", sourceRefs: ["source-1"] }],
+  quizzes: [{ id: "quiz-1", blockId: "case", question: "¿Qué evidencia permite revisar el caso?", options: ["Resultado justificado", "Opinión sin evidencia","Sin datos","Por intuición"], correct: 0, explanation: "EXPLICACION_PRIVADA", sourceRefs: ["source-1"] }],
   concepts: [{ title: "Concepto", explanation: "Explicación", example: "Ejemplo", misconceptions: ["Confusión"], sourceRefs: ["source-1"] }],
   activities: [{ id: "case", title: "Caso", instructions: "Resuelve", template: "Plantilla", answer: "RESPUESTA_PRIVADA", criteria: ["Criterio privado"], sourceRefs: ["source-1"] }],
   preparation: { understand: "PREPARACION_PRIVADA", explain: "Explicar", conduct: "Conducir", deepen: "Fuente aprobada", expand: "Ampliar" },
@@ -125,7 +125,7 @@ test("exportaciones coherentes, escapadas y distintas por audiencia", () => {
   assert.ok(!participant.includes("<script>"));
   for (const secret of ["RESPUESTA_PRIVADA", "NOTA_PRIVADA", "PREPARACION_PRIVADA"]) assert.ok(!participant.includes(secret));
   assert.ok(renderDeliveryExport(workspace, context, "facilitator").includes("RESPUESTA_PRIVADA"));
-  assert.ok(renderDeliveryExport(workspace, context, "presentation").includes("NOTA_PRIVADA"));
+  assert.ok(!renderDeliveryExport(workspace, context, "presentation").includes("NOTA_PRIVADA"));
 });
 test("hash canónico es independiente del orden de claves", () => {
   assert.equal(deliveryHash({ a: 1, b: [2] }), deliveryHash({ b: [2], a: 1 }));
@@ -191,4 +191,22 @@ test("instantánea de configuración conserva prompt y hash aunque se cambie el 
   prompt.content = "Segundo"; prompt.version = "1.0.2";
   const next = await resolveDeliverySettings(database.admin, "org", "AGENDA");
   assert.equal(original.prompt.content, "Primero"); assert.notEqual(original.hash, next.hash);
+});
+
+test("El panel valida el catálogo, la herencia y los límites sin lanzar excepciones de servidor", () => {
+  const model = { model_name: "gpt-6.3-astra", fallback_model: "gpt-6.2-sol", temperature: 0.3, thinking_level: "high" };
+  const input = { operation: "PLAN", prompt: "Texto de prueba", model };
+  assert.ok(parseDeliverySetting(input).success);
+  assert.ok(parseDeliverySetting({ ...input, model: null }).success);
+  for (const [change, expected] of [
+    [{ prompt: " " }, /prompt/],
+    [{ prompt: "x".repeat(40001) }, /prompt/],
+    [{ model: { ...model, temperature: 3 } }, /temperatura/],
+    [{ model: { ...model, fallback_model: model.model_name } }, /distinto/],
+    [{ model: { ...model, model_name: "gpt-6.3-sol" } }, /compatible/],
+  ] as const) {
+    const result = parseDeliverySetting({ ...input, ...change });
+    assert.equal(result.success, false);
+    assert.match(result.message, expected);
+  }
 });

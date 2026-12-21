@@ -50,12 +50,14 @@ export function buildStagedVideoPrompt(params: {
 }) {
   const { input, componentType, contract, prompts, stage, previousDraft, feedback, narration } = params;
   const budget = buildVideoNarrationCharacterBudget(contract);
+  const narrativeRule = "Aplica las restricciones de evidencia en silencio. Narra solo hechos sustentados. Omite temas ausentes sin comentar lo que las fuentes no documentan, el prompt o la revisión interna.";
   const scriptStage = stage === "script";
   const narrationIssueCodes = ["EXCESSIVE_NARRATION", "INSUFFICIENT_NARRATION", "NARRATION_TARGET_MISMATCH", "SCRIPT_DURATION_OUT_OF_RANGE", "SCRIPT_TARGET_DURATION_MISMATCH"];
   const revisingNarration = scriptStage && videoScriptDraftSchema.safeParse(previousDraft).success
     && feedback.length > 0 && feedback.every((issue) => narrationIssueCodes.some((code) => issue.startsWith(`${code}:`)));
   const scopedInput = { ...input, lesson: { ...input.lesson, components: input.lesson.components.filter(component => component.type === componentType) } };
   if (revisingNarration) return [
+    narrativeRule,
     "ETAPA ACTUAL: GUION. Corrige únicamente la extensión. Devuelve únicamente narration_sections con section_number y narration_text para todas las secciones del borrador. El servidor conservará título, fuentes, ejercicio y notas visuales.",
     `Ajusta el total al rango de ${budget.targetMinimum} a ${budget.targetMaximum} caracteres editoriales, con meta de ${budget.target}. Cuenta espacios y puntuación. Verifica el total antes de responder.`,
     ...buildNarrationRevisionBudget(previousDraft, budget.target),
@@ -88,6 +90,7 @@ export function buildStagedVideoPrompt(params: {
   return [
     prompts.systemPrompt,
     NO_AI_SLOP_MATERIALS_RULES,
+    narrativeRule,
     prompts.componentPrompts[componentType],
     buildVideoGenerationGuardrails([{ type: componentType, duration_contract: contract }]),
     "## Contrato técnico de ejecución por etapas (prioridad sobre instrucciones generales de entregar todos los materiales)",

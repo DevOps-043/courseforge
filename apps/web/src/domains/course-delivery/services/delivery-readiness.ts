@@ -1,7 +1,7 @@
 import type { DeliveryDocument, AgendaSession } from "../types/delivery.schemas";
 import type { DeliveryContext } from "./delivery-repository";
 import { deliveryHash } from "../lib/delivery-hash";
-import { completeSessionPlan, deliveryRequirements, materialIssues, sessionSources } from "../lib/delivery-policy";
+import { completeSessionPlan, deliveryRequirements, reviewSessionMaterials, sessionSources } from "../lib/delivery-policy";
 import { academyScope, assertAcademyPlans } from "../lib/academy-scope";
 
 export function planContentHash(document: DeliveryDocument) {
@@ -36,7 +36,8 @@ export function deliveryReadiness(document: DeliveryDocument, context: DeliveryC
     context.curation?.state === "PHASE2_APPROVED" &&
     (!requirements.nexus || context.materials?.state === "PHASE3_APPROVED") &&
     document.agenda.every(session => document.materials[session.id] && document.plans[session.id] &&
-      materialIssues(document.plans[session.id], document.materials[session.id], sessionSources(session, context.sources).map(source => source.id)).length === 0));
+      !reviewSessionMaterials(document, session, document.materials[session.id],
+        sessionSources(session, context.sources).map(source => source.id), context.lessons).qa_metadata.human_review_required));
   const documentsReady = !requirements.sessions || materialsReady && document.agenda.every(session => Boolean(document.materials[session.id]?.documents));
   return { planReady, materialsReady, documentsReady, ...requirements };
 }

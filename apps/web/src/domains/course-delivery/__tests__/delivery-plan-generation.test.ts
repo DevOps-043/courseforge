@@ -2,14 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { documentFixture } from "./delivery-documents.fixture";
+import { documentFixture, hybridDocumentFixture } from "./delivery-documents.fixture";
 import { planGenerationRequirements, validateGeneratedSessionPlan } from "../lib/delivery-plan-generation";
 import { deliveryGenerationFailure } from "../lib/delivery-generation-failure";
 import { executeDeliveryRun } from "../services/delivery-generation";
 import { CourseSourceError } from "../../course-sources/course-source-error";
 
 function hybridFixture() {
-  const fixture = documentFixture();
+  const fixture = hybridDocumentFixture();
   fixture.workspace.document.config.mode = "HYBRID";
   fixture.workspace.document.hybridRoute = [
     { kind: "ASYNCHRONOUS", id: "10000000-0000-4000-8000-000000000002", title: "Preparación", minutes: 30, lessonIds: ["lesson"] },

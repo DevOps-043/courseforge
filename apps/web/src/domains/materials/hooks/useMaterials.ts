@@ -80,8 +80,8 @@ export function useMaterials(artifactId: string): UseMaterialsReturn {
       setGenerationStuckInfo(getGenerationStuckInfo(data));
     } catch (err) {
       if (sequence !== readSequence.current) return;
-      console.error('Error loading materials:', err);
-      setError('Error al cargar materiales');
+      console.warn('Error loading materials:', err);
+      setError(err instanceof Error && err.message ? err.message : 'Error al cargar materiales');
     } finally {
       if (sequence === readSequence.current) { hasLoadedRef.current = true; setLoading(false); }
     }

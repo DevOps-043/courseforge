@@ -242,3 +242,65 @@ no se añade al recorrido curricular ni exige generar una plantilla distinta.
 Después de aprobar el temario, pulsa «Proponer agenda». Si existe un recorrido, confirma la sustitución del borrador. El recorrido guardado permanece vigente hasta guardar la nueva propuesta. En el taller complementario todas las lecciones se comparten. En la versión en vivo todas se trabajan en Hub y solo la primera se propone también en Academy. Los tramos de Academy comienzan con 60 minutos editables.
 
 Al cambiar el temario, vuelve a aprobarlo y revisa los destinos antes de guardar el recorrido actualizado. Si el servidor detecta otra revisión, actualiza el estado. La distribución vigente puede requerir volver a validar planes y materiales.
+
+## Revisión de sesiones híbridas
+
+En la configuración se elige el destino del quiz. El valor histórico es en vivo.
+Para Hub reserva al menos cinco minutos en un bloque, con un minuto por pregunta
+como mínimo. Para Academy elige una lección vinculada en el plan y deja los
+minutos de quiz en cero. Su posición en el recorrido determina si se estudia
+antes o después. El envío híbrido añade la actividad a esa lección con la
+calificación mínima predeterminada de Academy. La entrega individual de Hub
+no sustituye la publicación de esa actividad.
+
+La agenda aprobada determina el total. Para 60 minutos se admiten tres o cuatro
+bloques. Cada bloque requiere cinco minutos, diez para intercambio de archivos
+o cierre. Declara las tareas complejas sin contar el quiz. La estimación es de
+cinco minutos por tarea. El caso simulado opcional se edita en el plan, del que
+dependen los materiales. La historia personal del instructor es opcional.
+
+Los avisos se calculan sobre el borrador guardado. Antes de aprobar, revisa
+las referencias, asigna conceptos y diapositivas a bloques y completa la ayuda
+de trabajo, las plantillas y las cuatro opciones de cada pregunta. Los borradores
+históricos siguen siendo legibles. Si no hay suficientes bloques o vínculos,
+marca únicamente el plan afectado para regenerar y revisa después sus materiales.
+No se reescriben las versiones aprobadas ni las entregas ya enviadas.
+
+En Producción, la guía agrupa la preparación, la consola por bloque y el cierre.
+Los desplegables reúnen notas, soluciones y contingencias. El HTML imprime el
+detalle abierto. La presentación pública excluye las notas. El registro describe
+los campos a completar durante la impartición. La revisión humana debe confirmar
+la fidelidad del caso, la carga real y la correspondencia de los ejemplos.
+
+En el cuaderno, cada consigna se acompaña de sus criterios públicos. Redáctalos
+como acciones observables y deja la solución en la respuesta reservada. El
+control automático detecta copias directas de la solución. Revisa también
+si una frase distinta delata el resultado. La guía conserva la respuesta en
+el bloque correspondiente y añade en la rúbrica solo la solución que difiere.
+
+En las presentaciones de sesión, cada viñeta debe expresar una idea completa.
+La paginación v3 prioriza oraciones completas cuando caben en los límites de
+diseño. Los archivos anteriores se conservan con la identidad de su versión.
+
+## Acceso a OpenAI en impartición
+
+Ante un 401 comprueba primero dónde se ejecutó la llamada. Un listado local de modelos
+con la CLI de Netlify no acredita el estado del despliegue. Los [secretos de Netlify](https://docs.netlify.com/api-and-cli-guides/cli-guides/get-started-with-cli/)
+pueden no estar disponibles en la CLI. Comprueba el resultado de la operación del curso
+en el entorno afectado mediante los estados de uso de IA, sin imprimir claves ni respuestas privadas.
+
+Si falta la configuración de OpenAI o se rechaza la credencial, la generación de sesiones
+se detiene. Ambos modelos usan el mismo acceso. Tras corregir el entorno, reanuda los
+pendientes. Un 403 o 404 limitado a un modelo todavía permite probar el alternativo.
+
+## Revisión de planes híbridos generados
+
+La ficha aprobada determina la duración incluso con plantillas para sesiones más largas.
+Una hora requiere tres o cuatro bloques. El quiz se reserva con minutos en el plan y
+sus preguntas se generan en Materiales. Si una consigna incluye identificadores de
+preguntas o intervalos de menos de cinco minutos, revisa el bloque antes de aprobar.
+Contrasta las menciones por número con la posición actual de la lección vinculada.
+Tras reordenar módulos vuelve a comprobar la vigencia de la agenda, incluso si se
+recupera el orden anterior y se conservan las lecciones.
+
+Si cambió el temario y todas las lecciones mantienen una asignación válida, «Revisar y conservar recorrido» permite abrir el diseño guardado como borrador. Revisa el orden, los tiempos y los objetivos antes de guardar. Guardar con una versión nueva deja los planes pendientes de actualización. Si faltan referencias, vuelve a proponer la agenda.

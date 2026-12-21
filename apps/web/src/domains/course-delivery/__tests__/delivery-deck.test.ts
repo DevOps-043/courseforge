@@ -70,5 +70,32 @@ test("regresión de staging: la diapositiva 7 no deja aislado su tercer punto", 
   const result = buildSessionDeck(workspace, id);
   assert.equal(result.qa.status, "PASS", JSON.stringify(result.qa.findings));
   assert.equal(result.deck.slides.flatMap(slide => slide.bodyBlocks.flatMap(block => block.items || [])).join(" "), material.slides[0].points.join(" "));
-  assert.equal(result.version, "session-deck-v2");
+  assert.equal(result.version, "session-deck-v3");
+});
+
+test("conserva el denominador en la oración de la misma lámina cuando cabe", () => {
+  const { workspace, id, material } = documentFixture();
+  const sentences = [
+    "Áurea Logística probó una lista de carga. La cohorte A operó sin lista y tuvo 15 retrasos en 150 pedidos urbanos.",
+    "La cohorte B usó la lista y tuvo 9 en 150 pedidos suburbanos. Ambas tuvieron un daño en 150.",
+    "La asignación dependió de la zona. Antes de extender la lista, dirección pide una diferencia favorable de al menos 3 puntos porcentuales, sin más daños y con zonas comparables.",
+  ];
+  material.slides[0].points = [sentences.join(" ")];
+  const deck = buildSessionDeck(workspace, id);
+  const pages = deck.deck.slides.map(slide => slide.bodyBlocks.flatMap(block => block.items || []).join(" "));
+  assert.equal(deck.qa.status, "PASS");
+  assert.equal(pages.join(" "), sentences.join(" "));
+  assert.ok(pages.some(page => page.includes("Ambas tuvieron un daño en 150.")));
+});
+
+test("mantiene un punto breve con dos oraciones en la misma viñeta", () => {
+  const { workspace, id, material } = documentFixture();
+  material.slides[0].points = [
+    "Intercambia tu plan y prueba la regla con 100 pedidos.",
+    "Imagina 6 retrasos y 3 daños. ¿Qué harías?",
+    "Devuelve una objeción concreta y corrige la ficha.",
+  ];
+  const { deck } = buildSessionDeck(workspace, id);
+  assert.equal(deck.slides.length, 1);
+  assert.deepEqual(deck.slides[0].bodyBlocks[0].items, material.slides[0].points);
 });

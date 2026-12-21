@@ -1,6 +1,7 @@
 "use client";
 import { useUnsavedWarning } from "../../../hooks/useUnsavedWarning";
 
+import { AlertTriangle, ArrowRight, Check, CheckCircle2, ChevronDown, Lock, RefreshCw, Save, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Undo2, Wand2 } from "lucide-react";
 import { useState } from "react";
 import { DELIVERY_LIMITS } from "../config/delivery.config";
 import type { CourseDeliveryController } from "../hooks/useCourseDelivery";
@@ -85,7 +86,7 @@ export function AgendaEditor({
     setError("");
   }
   async function generate() {
-    if (exists && !window.confirm("¿Regenerar la agenda guardada con LIA? Se conservan las sesiones protegidas. Los planes y materiales requerirán revisión.")) return;
+    if (exists && !window.confirm("¿Regenerar la agenda guardada con SofLIA? Se conservan las sesiones protegidas. Los planes y materiales requerirán revisión.")) return;
     setError("");
     setMessage("");
     try {
@@ -127,48 +128,55 @@ export function AgendaEditor({
     }
   }
   const Editor = hybrid ? HybridRouteEditor : DeliveryAgendaEditor;
+  // Bloquear solo la edición: buscar, filtrar y abrir módulos siguen disponibles.
+  const readOnly = disabled || stale || Boolean(changed);
   return (
-    <section className={styles.editor} aria-label="Distribución de sesiones">
-      <div className={styles.agendaSummary}>
-        <h3>Ajustes de Base</h3>
-        <strong>
-          {config.sessionCount
-            ? config.sessionCount + (config.sessionCount === 1 ? " sesión" : " sesiones")
-            : "Una sesión por módulo"}{" "}
-          · {config.sessionMinutes} min por sesión · {deliveryBalanceHelp[config.balance].label}
-        </strong>
+    <section className={styles.sessionList} aria-label="Distribución de sesiones">
+      <div className={styles.planner}>
+        <header className={styles.plannerHeader}>
+          <span className={styles.plannerIcon}><SlidersHorizontal size={20} aria-hidden="true" /></span>
+          <div>
+            <p className={styles.sectionLabel}>Ajustes de Base</p>
+            <h3 className={styles.plannerTitle}>
+              {config.sessionCount
+                ? config.sessionCount + (config.sessionCount === 1 ? " sesión" : " sesiones")
+                : "Una sesión por módulo"}{" "}
+              · {config.sessionMinutes} min por sesión · {deliveryBalanceHelp[config.balance].label}
+            </h3>
+          </div>
+        </header>
         {hybrid && (
-          <p>
-            <strong>{deliveryApproachHelp[config.approach].label}.</strong>{" "}
+          <p className={styles.hint}>
+            <strong className={styles.strongText}>{deliveryApproachHelp[config.approach].label}.</strong>{" "}
             {config.approach === "COMPLEMENTARY"
               ? "La propuesta prepara cada lección en Academy y la trabaja en Hub. Requiere contenido para ambos destinos."
               : "La propuesta lleva todas las lecciones a Hub y comparte la primera con Academy como introducción."}
           </p>
         )}
-        <p>LIA equilibra objetivos, práctica y evidencias. Revisa la distribución antes de generar planes.</p>
+        <p className={styles.hint}>SofLIA equilibra objetivos, práctica y evidencias. Revisa la distribución antes de generar planes.</p>
         {!hybrid && (
-          <p>
+          <p className={styles.hint}>
             En Academy podrás programar el calendario completo y gestionar participantes en In Live. El instructor depende
             de la asignación del curso y de los permisos de administración.
           </p>
         )}
-        <div className={styles.actions}>
-          <button type="button" className={styles.primary} disabled={disabled || !!local || !!configurationError || (exists && locked.length === document.agenda.length)} onClick={() => void generate()}>
-            {exists ? "Regenerar sesiones sin proteger con LIA" : "Generar agenda completa con LIA"}
+        <div className={styles.toolbar}>
+          <button type="button" className={styles.button} data-variant="primary" disabled={disabled || !!local || !!configurationError || (exists && locked.length === document.agenda.length)} onClick={() => void generate()}>
+            <Sparkles size={16} aria-hidden="true" />
+            {exists ? (locked.length ? "Regenerar sesiones sin proteger con SofLIA" : "Regenerar sesiones con SofLIA") : "Generar agenda completa con SofLIA"}
           </button>
-          <button type="button" disabled={disabled || locked.length > 0} onClick={propose}>
+          <button type="button" className={styles.button} disabled={disabled || locked.length > 0} onClick={propose}>
+            <Wand2 size={16} aria-hidden="true" />
             {exists ? "Volver a proponer sin IA" : "Proponer agenda sin IA"}
           </button>
-          <button
-            type="button"
-            disabled={controller.busy}
-            onClick={onBase}
-          >
-            Cambiar ajustes en Base
+          <button type="button" className={styles.button} data-variant="ghost" disabled={controller.busy} onClick={onBase}>
+            <Settings2 size={16} aria-hidden="true" />Cambiar ajustes en Base
           </button>
           {local && (
             <button
               type="button"
+              className={styles.button}
+              data-variant="danger"
               disabled={controller.busy}
               onClick={() => {
                 if (window.confirm("¿Descartar el borrador y recuperar la versión guardada?")) {
@@ -178,20 +186,30 @@ export function AgendaEditor({
                 }
               }}
             >
-              Descartar cambios
+              <Undo2 size={16} aria-hidden="true" />Descartar cambios
             </button>
           )}
         </div>
-        {configurationError && <p role="alert">{configurationError}</p>}
-        {local && <p>Guarda o descarta los cambios antes de usar LIA.</p>}
-        {!local && exists && <details>
-          <summary>Proteger sesiones en la próxima generación con LIA ({locked.length})</summary>
-          {document.agenda.map(item => <label key={item.id} className="block">
-            <input type="checkbox" disabled={disabled} checked={locked.includes(item.id)} onChange={event =>
-              setProtectedIds(event.target.checked ? [...locked, item.id] : locked.filter(id => id !== item.id))} /> {item.title}
-          </label>)}
+        {configurationError && <div role="alert" className={styles.notice} data-tone="danger"><AlertTriangle size={18} aria-hidden="true" /><p>{configurationError}</p></div>}
+        {local && <p className={styles.hint}>Guarda o descarta los cambios antes de usar SofLIA.</p>}
+        {!local && exists && <details className={styles.disclosure}>
+          <summary><ShieldCheck size={16} aria-hidden="true" /><span>Proteger sesiones en la próxima generación con SofLIA</span>
+            <span className={styles.pill} data-tone={locked.length ? "ready" : undefined}>{locked.length}</span>
+            <ChevronDown size={16} className={styles.chevron} aria-hidden="true" /></summary>
+          <div className={styles.disclosureBody}>
+            <p className={styles.hint}>Las sesiones protegidas se conservan tal como están al regenerar.</p>
+            <fieldset className={styles.chips} disabled={disabled}>
+              <legend className="sr-only">Sesiones protegidas</legend>
+              {document.agenda.map(item => <label key={item.id} className={styles.chip}>
+                <input type="checkbox" checked={locked.includes(item.id)} onChange={event =>
+                  setProtectedIds(event.target.checked ? [...locked, item.id] : locked.filter(id => id !== item.id))} />
+                {locked.includes(item.id) && <Check size={13} aria-hidden="true" />}<span>{item.title}</span>
+              </label>)}
+            </fieldset>
+          </div>
         </details>}
-        <p role="status">
+        <p role="status" className={styles.statusLine}>
+          <span className={styles.statusDot} data-tone={local ? "warning" : "ready"} aria-hidden="true" />
           {message ||
             (local
               ? "Cambios sin guardar."
@@ -201,35 +219,60 @@ export function AgendaEditor({
         </p>
       </div>
       {!syllabusApproved && (
-        <div role="alert" className={styles.agendaAlert}>
-          <strong>Aprueba el temario para preparar la agenda.</strong>
-          <a href="#revision-temario">Ir a revisar el temario</a>
+        <div role="alert" className={styles.notice} data-tone="warning">
+          <Lock size={18} aria-hidden="true" />
+          <div className={styles.noticeBody}>
+            <strong>Aprueba el temario para preparar la agenda.</strong>
+            <p>Mientras tanto puedes consultar las asignaciones y el recorrido; la edición se habilita al aprobarlo.</p>
+            <a className={styles.textLink} href="#revision-temario">Ir a revisar el temario <ArrowRight size={14} aria-hidden="true" /></a>
+          </div>
         </div>
       )}
       {stale && (
-        <p role="alert">
-          La versión guardada cambió. Conservamos tu borrador. Revisa la nueva versión antes de volver a proponer o descarta tus
-          cambios.
-        </p>
+        <div role="alert" className={styles.notice} data-tone="warning">
+          <AlertTriangle size={18} aria-hidden="true" />
+          <p>La versión guardada cambió. Conservamos tu borrador. Revisa la nueva versión antes de volver a proponer o descarta tus cambios.</p>
+        </div>
       )}
-      {changed && <p role="alert">El temario cambió. Vuelve a proponer la agenda con las lecciones actuales.</p>}
-      {(hybrid || exists || local) && (
-        <fieldset className={styles.routeList} disabled={disabled || stale || Boolean(changed)}>
-          <Editor draft={draft} change={change} config={config} lessons={lessons} />
-          {issues.length > 0 && (
-            <ul aria-label="Pendientes de la agenda">
-              {issues.map((issue) => (
-                <li key={issue}>{issue}</li>
-              ))}
-            </ul>
+      {changed && (
+        <div role="alert" className={styles.notice} data-tone="info">
+          <RefreshCw size={18} aria-hidden="true" />
+          {hybrid && exists && !issues.length && !local ? (
+            <div className={styles.noticeBody}>
+              <p>El temario cambió. Revisa los objetivos, tiempos y destinos antes de guardar. Los planes requerirán revisión.</p>
+              <div><button type="button" className={styles.button} disabled={disabled} onClick={() => change(draft, true)}>
+                <CheckCircle2 size={16} aria-hidden="true" />Revisar y conservar recorrido
+              </button></div>
+            </div>
+          ) : (
+            <p>El temario cambió. Vuelve a proponer la agenda con las lecciones actuales.</p>
           )}
-          <p>Guardar puede dejar planes y materiales pendientes de revisión. Se conserva el contenido anterior.</p>
-          <button type="button" disabled={!local || !exists || Boolean(issues.length)} onClick={() => void save()}>
-            {hybrid ? "Guardar recorrido híbrido" : "Guardar distribución"}
-          </button>
-        </fieldset>
+        </div>
       )}
-      {error && <p role="alert">{error}</p>}
+      {(hybrid || exists || local) && (
+        <div className={styles.sessionList}>
+          <Editor draft={draft} change={change} config={config} lessons={lessons} readOnly={readOnly} />
+          {issues.length > 0 && (
+            <div className={styles.notice} data-tone="warning">
+              <AlertTriangle size={18} aria-hidden="true" />
+              <div><strong>Pendientes de la agenda</strong>
+                <ul aria-label="Pendientes de la agenda">
+                  {issues.map((issue) => (
+                    <li key={issue}>{issue}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
+          <div className={styles.saveBar}>
+            <p className={styles.hint}>Guardar puede dejar planes y materiales pendientes de revisión. Se conserva el contenido anterior.</p>
+            <button type="button" className={styles.button} data-variant="primary" disabled={readOnly || !local || !exists || Boolean(issues.length)} onClick={() => void save()}>
+              <Save size={16} aria-hidden="true" />{hybrid ? "Guardar recorrido híbrido" : "Guardar distribución"}
+            </button>
+          </div>
+        </div>
+      )}
+      {error && <div role="alert" className={styles.notice} data-tone="danger"><AlertTriangle size={18} aria-hidden="true" /><p>{error}</p></div>}
     </section>
   );
 }

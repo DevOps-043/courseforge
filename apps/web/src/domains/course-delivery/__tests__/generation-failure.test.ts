@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DELIVERY_LIMITS, deliveryGenerationTimeout, deliveryUnitBudget } from "../config/delivery.config";
-import { deliveryGenerationFailure } from "../lib/delivery-generation-failure";
+import { deliveryGenerationFailure, providerAccessFailure } from "../lib/delivery-generation-failure";
 import { load } from "../../../app/login/__tests__/source-test-loader";
 import { materialGenerationError } from "../../../lib/material-generation-error";
 import { sourceGroundingFailure } from "../../course-sources/course-source-error";
@@ -114,4 +114,13 @@ test("el handler registra el fallo de ejecución y de redespacho con runId y sin
     assert.deepEqual(logged[0].error, scenario === "redespacho" ? { name: "Error" } : { name: "PostgrestError", code: "P0001" });
     assert.doesNotMatch(JSON.stringify(logged) + response.body, /privado|interno\.example/);
   }
+});
+
+test("distingue credencial ausente, rechazada y modelo sin permiso", () => {
+  const missing = deliveryGenerationFailure(new Error("Missing environment variable: OPENAI_API_KEY"), "GENERATION", 1000);
+  assert.equal(missing.code, "PROVIDER_CONFIGURATION");
+  assert.match(missing.message, /Falta configurar/);
+  assert.match(providerAccessFailure({ status: 401 }) || "", /rechazó/);
+  assert.match(providerAccessFailure({ code: "invalid_api_key" }) || "", /rechazó/);
+  for (const status of [403, 404, 429, 500]) assert.equal(providerAccessFailure({ status }), undefined);
 });

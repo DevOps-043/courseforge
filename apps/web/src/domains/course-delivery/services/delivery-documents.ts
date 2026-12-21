@@ -1,14 +1,12 @@
+import { sessionGuide } from "../lib/session-guide";
+import { academyQuizzes } from "../lib/session-quality";
+import { deliveryReadableNames, readableLessonTitle } from "../lib/delivery-readable-text";
 import { ENGINE_DOCUMENT_LABELS, engineSessionDocumentSchema, type EngineSessionDocument } from "../types/engine-session-documents.contract";
 import type { AgendaSession, DeliveryWorkspace, SessionMaterials, SessionPlan } from "../types/delivery.schemas";
 import type { DeliveryContext } from "./delivery-repository";
 
 type Section = { heading: string; body: string };
 const section = (heading: string, body: string): Section => ({ heading, body });
-const preparationLabels: Record<string, string> = {
-  understand: "Qué comprender", explain: "Qué explicar", conduct: "Qué conducir",
-  deepen: "Dónde profundizar", expand: "Cómo ampliar",
-};
-
 /** Valida los documentos que se incluyen en el paquete de entrega. */
 export function buildSessionDocuments(...args: Parameters<typeof composeSessionDocuments>): EngineSessionDocument[] {
   return composeSessionDocuments(...args).map(document => engineSessionDocumentSchema.parse(document));
@@ -20,9 +18,10 @@ export function composeSessionDocuments(
   session: AgendaSession,
   plan: SessionPlan,
   material: SessionMaterials,
-  context: Pick<DeliveryContext, "sources">,
+  context: Pick<DeliveryContext, "sources"> & Partial<Pick<DeliveryContext, "lessons">>,
   options: { includeSources?: boolean } = {},
 ): EngineSessionDocument[] {
+  const names = deliveryReadableNames(context);
   const supplemental = material.documents;
   if (!supplemental) return [];
   const sourceRefs = [...new Set([
@@ -58,7 +57,7 @@ export function composeSessionDocuments(
       return section(item.title, [
         ...item.objectives, item.evidence,
         ...(courseSessionPlan?.blocks.flatMap(block => block.criteria) || []),
-        ...(courseSessionPlan?.nexusLinks.map(link => `${link.lessonId} · ${link.timing === "BEFORE" ? "Antes" : "Después"} · ${link.purpose}`) || []),
+        ...(courseSessionPlan?.nexusLinks.map(link => [readableLessonTitle(link.lessonId, names), link.timing === "BEFORE" ? "Antes" : "Después", link.purpose].filter(Boolean).join(" · ")) || []),
       ].join("\n"));
     })),
     document("agenda", agenda, []),
@@ -69,18 +68,17 @@ export function composeSessionDocuments(
       instruments.map((item, index) => section(`Revisión reservada ${index + 1}`,
         [item.expectedAnswer, item.feedback, ...item.criticalErrors, item.retry].join("\n")))),
     document("participant_material", [
+      ...(plan.simulatedCase ? [section("Caso simulado", plan.simulatedCase)] : []),
       ...material.concepts.map(item => section(item.title, [item.explanation, item.example].join("\n"))),
       ...material.activities.map(item => section(item.title, [item.instructions, item.template].join("\n"))),
     ], []),
     document("presentation", material.slides.map(item => section(item.title, item.points.join("\n"))),
       material.slides.filter(item => item.notes.trim()).map(item => section(item.title, item.notes))),
-    document("facilitator_guide", [], [
-      ...Object.entries(material.preparation).map(([key, value]) => section(preparationLabels[key] || "Preparación", value)),
-      ...plan.blocks.map((block, index) => section(`Conducción del bloque ${index + 1}`, [block.purpose, block.explanation, block.activity].join("\n"))),
-      ...material.slides.filter(item => item.notes.trim()).map(item => section(item.title, item.notes)),
-      ...material.concepts.filter(item => item.misconceptions.length).map(item => section(item.title, item.misconceptions.join("\n"))),
-      ...material.activities.map(item => section(item.title, [item.answer, ...item.criteria].join("\n"))),
-    ]),
+    document("facilitator_guide", [], sessionGuide(session, plan, material, academyQuizzes(workspace.document.config), names).map((item, index) =>
+      section(item.title.length <= 160 ? item.title : "Sección " + (index + 1), [
+        ...(item.title.length > 160 ? [item.title] : []), item.body,
+        ...(item.details || []).flatMap(detail => [detail.title, detail.body]),
+      ].filter(Boolean).join("\n")))),
     document("contingencies", [], supplemental.contingencies.map(item => section(item.situation,
       [item.trigger, item.action, item.timeImpact, item.evidenceImpact, item.objectiveLimit].join("\n")))),
     document("record_template", [], [
@@ -90,7 +88,7 @@ export function composeSessionDocuments(
     ]),
     ...(options.includeSources === false ? [] : [document("sources", context.sources.filter(item => sourceRefs.includes(item.id))
       .map((item, index) => {
-        let reference = `Referencia ${item.id}`;
+        let reference = `Referencia ${index + 1}`;
         try {
           const url = new URL(item.reference);
           if (url.protocol === "https:" && !url.username && !url.password && !url.search) reference += `\n${url.href}`;

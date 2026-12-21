@@ -1,3 +1,5 @@
+import { DEFAULT_QUIZ_PASSING_SCORE } from "../../materials/lib/quiz-policy";
+import { academyQuizzes } from "../../course-delivery/lib/session-quality";
 import { z } from "zod";
 import { selectLatestComponentsByType } from "../../materials/lib/material-component-versions";
 import { academyLessonId, academyScope } from "../../course-delivery/lib/academy-scope";
@@ -157,6 +159,26 @@ export async function buildHybridPublicationPackage(input: {
     assets.set(asset.id, asset);
     return asset;
   };
+  const sessionQuizzes = new Map<string, AsyncLesson["activities"]>();
+  if (academyQuizzes(document.config)) {
+    for (const session of document.agenda) {
+      const plan = document.plans[session.id];
+      const target = plan?.quizLessonId;
+      const quizzes = document.materials[session.id]?.quizzes;
+      if (!target || !approvedLessons.has(target) || !plan.nexusLinks.some(link => link.lessonId === target) || !quizzes?.length) {
+        throw new Error("Revisa el destino de los quizzes en las lecciones vigentes de Academy.");
+      }
+      const activities = sessionQuizzes.get(target) || [];
+      activities.push({
+        id: "session-" + session.id, title: session.title, type: "quiz", passing_score: DEFAULT_QUIZ_PASSING_SCORE,
+        questions: quizzes.map(quiz => ({
+          id: quiz.id, question: quiz.question, options: quiz.options, correct_answer: quiz.options[quiz.correct],
+          explanation: quiz.explanation, points: 1,
+        })),
+      });
+      sessionQuizzes.set(target, activities);
+    }
+  }
   const lessons = [];
   for (const lessonId of scope.lessonIds) {
     const lesson = approvedLessons.get(lessonId)!;
@@ -169,7 +191,7 @@ export async function buildHybridPublicationPackage(input: {
     }
     lessons.push({
       lesson_id: lessonId, ...(await videoFor(lesson, request, collectFile)), attachments,
-      summary: lesson.summary ?? "", transcription: buildTranscription(lesson.components), activities: activitiesFor(lesson),
+      summary: lesson.summary ?? "", transcription: buildTranscription(lesson.components), activities: [...activitiesFor(lesson), ...(sessionQuizzes.get(lessonId) || [])],
     });
   }
 

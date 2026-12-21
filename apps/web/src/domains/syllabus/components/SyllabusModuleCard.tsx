@@ -1,4 +1,5 @@
 import { SyllabusLesson, SyllabusModule } from "../types/syllabus.types";
+import { ReorderControls } from "@/components/ui/ReorderControls";
 import { getModuleTitle } from "../lib/module-title";
 
 import { adjacentPosition, type Position } from "../lib/reorder-syllabus";
@@ -72,22 +73,26 @@ export function SyllabusModuleCard({
   function arrows(lesson?: number) {
     if (!isEditable) return null;
     const name = lesson === undefined ? `módulo ${index + 1}` : `lección ${index + 1}.${lesson + 1}`;
-    return <div className="flex cursor-grab items-center gap-1 text-sm">
-      <span aria-hidden="true" title={`Arrastrar ${name}`} className="touch-none select-none rounded border px-3 py-2 text-lg"
-        onPointerDown={event => {
+    const up = adjacentPosition(modules, { module: index, lesson }, -1);
+    const down = adjacentPosition(modules, { module: index, lesson }, 1);
+    return <ReorderControls label={name} canMoveUp={Boolean(up)} canMoveDown={Boolean(down)}
+      onMoveUp={() => up && onMove({ module: index, lesson }, up)}
+      onMoveDown={() => down && onMove({ module: index, lesson }, down)}
+      handle={{
+        onPointerDown: event => {
           if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
           event.preventDefault();
           event.stopPropagation();
           event.currentTarget.setPointerCapture(event.pointerId);
           onDragPosition({ module: index, lesson });
-        }}
-        onPointerMove={event => {
+        },
+        onPointerMove: event => {
           if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
           event.currentTarget.style.opacity = "0.5";
           if (event.clientY < 64 || event.clientY > window.innerHeight - 64) window.scrollBy(0, event.clientY < 64 ? -24 : 24);
-        }}
-        onLostPointerCapture={event => { event.currentTarget.style.opacity = ""; onDragPosition(null); }}
-        onPointerUp={event => {
+        },
+        onLostPointerCapture: event => { event.currentTarget.style.opacity = ""; onDragPosition(null); },
+        onPointerUp: event => {
           const handle = event.currentTarget;
           if (!handle.hasPointerCapture(event.pointerId)) return;
           event.stopPropagation();
@@ -97,23 +102,14 @@ export function SyllabusModuleCard({
           if (target) onDropPosition({ module: Number(target.dataset.module),
             lesson: target.dataset.lesson === undefined ? undefined : Number(target.dataset.lesson) });
           else onDragPosition(null);
-        }}>⠿</span>
-      {[-1, 1].map(delta => {
-        const target = adjacentPosition(modules, { module: index, lesson }, delta);
-        return <button type="button" key={delta} className="rounded border px-2 py-1 disabled:opacity-30"
-          aria-label={`${delta < 0 ? "Subir" : "Bajar"} ${name}`}
-          disabled={!target}
-          onClick={() => target && onMove({ module: index, lesson }, target)}>
-          {delta < 0 ? "↑" : "↓"}
-        </button>;
-      })}
-    </div>;
+        },
+      }} />;
   }
   return (
     <div {...dragProps()}
       className={`group bg-white dark:bg-[var(--engine-surface-solid)] rounded-2xl border ${isEditing ? "border-[var(--engine-accent)] ring-1 ring-[var(--engine-accent)]/30" : "border-gray-200 dark:border-white/5"} overflow-hidden transition-all duration-300`}
     >
-      <div className="w-full px-4 sm:px-6 py-5 flex flex-wrap gap-3 justify-between items-start">
+      <div className="w-full px-4 sm:px-6 py-5 flex flex-wrap gap-4 justify-between items-center">
         {arrows()}
         <div
           onClick={() => !isEditing && onToggle()}
@@ -278,13 +274,13 @@ export function SyllabusModuleCard({
                 key={lesson.id || lessonIndex}
                 className="p-4 rounded-xl hover:bg-gray-100 dark:hover:bg-white/5 transition-colors group/item border border-transparent hover:border-gray-200 dark:hover:border-white/5"
               >
-                {arrows(lessonIndex)}
-                <div className="flex gap-4">
+                <div className="flex flex-wrap items-start gap-4 sm:flex-nowrap">
+                  {arrows(lessonIndex)}
                   <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-[var(--engine-info)]/10 text-[var(--engine-info)] flex items-center justify-center text-xs font-bold font-mono border border-[var(--engine-info)]/20 mt-0.5">
                     {index + 1}.{lessonIndex + 1}
                   </div>
 
-                  <div className="flex-grow min-w-0 space-y-2">
+                  <div className="flex-grow min-w-0 basis-56 space-y-2">
                     {isEditing ? (
                       <div className="space-y-3 relative">
                         <div className="flex justify-between items-start gap-4">

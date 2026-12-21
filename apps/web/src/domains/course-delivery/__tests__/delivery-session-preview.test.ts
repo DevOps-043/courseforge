@@ -33,6 +33,9 @@ test("la guía del instructor conserva un borrador que requiere corrección ante
   const { workspace, id, session, plan, material, context } = documentFixture();
   material.documents!.contingencies[0].situation = "Contingencia para revisión ".repeat(7).trim();
   const facilitator = deliverySessionPreview(workspace, id, "facilitator");
-  assert.ok(facilitator.some(section => section.reserved && section.title.includes(material.documents!.contingencies[0].situation)));
+  const situation = material.documents!.contingencies[0].situation;
+  assert.equal(facilitator.filter(section => section.reserved && section.phase === "Consola en vivo"
+    && section.details?.some(detail => detail.title.includes(situation))).length, 1);
+  assert.ok(!JSON.stringify(deliverySessionPreview(workspace, id, "participant")).includes(situation));
   assert.throws(() => buildSessionDocuments(workspace, session, plan, material, context));
 });

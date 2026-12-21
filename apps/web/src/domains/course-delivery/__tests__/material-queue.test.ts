@@ -76,3 +76,19 @@ test("el manejador clasifica recuperación sin exponer datos del proveedor",()=>
     const diagnostic=materialGenerationError(error,stage);assert.equal(diagnostic.code,code);assert.equal(diagnostic.retryable,retryable);assert.doesNotMatch(diagnostic.message,/privado/);
   }
 });
+
+test("un rechazo de credencial detiene el lote y permite reanudar la unidad", async t => {
+  const { run, db } = fixture(t);
+  let calls = 0;
+  const result = await executeDeliveryRun(db, "run", async () => {
+    calls++;
+    throw Object.assign(new Error("contenido privado"), { statusCode: 401 });
+  });
+  assert.equal(result.status, "FAILED");
+  assert.equal(calls, 1);
+  assert.match(run.units[0].error || "", /PROVIDER_CONFIGURATION.*credencial/);
+  assert.doesNotMatch(run.units[0].error || "", /privado/);
+  assert.notEqual(run.units[0].retryable, false);
+  assert.equal(run.units[0].generating, false);
+  assert.equal(run.units[1].attempts, undefined);
+});

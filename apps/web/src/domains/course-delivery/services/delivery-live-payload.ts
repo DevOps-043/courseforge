@@ -3,11 +3,15 @@ import { enginePreparationSchema, enginePreparationRevision, engineSessionTempla
 import type { DeliveryWorkspace } from "../types/delivery.schemas";
 import { composeSessionDocuments } from "./delivery-documents";
 import type { DeliveryContext } from "./delivery-repository";
+import { hybridPlanIssues } from "../lib/hybrid-route";
+import { academyQuizzes, sessionReviewIssues } from "../lib/session-quality";
 import { sessionQuizIssues } from "../lib/session-quiz-policy";
-import { sessionSources } from "../lib/delivery-policy";
+import { planIssues, sessionSources } from "../lib/delivery-policy";
 import { practiceInstructionsForDelivery, practiceLengthIssues } from "../lib/delivery-practice-policy";
 
 export class DeliveryTemplateValidationError extends Error {}
+
+type SessionContext = Pick<DeliveryContext, "sources"> & Partial<Pick<DeliveryContext, "lessons">>;
 
 function stableId(key: string) {
   const value = createHash("sha256").update(key).digest("hex");
@@ -17,7 +21,7 @@ function stableId(key: string) {
 function sessionContent(
   workspace: DeliveryWorkspace,
   sourceSessionId: string,
-  context?: Pick<DeliveryContext, "sources">,
+  context?: SessionContext,
 ) {
   if (workspace.document.config.mode === "NEXUS") throw new Error("El curso utiliza publicación Nexus.");
   const session = workspace.document.agenda.find(item => item.id === sourceSessionId);
@@ -29,6 +33,9 @@ function sessionContent(
   if (quizIssues.length) throw new Error(quizIssues.join(" "));
   const practiceIssues = practiceLengthIssues(material.activities);
   if (practiceIssues.length) throw new DeliveryTemplateValidationError(`${session.title}. ${practiceIssues.join(" ")}`);
+
+  const issues = [...planIssues(session, plan, workspace.document.config, context?.lessons), ...hybridPlanIssues(workspace.document, session, plan), ...sessionReviewIssues(workspace.document, session, material, context?.lessons)];
+  if (issues.length) throw new Error("Revisa tiempos y contenido. " + issues.join(" "));
 
   const scenes = material.slides.map((slide, index) => ({
     id: stableId(`${sourceSessionId}:slide:${index}`),
@@ -45,7 +52,7 @@ function sessionContent(
   const practiceIds = new Map(material.activities.map((activity, index) => [activity.id, practices[index].id]));
   return {
     scenes, practices, materials: [],
-    quizzes: material.quizzes!.map(quiz => ({
+    quizzes: academyQuizzes(workspace.document.config) ? [] : material.quizzes!.map(quiz => ({
       id: stableId(`${sourceSessionId}:quiz:${quiz.id}`),
       question: quiz.question, options: quiz.options, correct: quiz.correct,
     })),
@@ -63,7 +70,7 @@ function sessionContent(
   };
 }
 
-export function buildHybridSessionTemplate(workspace: DeliveryWorkspace, sessionId: string, context: Pick<DeliveryContext, "sources">) {
+export function buildHybridSessionTemplate(workspace: DeliveryWorkspace, sessionId: string, context: SessionContext) {
   const content = sessionContent(workspace, sessionId, context);
   const result = engineSessionTemplateSchema.safeParse(content);
   if (result.success) return result.data;
@@ -91,7 +98,7 @@ export function buildEnginePreparation(
   sourceSessionId: string,
   target: { organization_slug: string; session_id: string; course_id: string },
   actorId: string,
-  context?: Pick<DeliveryContext, "sources">,
+  context?: SessionContext,
 ) {
   const result = enginePreparationSchema.safeParse({
     version: 1, actor_id: actorId, artifact_id: workspace.artifact_id,

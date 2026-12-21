@@ -26,7 +26,7 @@ export const materialsService = {
   ): Promise<MaterialsPayload | null> {
     const result = await getMaterialsSnapshotAction(artifactId);
     if (!result.success) {
-      console.error("Error fetching materials snapshot:", result.error);
+      // El mensaje ya es seguro y accionable; el hook lo presenta sin duplicar el registro.
       throw new Error(result.error || "No se pudo consultar el estado de materiales.");
     }
 

@@ -56,6 +56,7 @@ export async function readSourcePolicySnapshot(
 export async function readSourceReview(
   admin: SupabaseClient,
   artifactId: string,
+  options: { requireApprovedPlan?: boolean } = {},
 ) {
   const [settings, curriculum] = await Promise.all([
     readCourseSourcePolicy(admin, artifactId),
@@ -86,6 +87,7 @@ export async function readSourceReview(
     admin,
     artifactId,
     context.plans,
+    options,
   );
   const syllabusLessons = context.modules.flatMap((module, mi) =>
     module.lessons.map((lesson, li) => ({

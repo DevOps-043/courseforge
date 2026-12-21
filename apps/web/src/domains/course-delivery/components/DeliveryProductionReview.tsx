@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import type { CourseDeliveryController } from "../hooks/useCourseDelivery";
 import type { DeliveryAudience } from "../services/delivery-export";
+import { phases } from "../lib/session-guide";
 import { deliverySessionPreview } from "../lib/delivery-session-preview";
 import { DeliveryPreviewSections } from "./DeliveryPreviewSections";
 import { DeliverySessionDeck } from "./DeliverySessionDeck";
@@ -17,17 +18,21 @@ const AUDIENCES: Array<{ id: DeliveryAudience; label: string }> = [
 
 function SessionPreview({ controller, sessionId, expanded }: { controller: CourseDeliveryController; sessionId: string; expanded: boolean }) {
   const [audience, setAudience] = useState<DeliveryAudience>("presentation");
+  const [phase, setPhase] = useState<typeof phases[number]>(phases[0]);
   const panelId = useId();
   const workspace = controller.snapshot!.workspace;
-  const sections = deliverySessionPreview(workspace, sessionId, audience);
+  const sections = deliverySessionPreview(workspace, sessionId, audience, { lessons: controller.snapshot!.lessons, sources: controller.snapshot!.sourceOptions });
   const label = AUDIENCES.find(item => item.id === audience)!.label;
-  const content = <DeliveryPreviewSections key={audience} sections={sections} />;
+  const content = <DeliveryPreviewSections key={audience} sections={sections.filter(item => !item.phase || item.phase === phase)} />;
   return <div className={styles.sessionBody}>
     <div className={styles.previewAudiences} role="group" aria-label="Vista del material">
       {AUDIENCES.map(item => <button key={item.id} type="button" aria-pressed={audience === item.id} aria-controls={panelId} onClick={() => setAudience(item.id)}>{item.label}</button>)}
     </div>
     <section id={panelId} aria-label={label} className={styles.previewContent}>
       <h3>{label}</h3>
+      {audience === "facilitator" && <div className={styles.previewAudiences} role="group" aria-label="Momento de la sesión">
+        {phases.map(item => <button key={item} type="button" aria-pressed={phase === item} onClick={() => setPhase(item)}>{item}</button>)}
+      </div>}
       {expanded && audience === "presentation" && <DeliverySessionDeck key={workspace.revision} artifactId={controller.artifactId} sessionId={sessionId}
         revision={workspace.revision} approved={controller.snapshot!.readiness.materialsReady} />}
       {!sections.length && <p role="status">Falta generar el plan o los materiales de esta sesión. Vuelve a Materiales para revisar el diagnóstico.</p>}

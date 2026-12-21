@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { DELIVERY_LIMITS as limits } from "../config/delivery.config";
 import { sessionDocumentsSchema } from "./delivery-documents.schemas";
-import { sessionQuizzesSchema } from "./session-quiz.schemas";
+import { completeQuizzesSchema, sessionQuizzesSchema } from "./session-quiz.schemas";
 
 const text = z.string().trim().min(1).max(limits.text);
 const reference = z.string().trim().min(1).max(200);
 export const deliveryModeSchema = z.enum(["NEXUS", "SYNCHRONOUS", "HYBRID"]);
 export const deliveryConfigSchema = z.object({
   mode: deliveryModeSchema.default("NEXUS"),
+  quizMode: z.enum(["SYNC", "ASYNC"]).optional(),
   approach: z.enum(["COMPLEMENTARY", "CLASS_VERSION"]).default("COMPLEMENTARY"),
   balance: z.enum(["EXPLANATION", "BALANCED", "PRACTICE"]).default("BALANCED"),
   sessionCount: z.number().int().min(1).max(limits.sessions).nullable().default(null),
@@ -36,9 +37,14 @@ export const hybridRouteSchema = z.array(z.discriminatedUnion("kind", [
 ])).max(limits.sessions + limits.lessons);
 export type HybridRoute = z.infer<typeof hybridRouteSchema>;
 export const sessionPlanSchema = z.object({
+  quizLessonId: reference.optional(),
+  simulatedCase: z.string().trim().max(4000).optional(),
   blocks: z.array(z.object({
     id: reference,
     purpose: text,
+    taskCount: z.number().int().min(0).max(30).optional(),
+    exchangeFiles: z.boolean().optional(),
+    quizMinutes: z.number().int().min(0).max(480).optional(),
     minutes: z.number().int().positive().max(limits.sessionMinutes),
     explanation: text,
     activity: text,
@@ -54,12 +60,22 @@ export const sessionPlanSchema = z.object({
 export const sessionMaterialsSchema = z.object({
   quizzes: sessionQuizzesSchema.optional(),
   documents: sessionDocumentsSchema.optional(),
-  concepts: z.array(z.object({ title: text, explanation: text, example: text, misconceptions: z.array(text).max(10), sourceRefs: z.array(reference).min(1).max(20) }).strict()).min(1).max(30),
+  concepts: z.array(z.object({ blockId: reference.optional(), title: text, explanation: text, example: text, misconceptions: z.array(text).max(10), sourceRefs: z.array(reference).min(1).max(20) }).strict()).min(1).max(30),
   activities: z.array(z.object({ id: reference, title: text, instructions: text, template: text, answer: text, criteria: z.array(text).min(1).max(10), sourceRefs: z.array(reference).min(1).max(20) }).strict()).min(1).max(30),
   preparation: z.object({ understand: text, explain: text, conduct: text, deepen: text, expand: text }).strict(),
-  slides: z.array(z.object({ title: text, points: z.array(text).min(1).max(6), notes: z.string().max(1800), sourceRefs: z.array(reference).min(1).max(20) }).strict()).min(1).max(40),
+  slides: z.array(z.object({ blockId: reference.optional(), title: text, points: z.array(text).min(1).max(6), notes: z.string().max(1800), sourceRefs: z.array(reference).min(1).max(20) }).strict()).min(1).max(40),
 }).strict();
-export const generatedSessionMaterialsSchema = sessionMaterialsSchema.extend({ documents: sessionDocumentsSchema, quizzes: sessionQuizzesSchema.min(1, "Genera al menos una pregunta para la sesión.") });
+export const generatedSessionMaterialsSchema = sessionMaterialsSchema.extend({ documents: sessionDocumentsSchema, quizzes: completeQuizzesSchema });
+export const hybridPlanOutputSchema = sessionPlanSchema.required({ simulatedCase: true }).extend({
+  blocks: sessionPlanSchema.shape.blocks.element.required().array().min(1).max(30),
+});
+export const hybridMaterialsOutputSchema = generatedSessionMaterialsSchema.extend({
+  slides: sessionMaterialsSchema.shape.slides.element.required().array().min(1).max(40),
+  concepts: sessionMaterialsSchema.shape.concepts.element.required().array().min(1).max(30),
+  documents: sessionDocumentsSchema.extend({
+    jobAid: sessionDocumentsSchema.shape.jobAid.safeExtend({ applicable: z.literal(true) }),
+  }),
+});
 export type DeliveryConfig = z.infer<typeof deliveryConfigSchema>;
 export type AgendaSession = z.infer<typeof agendaSessionSchema>;
 export type SessionPlan = z.infer<typeof sessionPlanSchema>;

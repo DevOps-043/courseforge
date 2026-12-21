@@ -1,5 +1,6 @@
 "use client";
 
+import { ReorderControls } from "@/components/ui/ReorderControls";
 import { CompositionAutosaveBoundary } from "./CompositionAutosaveBoundary";
 
 import { useState } from "react";
@@ -23,10 +24,10 @@ export function CompositionHtmlSlotsField({ element, view, busy, onChange }: {
   return <CompositionAutosaveBoundary value={itemIds} onCommit={() => onChange({ operation: "SET_SLOT_ORDER", elementId: element.elementId, itemIds: [...itemIds] })} disabled={busy}><fieldset disabled={busy} className="space-y-2 rounded border p-2">
     <legend>{element.label}</legend>
     <p>Cada movimiento guarda el orden de elementos existentes sin moverlos a otro contenedor.</p>
-    <ol aria-label={`Orden de ${element.label}`}>{itemIds.map((id, index) => <li key={id}>
-      <span>{index + 1}. {view.manifest.elements.find(item => item.elementId === id)?.label ?? id}</span>
-      <button type="button" disabled={index === 0} aria-label={`Subir ${id}`} onClick={() => move(index, index - 1)}>Subir</button>
-      <button type="button" disabled={index === itemIds.length - 1} aria-label={`Bajar ${id}`} onClick={() => move(index, index + 1)}>Bajar</button>
+    <ol aria-label={`Orden de ${element.label}`} className="space-y-1">{itemIds.map((id, index) => <li key={id} className="flex items-center justify-between gap-2">
+      <span className="min-w-0 break-words">{index + 1}. {view.manifest.elements.find(item => item.elementId === id)?.label ?? id}</span>
+      <ReorderControls label={id} canMoveUp={index > 0} canMoveDown={index < itemIds.length - 1}
+        onMoveUp={() => move(index, index - 1)} onMoveDown={() => move(index, index + 1)} />
     </li>)}</ol>
     {error && <p role="alert">{error}</p>}
 

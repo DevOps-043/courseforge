@@ -1,6 +1,8 @@
 "use client";
 
+import { AlertTriangle, BadgeCheck, CheckCircle2, CircleDashed, Clock, GraduationCap, Loader2, Radio, ShieldCheck } from "lucide-react";
 import { useRef, useState } from "react";
+import styles from "./hybrid-qa-panel.module.css";
 import type { CourseDeliveryController } from "../../course-delivery/hooks/useCourseDelivery";
 import type { useMaterials } from "../hooks/useMaterials";
 
@@ -37,20 +39,48 @@ export function HybridMaterialsQaPanel({ delivery, academy }: {
       await Promise.allSettled([delivery.refresh(), academy.refresh()]);
     } finally { pending.current = false; setReviewing(false); }
   }
-  return <section aria-label="Revisión QA del curso híbrido" className="space-y-3 rounded-2xl border border-purple-300 bg-purple-50 p-5 text-slate-900 dark:border-purple-700 dark:bg-purple-950/30 dark:text-slate-100">
-    <h3 className="text-lg font-semibold">Revisión QA de materiales</h3>
-    <p className="text-sm">Revisa el contenido de Hub y Academy antes de aprobar el curso. La generación completa no equivale a aprobación.</p>
-    <ul className="space-y-1 text-sm">
-      <li>Hub: {snapshot.readiness.materialsReady ? "QA aprobado" : hubReady ? "materiales generados para revisión" : "materiales pendientes de completar o actualizar"}.</li>
-      <li>Academy: {academy.isApproved ? "QA aprobado" : academyReady ? "listo para revisión QA" : "validación o envío a QA pendiente"}.</li>
-    </ul>
-    {snapshot.readiness.materialsReady ? <p role="status">Materiales de ambos destinos aprobados y vigentes.</p> : <>
-      {blockers.length > 0 && <ul aria-label="Requisitos pendientes de QA" className="list-inside list-disc text-sm">{blockers.map(message => <li key={message}>{message}</li>)}</ul>}
-      {snapshot.canReview ? <button type="button" disabled={reviewing || delivery.busy || blockers.length > 0}
-        onClick={() => void approve()} className="rounded-xl bg-emerald-700 px-4 py-2 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
-        {reviewing ? "Confirmando revisión…" : "Aprobar materiales de Hub y Academy"}
-      </button> : <p role="status">La aprobación requiere un usuario con permiso de revisión de contenido.</p>}
+  const approved = snapshot.readiness.materialsReady;
+  const destinations = [
+    { key: "hub", label: "Síncronos · Hub", icon: <Radio size={18} aria-hidden="true" />,
+      tone: approved ? "ready" : hubReady ? "ready" : "warning",
+      status: approved ? "QA aprobado" : hubReady ? "Materiales generados, listos para revisar" : "Materiales pendientes de completar o actualizar" },
+    { key: "academy", label: "Asíncronos · Academy", icon: <GraduationCap size={18} aria-hidden="true" />,
+      tone: academy.isApproved || academyReady ? "ready" : "warning",
+      status: academy.isApproved ? "QA aprobado" : academyReady ? "Listo para revisión QA" : "Validación o envío a QA pendiente" },
+  ];
+  const overall = approved ? { tone: "ready", label: "Aprobado", icon: <CheckCircle2 size={14} aria-hidden="true" /> }
+    : blockers.length ? { tone: "warning", label: `${blockers.length} ${blockers.length === 1 ? "pendiente" : "pendientes"}`, icon: <Clock size={14} aria-hidden="true" /> }
+      : { tone: "ready", label: "Listo para aprobar", icon: <CheckCircle2 size={14} aria-hidden="true" /> };
+  return <section aria-label="Revisión QA del curso híbrido" className={styles.panel}>
+    <header className={styles.header}>
+      <span className={styles.badge}><ShieldCheck size={22} aria-hidden="true" /></span>
+      <div className={styles.heading}>
+        <p className={styles.eyebrow}>Control de calidad</p>
+        <h3 className={styles.title}>Revisión QA de materiales</h3>
+        <p className={styles.subtitle}>Revisa el contenido de Hub y Academy antes de aprobar el curso. La generación completa no equivale a aprobación.</p>
+      </div>
+      <span className={styles.pill} data-tone={overall.tone}>{overall.icon}{overall.label}</span>
+    </header>
+    <div className={styles.destinations}>
+      {destinations.map(item => <div key={item.key} className={styles.destination} data-tone={item.tone}>
+        <span className={styles.destinationIcon}>{item.icon}</span>
+        <div className={styles.destinationBody}><strong>{item.label}</strong><span>{item.status}</span></div>
+      </div>)}
+    </div>
+    {approved ? <p role="status" className={styles.done}><CheckCircle2 size={18} aria-hidden="true" />Materiales de ambos destinos aprobados y vigentes.</p> : <>
+      {blockers.length > 0 && <ul aria-label="Requisitos pendientes de QA" className={styles.checklist}>
+        {blockers.map(message => <li key={message}><CircleDashed size={16} aria-hidden="true" />{message}</li>)}
+      </ul>}
+      <div className={styles.footer}>
+        <p className={styles.footerHint}>{snapshot.canReview
+          ? blockers.length ? "La aprobación se habilita cuando ambos destinos cumplan los requisitos." : "Confirma la revisión para aprobar Hub y Academy a la vez."
+          : "La aprobación requiere un usuario con permiso de revisión de contenido."}</p>
+        {snapshot.canReview && <button type="button" className={styles.approve} disabled={reviewing || delivery.busy || blockers.length > 0} onClick={() => void approve()}>
+          {reviewing ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <BadgeCheck size={16} aria-hidden="true" />}
+          {reviewing ? "Confirmando revisión…" : "Aprobar materiales de Hub y Academy"}
+        </button>}
+      </div>
     </>}
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert" className={styles.alert}><AlertTriangle size={16} aria-hidden="true" />{error}</p>}
   </section>;
 }
