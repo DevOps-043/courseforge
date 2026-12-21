@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  prepareSyllabusRequest,
   syllabusGenerationBackgroundRequestSchema,
   syllabusGenerationRequestSchema,
 } from "../../syllabus-generation-request.schema";
@@ -170,4 +171,10 @@ test("syllabus management accepts bounded server-side mutations", () => {
     }).success,
     false,
   );
+});
+
+test("el cliente acepta cinco objetivos e identifica por posición un objetivo vacío", () => {
+  const input = { ...validRequest, ideaCentral: "Ventas 101", objetivos: Array(5).fill("Aplicar el proceso de ventas") };
+  assert.deepEqual(prepareSyllabusRequest(input), input);
+  assert.throws(() => prepareSyllabusRequest({ ...input, objetivos: ["Aplicar", " "] }), /objetivo 2 en Base/);
 });

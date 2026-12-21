@@ -59,7 +59,7 @@ export const indexedClaimGroundingSchema = sourceGroundingSchema.extend({
     .extend({ claimIndex: z.number().int().nonnegative() }).array().max(100),
 });
 
-export const baseGroundingSchema = sourceGroundingSchema.extend({
+export const indexedPassageGroundingSchema = sourceGroundingSchema.extend({
   citations: z.array(z.object({
     claimIndex: z.number().int().nonnegative(),
     quoteIndex: z.number().int().nonnegative(),
@@ -68,7 +68,7 @@ export const baseGroundingSchema = sourceGroundingSchema.extend({
 
 // Cada pasaje pertenece a una sola fuente. La concatenación conserva incluso
 // los espacios y saltos de línea que suelen perderse al volver a escribirla.
-export function indexBaseQuotes(sources: GenerationSource[]) {
+export function indexSourceQuotes(sources: GenerationSource[]) {
   const quotes: { sourceId: string; text: string }[] = [];
   for (const source of sources) {
     let start = 0;
@@ -86,7 +86,7 @@ export function indexBaseQuotes(sources: GenerationSource[]) {
   return quotes;
 }
 
-export function resolveBaseGrounding(candidate: z.infer<typeof baseGroundingSchema>, claims: string[], quotes: ReturnType<typeof indexBaseQuotes>): SourceGrounding {
+export function resolvePassageGrounding(candidate: z.infer<typeof indexedPassageGroundingSchema>, claims: string[], quotes: ReturnType<typeof indexSourceQuotes>): SourceGrounding {
   if (!candidate.supported) return { ...candidate, citations: [] };
   return { ...candidate, citations: candidate.citations.map(({ claimIndex, quoteIndex }) => {
     const passage = quotes[quoteIndex];
@@ -152,7 +152,7 @@ export function groundingPrompt(
   output: unknown,
   citationFailure?: CourseSourceGroundingRejection,
   indexedClaims?: string[],
-  quotes?: ReturnType<typeof indexBaseQuotes>,
+  quotes?: ReturnType<typeof indexSourceQuotes>,
 ) {
   const serialized = JSON.stringify(output);
   if (serialized.length > SOURCE_GENERATION_LIMITS.outputCharacters)
@@ -181,7 +181,7 @@ export function groundingPrompt(
         ? quotes.map(({ text }, quoteIndex) => ({ quoteIndex, text }))
         : context.sources,
       output,
-      indexedClaims: context.stage === "BASE"
+      indexedClaims: quotes
         ? indexedClaims?.map((text, claimIndex) => ({ claimIndex, text }))
         : indexedClaims,
     }),

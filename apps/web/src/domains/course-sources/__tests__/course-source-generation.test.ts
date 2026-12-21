@@ -577,7 +577,7 @@ test("Base corrige una cita literal una sola vez y nunca acepta contenido sin re
 for (const stage of ["BASE", "SYLLABUS", "PLAN"] as const) {
   test(stage + " corrige solo una cita y respeta el plazo", async () => {
     const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number) =>
-      attempt === 1 ? { ...grounding, citations: [] } : stage === "BASE" ? indexedGrounding : grounding);
+      attempt === 1 ? { ...grounding, citations: [] } : stage === "PLAN" ? grounding : indexedGrounding);
     const review = (deadline: number) => current.service.attestCourseGeneration(
       current.database, { ...context, stage }, output, "modelo", deadline);
     await assert.rejects(review(Date.now()), { status: 503 });
@@ -606,7 +606,7 @@ test("Temario reescribe con el motivo del auditor y confirma únicamente módulo
   for (const finalOutcome of ["accepted", "unsupported", "invalid"] as const) {
     const reason = "El módulo 1 exige una certificación externa ausente del manual.";
     const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number) => attempt === 1 || finalOutcome === "unsupported"
-      ? { ...grounding, supported: false, explanation: reason, citations: [] } : grounding);
+      ? { ...grounding, supported: false, explanation: reason, citations: [] } : indexedGrounding);
     const recovery = load<{ attestGeneratedSyllabus: (input: {
       admin: unknown; context: generation.CourseGenerationContext; modules: SyllabusModule[]; model: string; models: string[];
       ideaCentral: string; objetivos: string[]; videoDurationPolicy: unknown; iterationContext?: string;
@@ -656,10 +656,23 @@ test("Temario reescribe con el motivo del auditor y confirma únicamente módulo
 test("los pasajes mantienen Unicode y espacios y nunca cruzan fuentes", () => {
   const first = "a".repeat(479) + "📘" + "b".repeat(60);
   const second = "Ventas  B2B\r\nentre empresas.";
-  const quotes = generation.indexBaseQuotes([{ ...source, text: first }, { ...source, id: id(8), text: second }]);
+  const quotes = generation.indexSourceQuotes([{ ...source, text: first }, { ...source, id: id(8), text: second }]);
   assert.equal(quotes[0].text.length, 479);
   assert.equal(quotes.map(q => q.text).join(""), first + second);
-  const resolved = generation.resolveBaseGrounding({ ...grounding, citations: [{ claimIndex: 0, quoteIndex: 2 }] }, [output.text], quotes);
+  const resolved = generation.resolvePassageGrounding({ ...grounding, citations: [{ claimIndex: 0, quoteIndex: 2 }] }, [output.text], quotes);
   assert.deepEqual(resolved.citations, [{ sourceId: id(8), quote: second, claim: output.text }]);
-  assert.throws(() => generation.resolveBaseGrounding(indexedGrounding, [output.text], [{ sourceId: source.id, text: "corto" }]), { groundingReason: "QUOTE_NOT_IN_SOURCE" });
+  assert.throws(() => generation.resolvePassageGrounding(indexedGrounding, [output.text], [{ sourceId: source.id, text: "corto" }]), { groundingReason: "QUOTE_NOT_IN_SOURCE" });
+});
+
+test("Temario vincula un objetivo a su pasaje original", async () => {
+  const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (_attempt: number, prompt: string) => {
+    const data = JSON.parse(prompt.split("\n").at(-1)!);
+    assert.deepEqual(data.sources, [{ quoteIndex: 0, text }]);
+    assert.deepEqual(data.indexedClaims, [{ claimIndex: 0, text: output.text }]);
+    return indexedGrounding;
+  });
+  await current.service.attestCourseGeneration(current.database, { ...context, stage: "SYLLABUS" }, [{ objective_general_ref: output.text }], "modelo");
+  const receipt = current.effects.find(item => item.name === "attest_course_source_generation");
+  assert.deepEqual(receipt?.payload.p_citations, grounding.citations);
+  assert.equal(current.calls(), 1);
 });

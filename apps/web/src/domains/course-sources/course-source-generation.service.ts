@@ -28,9 +28,9 @@ import {
 import {
   checkGenerationBudget,
   groundingPrompt,
-  baseGroundingSchema,
-  indexBaseQuotes,
-  resolveBaseGrounding,
+  indexedPassageGroundingSchema,
+  indexSourceQuotes,
+  resolvePassageGrounding,
   indexedClaimGroundingSchema,
   indexGroundingClaims,
   resolveIndexedGroundingClaims,
@@ -350,10 +350,11 @@ async function reviewCourseGeneration(
     );
     if (timeoutMs < 1000) break;
     try {
-      const indexed = context.stage === "BASE" || (context.stage === "PLAN" && citationFailure === "CLAIM_NOT_IN_OUTPUT")
+      const usePassages = context.stage === "BASE" || context.stage === "SYLLABUS";
+      const indexed = usePassages || (context.stage === "PLAN" && citationFailure === "CLAIM_NOT_IN_OUTPUT")
         ? indexGroundingClaims(output) : [];
       const claims = indexed.length ? indexed : undefined;
-      const quotes = context.stage === "BASE" && claims ? indexBaseQuotes(context.sources) : undefined;
+      const quotes = usePassages && claims ? indexSourceQuotes(context.sources) : undefined;
       const request = {
         model: resolveAiModel(model),
         prompt: groundingPrompt(context, output, citationFailure, claims, quotes),
@@ -361,7 +362,7 @@ async function reviewCourseGeneration(
         abortSignal: AbortSignal.timeout(timeoutMs),
       };
       const { object, usage } = await (quotes
-        ? generateObject({ ...request, schema: baseGroundingSchema })
+        ? generateObject({ ...request, schema: indexedPassageGroundingSchema })
         : claims ? generateObject({ ...request, schema: indexedClaimGroundingSchema })
         : generateObject({ ...request, schema: sourceGroundingSchema }));
       await recordAiSdkUsage({
@@ -375,7 +376,7 @@ async function reviewCourseGeneration(
       // Nunca forma parte del error público ni del registro operativo.
       if (!object.supported) onUnsupported?.(object.explanation);
       const candidate = quotes && claims
-        ? resolveBaseGrounding(baseGroundingSchema.parse(object), claims, quotes)
+        ? resolvePassageGrounding(indexedPassageGroundingSchema.parse(object), claims, quotes)
         : claims ? object.supported ? resolveIndexedGroundingClaims(indexedClaimGroundingSchema.parse(object), claims) : { ...object, citations: [] }
         : object;
       grounding = validateSourceGrounding(context, output, candidate);

@@ -23,3 +23,7 @@ Tras publicar `03f8a17e` en Netlify (despliegue `6b25889580fb5dc7635754e4`), el 
 - El botón superior inició la iteración 3/5. Terminó con «Validación OK» y la recarga conservó la versión nueva. Ambas acciones respondieron y la recuperación fue posible sin descartar el temario.
 - El código de iteración incorporó el temario anterior como contexto de revisión y conserva los comentarios durante la reescritura documental. Una prueba comprueba ese contexto en ambos prompts y que solo el resultado válido recibe un comprobante documental.
 - Pasaron `test:course-sources` (109 pruebas), `test:syllabus-duration`, `typecheck`, `openspec:validate` y `git diff --check`.
+
+## Ventas 101 · Primera iteración
+
+Con ff635296 en producción, Base pasó a APPROVED y conservó tres títulos y cinco objetivos al recargar. La solicitud de Temario con IA fue aceptada. No se reprodujo el error HTTP de la captura. El trabajo de la iteración 1/5 se detuvo por respaldo y citas. Se extendió a Temario la revisión por pares de índices y se validó en el cliente el mismo contrato del servidor. Pasaron 115 pruebas de fuentes, test:syllabus-duration, typecheck y ESLint de los archivos modificados.
