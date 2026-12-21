@@ -45,6 +45,31 @@ La retirada de código puede y debe ocurrir antes. Una vez desplegada, los datos
 6. Respaldar y validar los registros/objetos históricos.
 7. Aplicar la migración de purga de datos y la eliminación de objetos de storage mediante un job idempotente; nunca desde una ruta web.
 
+## Registro de avance
+
+### 2026-12-21 · Control plane del worker de escritorio (paso 3, parcial)
+
+Las rutas `/api/v1/production/remotion/**` se retiraron en `d0b18ed4` (2026-08-18). Quedaba vivo, sin ningún llamador, el código que escribía en las tablas del worker. Se retiró en un commit local sin push:
+
+- `apps/web/src/lib/server/desktop-worker-{control-plane,routes,db.types,assets,errors,job-contracts}.ts` y su prueba de contratos.
+- `apps/web/src/domains/production/render-batches/**`.
+- Seis acciones sin llamadores de `production.actions.ts`: `assembleRemotionVideoAction`, `createRemotionAssemblyBatchAction`, `getRemotionAssemblyBatchStatusAction`, `getRenderWorkerStatusAction`, `createRenderWorkerLinkCodeAction` y `revokeRenderWorkerAction`.
+
+`GET /api/v1/production/jobs/[jobId]/status` se conserva sin cambiar su contrato. Su autenticación y su lectura de `production_jobs` pasan a `apps/web/src/lib/server/production-job-status.ts`. `privileged-background-inventory.test.ts` comprueba que el worker no reaparezca.
+
+Evidencia local:
+
+- Lint en 0 errores. El baseline solo se redujo, en 11 warnings de código borrado.
+- Pasaron typecheck, ciclos (0), `db:migrations:check`, `test:security-boundaries` (110/110), `test:hybrid-production` (216/216), `test:remotion` (236/236), `test:coordinated-materials` (277/277), `test:delivery-sql` (33/33), `verify:harness`, `docs:check`, `openspec:validate` y el resto de los pasos de `verify`.
+- `production-job-status-authority.test.ts` añade 4 pruebas a `test:auth-bridge`. Una mutación que omite el filtro por organización las hace fallar por aserción.
+- `test:auth-bridge` quedó en 692/693. La única falla es previa y ajena a este cambio: `syllabus-authority-http.test` no resuelve el import `../artifacts/lib/artifact-base-validation`, agregado por `950e405a`.
+
+Pendiente:
+
+- La migración que quita `production_jobs.worker_id`, `preferred_worker_id` y `render_batch_id`.
+- La purga de `render_worker*`, `production_render_batch*`, `remotion_template_builds` y `remotion_template_previews`, tras el respaldo que exige este plan.
+- El valor histórico `final_video_source = 'desktop_worker'` se conserva en los tipos, porque identifica videos ya terminados.
+
 ## Criterios de aceptación
 
 - El ensamblaje de un video sigue abriendo `HyperframesCompositionPanel` y puede guardar, crear snapshot, aprobar y renderizar.

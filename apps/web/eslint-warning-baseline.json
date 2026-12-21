@@ -250,14 +250,12 @@
         "1bb56c6448c6bba1060e4f26a3442288ee450a0cea93896dc6b31f3cf113593d": 1,
         "21dd3551ba12214a80e46b6d03eb4473401078f4e2f870ee91c69f1e60472e90": 1,
         "32fd8522597c0be88976d454c461ee47d2f18605411d6361d008eec429feb350": 1,
-        "364703b67529c457f691984319aac9ab891f1516aef23fa677b176ae4ac8bed5": 1,
         "37cd6009ea18c99a6a4448f8133b03e9ad3e62f69b6ccc822f9d9e73d4196dca": 1,
         "41edc27c1edb718938810c8d270f1cb324ac1c83d5942c9eaa97ea2323af9dfa": 1,
         "479b40e75d59cf3abddd5a22cd7f6654c806fcb303c65a535aecc09caaf3c97f": 1,
         "4c11c5690d7ccc02f88dd3e686d51c6a3a988bb49ad3cca31e4b0361f1b4a5f2": 1,
         "5192aac20b705e6345052d0af2f921bc55fbbf1a3d236846cdfa58dd55fedb1d": 1,
         "5848187307dca282a3b9ce7dd8fc747807a0e697999e3715798572d3b84f6d16": 1,
-        "64b20d0450ce11a129983535e7aef4be0f6178d0c18b4cc12ff2b5b1ca960e35": 1,
         "6d5ea969975aeef96440313f83ba1c46e4cb0d7d32c9e9d739658de2a4266d78": 1,
         "781b823bb2d13c9f6141b3a9326a350aca285d254ed36fb4d9b6e40d7e9c5101": 1,
         "820a87419f6ffd565d98b27fb731c293dea185f9134293c974b3350a8064101b": 1,
@@ -274,9 +272,6 @@
         "dff1fc2b9d17cfb69588cd6ae445765ed8a7cdaacb49d1a9074280965a7f97eb": 1,
         "f1e4ff16c32e07ca81e6caad74ab3683446558aadd0e85a32c4665511686d2b9": 1,
         "f56d22ac4ee5951dbfd86bf4eacac41cb569bebff712a78bc140970cca146463": 1
-      },
-      "@typescript-eslint/no-unused-vars": {
-        "1ca7a1a796dadcc6b535f2ca30cfe2929623a9cf486cc8126315f919681b063d": 2
       }
     },
     "src/domains/materials/components/ComponentContentRenderer.tsx": {
@@ -1002,17 +997,6 @@
     "src/domains/production/providers/heygen/heygen.types.ts": {
       "@typescript-eslint/no-explicit-any": {
         "b24cc4edb8ed9b8fd1f7e5264ef03b8911ae8c5553f5f03773c8d7eb48259171": 2
-      }
-    },
-    "src/domains/production/render-batches/render-batch.service.ts": {
-      "@typescript-eslint/no-explicit-any": {
-        "0719c14dff81d8e77e61166def0e62508156922cea7fddfe7469a01e314541ba": 1,
-        "4dea27a00c365acdd1d01f5e33251c0df288a24900a7f08e709745fb5bffa220": 1,
-        "6ffc07ca6262165bf7738f8204feba6c1d553f905914fa07b664856f74b52d91": 1,
-        "8211d08b78af8e75da9db093f03d07759bb8256ebec8b1feb7db1d18f35193c0": 1,
-        "83358462b47f1d486dfe972516ec78de1f993b86d7666d85fd9416da232c78f7": 1,
-        "d5f57a190841f69ed830808ff3de0ccf1babd4cacd178538892660600cd1cfe6": 1,
-        "f327f3e4d1e9e8b84e586bed2d9b5eeb2c43e75a5b716ff3fb70a7afea350407": 1
       }
     },
     "src/domains/production/slides/__tests__/imported-slide-catalog.fixture.ts": {

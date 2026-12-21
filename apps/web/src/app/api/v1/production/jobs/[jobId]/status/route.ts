@@ -1,8 +1,9 @@
 import {
-  authenticateWorkerUser,
+  authenticateProductionJobReader,
+  getProductionJobStatus,
   isUuid,
-  mapWorkerError,
-} from "@/lib/server/desktop-worker-routes";
+  mapProductionJobStatusError,
+} from "@/lib/server/production-job-status";
 import { API_ERROR_CODE } from "@/lib/server/api-contract";
 import { apiErrorResponse, apiSuccessResponse } from "@/lib/server/api-response";
 import { resolveCorrelationId } from "@/lib/server/operational-logger";
@@ -16,7 +17,7 @@ interface RouteContext {
 export async function GET(request: Request, context: RouteContext) {
   const requestId = resolveCorrelationId(request.headers.get("x-request-id"));
   try {
-    const auth = await authenticateWorkerUser(request);
+    const auth = await authenticateProductionJobReader(request);
     if (!auth) {
       return apiErrorResponse({
         code: API_ERROR_CODE.authRequired,
@@ -36,9 +37,9 @@ export async function GET(request: Request, context: RouteContext) {
       });
     }
 
-    const job = await auth.service.getJobStatus(jobId, auth.organizationIds);
+    const job = await getProductionJobStatus(auth.admin, jobId, auth.organizationIds);
     return apiSuccessResponse(job, { requestId });
   } catch (error) {
-    return mapWorkerError(error, requestId);
+    return mapProductionJobStatusError(error, requestId);
   }
 }

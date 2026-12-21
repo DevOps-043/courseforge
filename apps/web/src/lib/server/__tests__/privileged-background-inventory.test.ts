@@ -647,7 +647,6 @@ test("render control-plane responses and template bundle downloads stay bounded"
   );
 
   assert.match(productionActions, /fetchProductionApiRead/);
-  assert.match(productionActions, /fetchWithDeadline/);
   assert.match(productionActions, /readJsonResponseWithLimit/);
   assert.doesNotMatch(productionActions, /\bfetch\s*\(|\.json\(\)/);
   assert.match(templateVersions, /TEMPLATE_BUNDLE_MAX_BYTES\s*=\s*10\s*\*\s*1024\s*\*\s*1024/);
@@ -665,9 +664,6 @@ test("critical material asset boundaries do not regress to any", () => {
     join(webRoot, "src", "domains", "production", "providers", "artlist.service.ts"),
     join(webRoot, "src", "domains", "production", "providers", "artlist.types.ts"),
     join(webRoot, "src", "domains", "production", "providers", "google-picker-runtime.types.ts"),
-    join(webRoot, "src", "lib", "server", "desktop-worker-assets.ts"),
-    join(webRoot, "src", "lib", "server", "desktop-worker-control-plane.ts"),
-    join(webRoot, "src", "lib", "server", "desktop-worker-job-contracts.ts"),
   ];
   const unsafeAnyPattern = /(?:\bas\s+any\b|:\s*any\b|<any>|Record<string,\s*any>)/;
   const offenders = auditedFiles.filter((path) =>
@@ -681,29 +677,33 @@ test("critical material asset boundaries do not regress to any", () => {
   );
 });
 
-test("desktop worker persistence rows do not regress to unsafe any", () => {
+test("retired desktop worker stays without routes, control plane or render batches", () => {
   const webRoot = resolve(process.cwd());
-  const controlPlaneSource = readFileSync(
+  const retiredFiles = [
     join(webRoot, "src", "lib", "server", "desktop-worker-control-plane.ts"),
-    "utf8",
-  );
-  const persistenceTypesSource = readFileSync(
+    join(webRoot, "src", "lib", "server", "desktop-worker-routes.ts"),
     join(webRoot, "src", "lib", "server", "desktop-worker-db.types.ts"),
+    join(webRoot, "src", "lib", "server", "desktop-worker-assets.ts"),
+    join(webRoot, "src", "lib", "server", "desktop-worker-errors.ts"),
+    join(webRoot, "src", "lib", "server", "desktop-worker-job-contracts.ts"),
+    join(webRoot, "src", "domains", "production", "render-batches", "render-batch.service.ts"),
+    join(webRoot, "src", "app", "api", "v1", "production", "remotion"),
+  ];
+  const revived = retiredFiles.filter((path) => existsSync(path));
+  assert.equal(revived.length, 0, `Desktop worker code reappeared: ${revived.join(", ")}`);
+
+  const productionActions = readFileSync(
+    join(webRoot, "src", "domains", "materials", "actions", "production.actions.ts"),
     "utf8",
   );
+  assert.doesNotMatch(productionActions, /\/remotion\/(?:workers|render|readiness)\b/);
+  assert.doesNotMatch(productionActions, /DesktopWorkerControlPlane|RenderBatchService/);
 
-  assert.match(controlPlaneSource, /readDatabaseRows<ProductionJobRow>/);
-  assert.match(controlPlaneSource, /readDatabaseRows<RemotionTemplateBuildRow>/);
-  assert.match(controlPlaneSource, /readDatabaseRows<RemotionTemplatePreviewRow>/);
-  assert.match(controlPlaneSource, /readDatabaseRows<RenderWorkerJobRunRow>/);
-  assert.doesNotMatch(
-    controlPlaneSource,
-    /\b(?:job|worker|build|preview|run|row|candidate)\s*:\s*any\b|const\s+claimed\s*:\s*any\[\]/,
+  const jobStatusRoute = readFileSync(
+    join(webRoot, "src", "app", "api", "v1", "production", "jobs", "[jobId]", "status", "route.ts"),
+    "utf8",
   );
-  assert.doesNotMatch(
-    persistenceTypesSource,
-    /\bas\s+any\b|:\s*any\b|<any>|Record<string,\s*any>/,
-  );
+  assert.match(jobStatusRoute, /@\/lib\/server\/production-job-status/);
 });
 
 test("SCORM parsing and transformation stay outside requests and behind signed background boundaries", () => {
