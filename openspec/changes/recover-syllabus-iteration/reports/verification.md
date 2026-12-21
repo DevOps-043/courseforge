@@ -31,3 +31,7 @@ Con ff635296 en producción, Base pasó a APPROVED y conservó tres títulos y c
 ## Objetivo vacío en cursos de comunicación
 
 Con cuatro objetivos y una quinta fila vacía, el contrato anterior rechazaba la solicitud completa. La prueba de cada ruta valida que tanto la petición del cliente como la de segundo plano envían cuatro objetivos al generador. Se comprobó la eliminación al guardar, la preservación del mínimo documental y el rechazo de cambios de texto concurrentes. Pasaron test:course-sources del workspace web (117 pruebas), test:syllabus-duration (47), test:course-delivery (170), typecheck y lint sin diferencias de línea base. Las pruebas no consumen IA ni modifican cursos reales.
+
+## Límites de edición
+
+Se verificaron en servidor ambos tipos de Base con 2, 3, 8 y 9 objetivos, más una fila vacía. Se comprobó en la interfaz el recuento de cuatro objetivos con cinco filas y los controles deshabilitados en los extremos. Pasaron las 119 pruebas de fuentes web, las 170 de entrega, test:syllabus-duration, typecheck y lint sin diferencias de línea base.

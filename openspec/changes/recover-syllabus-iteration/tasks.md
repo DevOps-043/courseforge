@@ -8,3 +8,5 @@
 - [x] Validar los campos del cliente y seleccionar citas de Temario mediante índices de afirmaciones y pasajes.
 
 - [x] Omitir objetivos vacíos en Base, en ambas rutas de generación y en la verificación de paridad y vigencia del temario.
+
+- [x] Contar objetivos no vacíos en edición y exigir entre 3 y 8 al guardar cualquier Base.

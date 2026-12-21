@@ -9,7 +9,7 @@ import { canRetryUnclaimedDocumentaryBase } from "@/domains/course-sources/cours
 import { SOURCE_GENERATION_LIMITS } from "@/domains/course-sources/course-source-generation";
 import { prepareCourseGeneration, attestCourseGeneration } from "@/domains/course-sources/course-source-generation.service";
 import { getPipelineModelSettings } from "@/lib/server/model-settings";
-import { normalizeBaseObjectives, validateArtifactBase } from "../lib/artifact-base-validation";
+import { BASE_OBJECTIVE_LIMITS, normalizeBaseObjectives, validateArtifactBase } from "../lib/artifact-base-validation";
 import { markArtifactGenerationFailed } from "../lib/artifact-generation-failure";
 import { configureCreatedArtifactDeliveryAction } from "../../course-delivery/actions/delivery-initialization.actions";
 import { validateInitialDeliveryConfig } from "../../course-delivery/lib/delivery-initialization-policy";
@@ -334,9 +334,13 @@ export async function updateArtifactContentAction(
   }).strict().safeParse(updates);
   if (!z.uuid().safeParse(artifactId).success || !parsed.success) return { success: false, error: "Los campos de edición no cumplen el contrato permitido." };
   try {
-    if (parsed.data.objetivos?.length === 0) return { success: false, error: "Conserva al menos un objetivo con texto antes de guardar la Base." };
-    if (parsed.data.objetivos && parsed.data.objetivos.length > 20) return { success: false, error: "Conserva como máximo 20 objetivos para generar el temario." };
-    if (parsed.data.objetivos?.some(value => value.length > 1000)) return { success: false, error: "Cada objetivo debe tener como máximo 1000 caracteres para generar el temario." };
+    const objectives = parsed.data.objetivos;
+    if (objectives && (objectives.length < BASE_OBJECTIVE_LIMITS.min || objectives.length > BASE_OBJECTIVE_LIMITS.max)) {
+      return { success: false, error: "Conserva entre 3 y 8 objetivos con texto antes de guardar la Base." };
+    }
+    if (objectives?.some(value => value.length > BASE_OBJECTIVE_LIMITS.characters)) {
+      return { success: false, error: "Cada objetivo debe tener como máximo 1000 caracteres para generar el temario." };
+    }
     if (JSON.stringify(parsed.data).length > SOURCE_GENERATION_LIMITS.outputCharacters) return { success: false, error: "El contenido editado supera el límite permitido." };
     const authorized = await getAuthorizedArtifactAdmin(artifactId);
     if (!authorized) return { success: false, error: "Curso no encontrado o sin permiso de edición." };

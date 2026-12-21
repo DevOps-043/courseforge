@@ -445,6 +445,6 @@ API/Remotion legacy, solo si se usa `apps/api`:
 
 ## Revisión de Base en Architect
 
-Al editar Base, vaciar un objetivo equivale a quitarlo al guardar. Los cursos históricos omiten las filas vacías al contar, generar y revisar módulos en ambas rutas de Temario. Se conservan el orden, el mínimo documental y la comprobación de vigencia de los objetivos con texto.
+El editor de Base permite añadir y quitar objetivos. Al guardar exige de 3 a 8 objetivos con texto de hasta 1000 caracteres cada uno. Vaciar un objetivo equivale a quitarlo al guardar. Los cursos históricos omiten las filas vacías al contar, generar y revisar módulos en ambas rutas de Temario. Se conservan el orden, el mínimo documental y la comprobación de vigencia de los objetivos con texto.
 
 Al generar o editar una Base documental se verifica la salida completa. Desde la primera revisión, el auditor selecciona por índice las frases citables de Base o Temario y los pasajes que las respaldan. El servidor recupera el texto literal y el identificador de cada fuente. Un índice inexistente admite un único reintento de cita. El rechazo identifica la sección cuando existe una etiqueta reconocida. El autor conserva la edición para corregirla. Véase [recuperación documental](../../openspec/changes/recover-documentary-base-grounding/specs/documentary-base-recovery/spec.md).
