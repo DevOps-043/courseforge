@@ -23,6 +23,10 @@ F2.1/F2.2 (TD-28) avanzan con reproducción de ambos órdenes de la carrera en
 PostgreSQL aislado y un contrato de reserva por revisión. La corrección y sus
 resultados se conservan en el [OpenSpec de publicación atómica](../../openspec/changes/atomic-publication-reservation/reports/verification.md).
 
+F1.4 (TD-06) conserva un inventario verificable y congela la composición y
+contenido de los grupos ambiguos. La comparación requiere historial y esquema
+efectivo por ambiente. Véase el [OpenSpec de conciliación](../../openspec/changes/reconcile-sql-migration-history/design.md).
+
 **Cierre funcional actual — 2026-11-05:** F1.3.c.3.c.7.b.2.c.2 cerrado localmente:
 las siete acciones de ajustes exigen identidad/tenant vigentes y revisión local
 para escribir; sin fallback de rol global o cookie. Autoridad 657/657 y contrato

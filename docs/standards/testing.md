@@ -39,6 +39,9 @@ Estado: vigente. Actualizado: 2026-10-15.
   reutilizan esa compuerta. La prueba del arnés detecta la retirada de cualquiera
   de esas cuatro suites. CI ejecuta además `test:delivery-sql`,
   `test:tenant-authority-sql` y `test:publication-sql` con PGlite aislado.
+- Historial SQL: `npm run db:migrations:check` valida versiones y huellas de
+  los grupos históricos ambiguos. `npm run --silent db:migrations:inventory`
+  genera el inventario local para el cotejo por ambiente. [Procedimiento de conciliación](../../openspec/changes/reconcile-sql-migration-history/design.md).
 - Audio: npm run test:audio-processing; workers opcionales tienen pruebas propias.
 - El CI conserva QA visual, compliance, build y audit adicionales a verify:pr.
 - Las suites de producto compilan con tsc y ejecutan Node desde .tmp; no usar

@@ -1,0 +1,28 @@
+{
+  "colisiones": {
+    "20240117": {
+      "20240117_create_artifacts.sql": "539f2548452fc5dcdf2fba82092b76a1d1ec3131e7360abdecc7244a361fa1d1",
+      "20240117_create_instructional_plans.sql": "536c860dd7334aeecbc4c21f8eea3a8d4c2984d73ce47c218834380f92f756dd",
+      "20240117_create_storage.sql": "db859cb3a97eeab6c87cb0b69dd14f2c8cf599ea1e9e11bec111c0c07917d85c",
+      "20240117_create_system_prompts.sql": "f1ed35b49d780a30870ff9bdc46fd1775e9fcfd8aeb3e0eaee7d7d35339036c0",
+      "20240117_fix_enum_states.sql": "b59797a013a0ca3d69c6c76563c86afbd95605be25b5e645bc38787e41d5330e",
+      "20240117_fix_rls_syllabus.sql": "aaeb0fcbe09e64091503c7b6fae453cd3c9dd645d6a9078be1c0f8fc866180cd",
+      "20240117_update_artifact_states.sql": "6ac2c5c6745c14f2715a5c196b4f737e791efcf675480c04d6ff05b4232c61cb"
+    },
+    "20260721120000": {
+      "20260721120000_add_remotion_template_editable_layers.sql": "2519c69be61b60cbf2207893bba1eed3e92c62f631ea2a9d31bbff15e967bbb0",
+      "20260721120000_use_openai_for_curation_defaults.sql": "28a556e8022ae288ddc4a556ac7cf9d5ca015e8d2ca86d4bc3b827aad2a27c2b"
+    },
+    "20260825120000": {
+      "20260825120000_add_organization_assembly_branding.sql": "7b7a3dc0e28ff0ff8b82ef7362045be2abd3dbf554012dead9b70aa3ec24e46e",
+      "20260825120000_expand_hyperframes_media_delivery_limits.sql": "5398f45111a851d7782ead5c7bb09fcc527d0477a91d207cc4a24297232119cc"
+    },
+    "20260826120000": {
+      "20260826120000_create_production_automation_runs.sql": "f7cd2610a21e7750d7aacdcc59c8194fe61fbf0fe7cb0a1eee815768305a5eb4",
+      "20260826120000_patch_material_component_assets.sql": "e77bf14eeda18c91806b8e3ea842a5da31f0c706a3c5dae9bda3e12fdc49914e"
+    }
+  },
+  "volcados": [
+    "BD.sql"
+  ]
+}

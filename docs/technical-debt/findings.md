@@ -37,7 +37,7 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 | TD-26 | Vulnerabilidad potencial condicionada | P1 | 4/2/3/1/3 | Rama insegura reproducida con dependencias simuladas; explotación no demostrada | 2–5 d / media |
 | TD-28 | Defecto de concurrencia | P1 | 3/2/2/2/3 | Carrera reproducida en SQL aislado; corrección local, aceptación desplegada pendiente | 2–4 d / media |
 | TD-08 | Deuda de QA / fallo local de compuerta | P1 | 3/1/3/3/2 | verify falla en ESLint local; CI limpio por verificar | 1–3 d / media |
-| TD-06 | Deuda de datos/despliegue | P1 | 3/1/3/2/3 | Cuatro grupos de versiones duplicadas y tres SQL sin versión admitidos | 3–8 d / baja |
+| TD-06 | Deuda de datos/despliegue | P1 | 3/1/3/2/3 | Cuatro colisiones fijadas por huella; conciliación y reconstrucción pendientes | 3–8 d / baja |
 | TD-27 | Deuda de límites / disponibilidad | P2 | 3/3/3/2/2 | Dos parsers consumen 64 KiB para rechazar 1 KiB | 2–4 d / media |
 | TD-29 | Defecto condicionado por volumen | P2 | 2/2/2/2/2 | Agregaciones sin paginar; límite REST efectivo desconocido | 2–4 d / media |
 | TD-30 | Defecto de manejo de errores | P2 | 2/2/2/2/2 | Errores de consultas convertidos a cero/vacío | 1–3 d / alta |
@@ -177,8 +177,17 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 
 ## TD-06 — Reproducibilidad del historial SQL aún condicionada
 
+- **Seguimiento 2026-12-21:** `db:migrations:check` verifica los 13 archivos de
+  los cuatro grupos históricos, su pertenencia exacta y el SHA-256 normalizado
+  a LF. Entre los 241 archivos actuales solo `BD.sql` es un volcado sin versión.
+  `db:migrations:inventory` exporta metadatos y huellas para conciliar cada
+  ambiente. La primera migración cronológica requiere `artifacts` y falla con
+  `42P01` en PGlite vacío. El control de integridad queda implantado en local;
+  la línea base ejecutable y la conciliación efectiva requieren evidencia de
+  cada ambiente. [Matriz y procedimiento](../../openspec/changes/reconcile-sql-migration-history/design.md) ·
+  [Evidencia local](../../openspec/changes/reconcile-sql-migration-history/reports/verification.md).
 - **Estándar:** engineering-practices §5; no renombrar colisiones sin reconciliar.
-- **Hecho revalidado:** `scripts/check-migration-versions.mjs:8–36` admite cuatro
+- **Hecho al corte original:** `scripts/check-migration-versions.mjs` admitía cuatro
   grupos duplicados (20240117: siete archivos; 20260721120000, 20260825120000 y
   20260826120000: dos cada uno) y tres dumps sin versión. Guard aprobado con 214 SQL.
   Pasar el guard congela deuda, no prueba reset ni equivalencia del esquema aplicado.

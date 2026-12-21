@@ -1,70 +1,67 @@
-import { readdir } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 
-const migrationsDirectory = resolve(process.cwd(), "supabase", "migrations");
+const directorio = resolve(process.cwd(), "supabase", "migrations");
+const lineaBase = JSON.parse(await readFile(new URL("./quality/migration-history-baseline.json", import.meta.url), "utf8"));
+const mostrarInventario = process.argv.length === 3 && process.argv[2] === "--inventario";
+if (process.argv.length !== 2 && !mostrarInventario) {
+  console.error("Uso: node scripts/check-migration-versions.mjs [--inventario]");
+  process.exit(1);
+}
 
-// These collisions predate this guard. Renaming them is unsafe until every
-// deployed schema_migrations table has been reconciled (TD-06).
-const grandfatheredDuplicateVersions = new Map([
-  ["20240117", new Set([
-    "20240117_create_artifacts.sql",
-    "20240117_create_instructional_plans.sql",
-    "20240117_create_storage.sql",
-    "20240117_create_system_prompts.sql",
-    "20240117_fix_enum_states.sql",
-    "20240117_fix_rls_syllabus.sql",
-    "20240117_update_artifact_states.sql",
-  ])],
-  ["20260721120000", new Set([
-    "20260721120000_add_remotion_template_editable_layers.sql",
-    "20260721120000_use_openai_for_curation_defaults.sql",
-  ])],
-  ["20260825120000", new Set([
-    "20260825120000_add_organization_assembly_branding.sql",
-    "20260825120000_expand_hyperframes_media_delivery_limits.sql",
-  ])],
-  ["20260826120000", new Set([
-    "20260826120000_create_production_automation_runs.sql",
-    "20260826120000_patch_material_component_assets.sql",
-  ])],
-]);
+const archivos = (await readdir(directorio)).filter(archivo => archivo.toLowerCase().endsWith(".sql")).sort();
+const grupos = new Map();
+const volcados = [];
+const errores = [];
 
-const grandfatheredUnversionedSql = new Set(["BD.sql", "BDSoflia.sql", "BD_target.sql"]);
-const sqlFiles = (await readdir(migrationsDirectory))
-  .filter((name) => name.toLowerCase().endsWith(".sql"))
-  .sort();
-const filesByVersion = new Map();
-const violations = [];
-
-for (const fileName of sqlFiles) {
-  const version = /^(\d{8}|\d{14})_/.exec(fileName)?.[1];
+for (const archivo of archivos) {
+  const version = /^(\d{8}|\d{14})_/.exec(archivo)?.[1];
   if (!version) {
-    if (!grandfatheredUnversionedSql.has(fileName)) {
-      violations.push(`SQL sin versión: ${fileName}`);
-    }
+    if (lineaBase.volcados.includes(archivo)) volcados.push(archivo);
+    else errores.push(`SQL sin versión: ${archivo}`);
     continue;
   }
-  const versionFiles = filesByVersion.get(version) || [];
-  versionFiles.push(fileName);
-  filesByVersion.set(version, versionFiles);
+  if (!grupos.has(version)) grupos.set(version, []);
+  grupos.get(version).push(archivo);
 }
 
-for (const [version, fileNames] of filesByVersion) {
-  if (fileNames.length < 2) continue;
-  const expectedFiles = grandfatheredDuplicateVersions.get(version);
-  const matchesGrandfatheredSet =
-    expectedFiles?.size === fileNames.length &&
-    fileNames.every((fileName) => expectedFiles.has(fileName));
-  if (!matchesGrandfatheredSet) {
-    violations.push(`Versión duplicada ${version}: ${fileNames.join(", ")}`);
+async function huella(archivo) {
+  const sql = await readFile(resolve(directorio, archivo), "utf8");
+  return createHash("sha256").update(sql.replaceAll("\r\n", "\n")).digest("hex");
+}
+
+for (const [version, nombres] of grupos) {
+  if (nombres.length > 1 && !Object.hasOwn(lineaBase.colisiones, version)) {
+    errores.push(`Versión duplicada ${version}: ${nombres.join(", ")}`);
   }
 }
+for (const [version, grupo] of Object.entries(lineaBase.colisiones)) {
+  const registrados = Object.keys(grupo).sort();
+  const actuales = grupos.get(version) ?? [];
+  if (registrados.length !== actuales.length || registrados.some((nombre, indice) => nombre !== actuales[indice])) {
+    errores.push(`Grupo histórico ${version} cambiado: se esperaban ${registrados.join(", ")}; encontrados ${actuales.join(", ") || "ninguno"}.`);
+    continue;
+  }
+  for (const archivo of registrados) {
+    if (await huella(archivo) !== grupo[archivo]) errores.push(`Contenido histórico cambiado: ${archivo}`);
+  }
+}
+for (const archivo of lineaBase.volcados) {
+  if (!volcados.includes(archivo)) errores.push(`Volcado histórico ausente: ${archivo}`);
+}
 
-if (violations.length > 0) {
-  console.error("Migration version guard failed:\n" + violations.map((item) => `- ${item}`).join("\n"));
+if (errores.length) {
+  console.error("Control de migraciones rechazado:\n" + errores.map(error => `- ${error}`).join("\n"));
   process.exitCode = 1;
+} else if (mostrarInventario) {
+  const migraciones = [];
+  for (const [version, nombres] of grupos) {
+    for (const archivo of nombres) {
+      migraciones.push({ version, archivo, sha256: await huella(archivo), versionAmbigua: nombres.length > 1 });
+    }
+  }
+  console.log(JSON.stringify({ migraciones, volcadosExcluidos: volcados }, null, 2));
 } else {
-  console.log(
-    `Migration version guard passed (${sqlFiles.length} SQL files; historical collisions frozen).`,
-  );
+  console.log(`Control de migraciones aprobado (${archivos.length} archivos SQL; colisiones históricas intactas).`);
 }
