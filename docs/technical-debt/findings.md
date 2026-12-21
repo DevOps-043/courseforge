@@ -52,6 +52,14 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 
 ## TD-26 — Cookies de presentación como autoridad de fallback
 
+- **Seguimiento publicación (2026-12-21):** el lector de paquetes ya vive en el
+  dominio de servidor y comprueba el artefacto por organización antes de leer
+  datos derivados. Se retiraron dos Server Actions privilegiadas sin consumidor
+  (lectura completa y escritura alternativa del borrador). Las rutas comprueban
+  congruencia de actor y rol revisor explícito antes de consultar el artefacto;
+  el refresco de videos conserva autorización por recurso. Se comprobaron
+  regresiones de rol y filtro tenant. [Evidencia](../../openspec/changes/tenant-authorization-authority/reports/context-publication-authority.md).
+  TD-26 sigue abierto para otros consumidores y permisos efectivos.
 - **Seguimiento posterior al corte:** en curso. F1.1 definió el contrato y F1.2
   corrigió el resolver con aceptación local; los helpers privilegiados (F1.3),
   permisos SQL y aceptación de ambiente permanecen pendientes. El tablero vigente

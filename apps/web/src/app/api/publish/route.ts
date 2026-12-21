@@ -1,14 +1,14 @@
 import { assertCourseSourcePublication, assertNoPrivateSourceReferences } from "@/domains/course-sources/course-source-publication";
 import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
-import { getPublicationData } from '@/app/admin/artifacts/[id]/publish/actions';
+import { readPublicationData } from '@/domains/publication/publication-data.server';
 import { buildPublicationPayload } from '@/domains/publication/lib/publication-payload';
 import { createClient } from '@/utils/supabase/server';
 import {
     getAuthenticatedUser,
     getAuthorizedArtifactAdminForTenant,
-    getServiceRoleClient,
 } from '@/lib/server/artifact-action-auth';
+import { REVIEWER_ROLE_SET } from '@/lib/pipeline-constants';
 import { resolveActiveTenantContext } from '@/lib/server/tenant-context';
 import { authorizationUnavailableResponse } from '@/lib/server/authorization-unavailable-response';
 import { publishRequestSchema } from '@/domains/publication/publication.schemas';
@@ -54,10 +54,13 @@ export async function POST(request: Request) {
             return apiErrorResponse({ code: API_ERROR_CODE.authRequired, message: 'No autorizado.', requestId: correlationId, status: 401 });
         }
 
-        const admin = getServiceRoleClient();
         const tenant = await resolveActiveTenantContext();
         if (!tenant) {
             return apiErrorResponse({ code: API_ERROR_CODE.tenantForbidden, message: 'Empresa no válida o no autorizada.', requestId: correlationId, status: 403 });
+        }
+
+        if (tenant.userId !== authenticatedUser.userId || !REVIEWER_ROLE_SET.has(tenant.platformRole || '')) {
+            return apiErrorResponse({ code: API_ERROR_CODE.roleForbidden, message: 'Falta de permisos. Solo Arquitectos y Admins pueden publicar.', requestId: correlationId, status: 403 });
         }
 
         const authorized = await getAuthorizedArtifactAdminForTenant(
@@ -68,9 +71,7 @@ export async function POST(request: Request) {
             return apiErrorResponse({ code: API_ERROR_CODE.resourceNotFound, message: 'Artefacto no encontrado para esta empresa.', requestId: correlationId, status: 404 });
         }
 
-        if (tenant.platformRole === 'CONSTRUCTOR') {
-            return apiErrorResponse({ code: API_ERROR_CODE.roleForbidden, message: 'Falta de permisos. Solo Arquitectos y Admins pueden publicar.', requestId: correlationId, status: 403 });
-        }
+        const { admin } = authorized;
         const workspace = await readDeliveryWorkspace(admin, artifactId, tenant.organizationId);
         const block = publicationModeBlock(workspace.document.config.mode, mode, hybridOutboxEnabled());
         if (block) {
@@ -79,7 +80,7 @@ export async function POST(request: Request) {
         const hybrid = mode === 'HYBRID';
 
         const { request: publicationRequest, lessons, artifact, materialsPackage } =
-            await getPublicationData(artifactId, tenant.organizationId);
+            await readPublicationData(admin, artifactId, tenant.organizationId);
 
         if (!publicationRequest || publicationRequest.status !== 'READY') {
             return apiErrorResponse({ code: API_ERROR_CODE.conflict, message: "El curso no está en estado 'READY' para publicar. Guarda el borrador primero.", requestId: correlationId, status: 409 });
@@ -112,7 +113,7 @@ export async function POST(request: Request) {
         try {
             if (hybrid) {
                 hybridEnvelope = hybridOutboxPayloadSchema.parse(await prepareHybridPublication({
-                    artifactId, publicationId: randomUUID(), publicationRevision, readPublication: getPublicationData,
+                    artifactId, publicationId: randomUUID(), publicationRevision,
                 }));
             }
         } catch (error) {

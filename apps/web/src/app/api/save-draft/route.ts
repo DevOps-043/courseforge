@@ -4,8 +4,8 @@ import { savePublicationDraftRequestSchema } from '@/domains/publication/publica
 import {
     getAuthenticatedUser,
     getAuthorizedArtifactAdminForTenant,
-    getServiceRoleClient,
 } from '@/lib/server/artifact-action-auth';
+import { REVIEWER_ROLE_SET } from '@/lib/pipeline-constants';
 import { resolveActiveTenantContext } from '@/lib/server/tenant-context';
 import { authorizationUnavailableResponse } from '@/lib/server/authorization-unavailable-response';
 import { API_ERROR_CODE, parseJsonRequest } from '@/lib/server/api-contract';
@@ -35,10 +35,13 @@ export async function POST(request: Request) {
             return apiErrorResponse({ code: API_ERROR_CODE.authRequired, message: 'No autorizado.', requestId, status: 401 });
         }
 
-        const admin = getServiceRoleClient();
         const tenant = await resolveActiveTenantContext();
         if (!tenant) {
             return apiErrorResponse({ code: API_ERROR_CODE.tenantForbidden, message: 'Empresa no válida o no autorizada.', requestId, status: 403 });
+        }
+
+        if (tenant.userId !== authenticatedUser.userId || !REVIEWER_ROLE_SET.has(tenant.platformRole || '')) {
+            return apiErrorResponse({ code: API_ERROR_CODE.roleForbidden, message: 'Falta de permisos. Solo Arquitectos y Admins pueden guardar para publicación.', requestId, status: 403 });
         }
 
         const authorized = await getAuthorizedArtifactAdminForTenant(artifactId, tenant);
@@ -46,9 +49,7 @@ export async function POST(request: Request) {
             return apiErrorResponse({ code: API_ERROR_CODE.resourceNotFound, message: 'Artefacto no encontrado para esta empresa.', requestId, status: 404 });
         }
 
-        if (tenant.platformRole === 'CONSTRUCTOR') {
-            return apiErrorResponse({ code: API_ERROR_CODE.roleForbidden, message: 'Falta de permisos. Solo Arquitectos y Admins pueden guardar para publicación.', requestId, status: 403 });
-        }
+        const { admin } = authorized;
 
         const { data: existingRequest, error: existingRequestError } = await admin
             .from('publication_requests')

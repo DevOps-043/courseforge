@@ -11,14 +11,13 @@ import { hybridCapabilityInput, negotiateHybridPublication } from "./lib/hybrid-
 import { HYBRID_ASSET_MAX_BYTES, HYBRID_LEGACY_PACKAGE_MAX_BYTES } from "./contracts/hybrid-publication-preparation";
 import { hybridThumbnailPath } from "./contracts/hybrid-publication-package";
 import { getThumbnailUploadExtension, THUMBNAIL_UPLOAD_MAX_BYTES } from "./thumbnail-upload-policy";
-import type { PublicationDataResult } from "./types/publication.types";
+import { readPublicationData } from "./publication-data.server";
 
 /** Prepara el snapshot del outbox desde lectores de servidor. La intención se asigna antes de encolar. */
 export async function prepareHybridPublication(input: {
   artifactId: string;
   publicationId: string;
   publicationRevision: number;
-  readPublication: (artifactId: string, organizationId: string) => Promise<PublicationDataResult>;
 }) {
   const { artifactId, publicationId, publicationRevision } = input;
   const { admin, tenant } = await requireDeliveryAccess(artifactId, true);
@@ -30,7 +29,7 @@ export async function prepareHybridPublication(input: {
     throw new Error("Aprueba el recorrido, los materiales y los documentos vigentes antes de preparar la publicación.");
   }
   await assertAcademyMaterialsCurrent(admin, artifactId);
-  const publication = await input.readPublication(artifactId, tenant.organizationId);
+  const publication = await readPublicationData(admin, artifactId, tenant.organizationId);
   if (!publication.request || publication.request.status !== "READY" || publication.request.upstream_dirty) {
     throw new Error("Revisa el formulario de publicación para el contenido vigente.");
   }

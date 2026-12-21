@@ -1,5 +1,26 @@
 ## ADDED Requirements
 
+### Requirement: Autoridad de lectura y escritura para publicación
+
+Las rutas de borrador y publicación SHALL comprobar identidad, actor, rol revisor
+vigente y propiedad del artefacto antes de leer o escribir mediante service-role.
+La preparación de paquetes SHALL usar un lector interno de servidor con un cliente
+y organización previamente autorizados. El refresco de videos SHALL validar el
+curso en la organización activa antes de consultar materiales.
+
+#### Scenario: Actor o rol incompatible
+- **WHEN** la identidad autenticada no coincide con el actor del tenant o el rol no es revisor
+- **THEN** la ruta responde 403 sin consultar el artefacto ni acceder al paquete
+
+#### Scenario: Artefacto ajeno
+- **WHEN** el artefacto no pertenece a la organización autorizada
+- **THEN** el lector y el refresco rechazan el acceso antes de consultar materiales, lecciones o publicación
+
+#### Scenario: Preparación de publicación válida
+- **WHEN** el actor revisor y el curso están autorizados
+- **THEN** las preparaciones NEXUS e híbrida usan el cliente de servidor y la organización verificados
+- **AND** conservan el contrato existente del paquete y la reserva
+
 ### Requirement: Biblioteca de plantillas con autoridad vigente
 La biblioteca de slides MUST resolver la organización exclusivamente mediante
 autoridad vigente y no consultar clientes privilegiados desde claims o cookies

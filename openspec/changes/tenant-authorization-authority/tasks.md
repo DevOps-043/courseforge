@@ -5,6 +5,9 @@ la deuda al 100 %. El corte .7.b.2.c.2 termina el arreglo de ajustes ya iniciado
 las demás unidades conservan su deuda pendiente y no continúan automáticamente.
 Los cierres locales no equivalen a aceptación productiva ni cierre de TD-26.
 
+El 2026-12-21 se autorizó retomar los hallazgos P1 por unidades verificables y
+commits locales. La aceptación desplegada continúa pendiente de autorización.
+
 | Unidad | Hallazgo | Responsable | Estado | HEAD base | Evidencia | Siguiente paso |
 |---|---|---|---|---|---|---|
 | F1.1 | TD-26 | Codex | cerrado | 37dcf7dc | reports/context-F1.1.md | F1.2: implementar resolver |
@@ -80,3 +83,4 @@ Los cierres locales no equivalen a aceptación productiva ni cierre de TD-26.
 - [x] F1.3.c.3.c.7.b.1: creación/recuperación de render y compensación (aceptación local).
 - [ ] F1.3.c.3.c.7.b.2: clasificar y corregir rutas independientes restantes/adaptadores.
 - [ ] Acreditar permisos reales de escritura de roles, RLS y ambiente antes de cierre TD-26.
+- [x] Seguimiento F1.3 de publicación: retirar acciones privilegiadas sin consumidor, proteger lectura de paquete y comprobar rol revisor antes de efectos.

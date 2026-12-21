@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { load } from "./source-test-loader";
+import { REVIEWER_ROLE_SET } from "../../../lib/pipeline-constants";
 
 const authErrors = load<typeof import("../../../lib/server/auth-identity-error")>("src/lib/server/auth-identity-error.ts");
 const tenantErrors = load<typeof import("../../../lib/server/tenant-context-error")>("src/lib/server/tenant-context-error.ts");
@@ -30,28 +31,52 @@ const routes = [
   { name: "publish", file: "src/app/api/publish/route.ts", body: { artifactId: id } },
   { name: "admin/users", file: "src/app/api/admin/users/route.ts", body: { id, email: "actor@example.invalid", role: "ADMIN" } },
 ];
-function fixture(file: string, failureAt: string, failure: unknown, mode: "NEXUS" | "HYBRID" | "SYNCHRONOUS" = "NEXUS", hybridEnabled = true) {
+function fixture(file: string, failureAt: string, failure: unknown, mode: "NEXUS" | "HYBRID" | "SYNCHRONOUS" = "NEXUS", hybridEnabled = true,
+  access: { role?: string | null; actor?: string; artifactMissing?: boolean; permitida?: boolean } = {}) {
   let effects = 0;
   let errorLogs = 0;
+  let artifactConsultations = 0;
+  let lecturasPaquete = 0;
+  const guardados: unknown[] = [];
+  const rutasRevalidadas: string[] = [];
   const fail = (stage: string) => { if (stage === failureAt) throw failure; };
   const forbiddenEffect = () => { effects++; throw new Error("Efecto inesperado después de denegar acceso"); };
+  const clienteAutorizado = { from: (tabla: string) => {
+    if (!access.permitida) return forbiddenEffect();
+    assert.equal(tabla, "publication_requests");
+    const query = {
+      select() { return query; },
+      eq(campo: string, valor: string) { assert.equal(campo, "artifact_id"); assert.equal(valor, id); return query; },
+      async maybeSingle() { return { data: null, error: null }; },
+      async upsert(datos: unknown) { guardados.push(datos); return { error: null }; },
+    };
+    return query;
+  } };
   const route = load<{ POST(request: Request): Promise<Response> }>(file, {
     "@/utils/supabase/server": { createClient: async () => ({}) },
     "@supabase/supabase-js": { createClient: forbiddenEffect },
-    "next/cache": { revalidatePath: forbiddenEffect },
+    "next/cache": { revalidatePath: (ruta: string) => { if (!access.permitida) return forbiddenEffect(); rutasRevalidadas.push(ruta); } },
     "@/lib/server/artifact-action-auth": {
       getAuthenticatedUser: async () => { fail("identity"); return { userId: id }; },
       getServiceRoleClient: () => ({ from: forbiddenEffect }),
-      getAuthorizedArtifactAdminForTenant: async () => { fail("artifact"); return { artifact: { id }, admin: {} }; },
+      getAuthorizedArtifactAdminForTenant: async () => {
+        artifactConsultations++; fail("artifact");
+        return access.artifactMissing ? null : { artifact: { id }, admin: clienteAutorizado };
+      },
     },
-    "@/lib/server/tenant-context": { resolveActiveTenantContext: async () => { fail("tenant"); return { organizationId: id, userId: id, platformRole: "ADMIN" }; } },
+    "@/lib/server/tenant-context": { resolveActiveTenantContext: async () => { fail("tenant"); return { organizationId: id, organizationSlug: "empresa", userId: access.actor ?? id, platformRole: access.role === undefined ? "ADMIN" : access.role }; } },
+    "@/lib/pipeline-constants": { REVIEWER_ROLE_SET },
     "@/lib/server/authorization-unavailable-response": unavailable,
     "@/lib/server/api-contract": contract,
     "@/lib/server/api-response": responses,
     "@/lib/server/operational-logger": { resolveCorrelationId: () => "request-prueba", createOperationalLogger: () => ({ error() { errorLogs++; }, warn() {} }) },
     "@/lib/server/env": { getSofliaInboxEnv: forbiddenEffect },
     "@/domains/publication/publication.schemas": schemas,
-    "@/app/admin/artifacts/[id]/publish/actions": { getPublicationData: forbiddenEffect },
+    "@/domains/publication/publication-data.server": { readPublicationData: async (admin: unknown, artifactId: string, organizationId: string) => {
+      if (!access.permitida) return forbiddenEffect();
+      assert.equal(admin, clienteAutorizado); assert.equal(artifactId, id); assert.equal(organizationId, id);
+      lecturasPaquete++; return { request: null };
+    } },
     "@/domains/publication/lib/publication-payload": { buildPublicationPayload: forbiddenEffect },
     "@/domains/publication/hybrid-publication.service": { prepareHybridPublication: forbiddenEffect },
     "@/domains/publication/lib/hybrid-publication-transport.server": { HybridPublicationHttpError: transport.HybridPublicationHttpError },
@@ -66,7 +91,8 @@ function fixture(file: string, failureAt: string, failure: unknown, mode: "NEXUS
     "@/domains/course-delivery/lib/delivery-publication-block": deliveryMode,
     "@/lib/server/background-function-client": { dispatchBackgroundFunctionJson: forbiddenEffect },
   });
-  return { route, effects: () => effects, errorLogs: () => errorLogs };
+  return { route, effects: () => effects, errorLogs: () => errorLogs, artifactConsultations: () => artifactConsultations,
+    lecturasPaquete: () => lecturasPaquete, guardados, rutasRevalidadas };
 }
 describe("errores HTTP de autoridad en publicación y usuarios", () => {
   for (const route of routes) {
@@ -121,5 +147,123 @@ describe("errores HTTP de autoridad en publicación y usuarios", () => {
       assert.equal((await response.json()).code, "CONFLICT");
       assert.equal(f.effects(), 0);
     }
+  });
+  it("publicación exige un rol revisor y congruencia del actor antes de consultar el artefacto", async () => {
+    for (const route of routes.filter(route => route.name !== "admin/users")) {
+      for (const access of [{ role: "CONSTRUCTOR" }, { role: null }, { role: "DESCONOCIDO" }, { actor: "otro-actor" }]) {
+        const f = fixture(route.file, "none", null, "NEXUS", true, access);
+        const response = await f.route.POST(new Request("https://example.invalid", { method: "POST", body: JSON.stringify(route.body) }));
+        assert.equal(response.status, 403);
+        assert.equal(f.artifactConsultations(), 0);
+        assert.equal(f.effects(), 0);
+      }
+      const f = fixture(route.file, "none", null, "NEXUS", true, { artifactMissing: true });
+      assert.equal((await f.route.POST(new Request("https://example.invalid", { method: "POST", body: JSON.stringify(route.body) }))).status, 404);
+      assert.equal(f.artifactConsultations(), 1);
+      assert.equal(f.effects(), 0);
+    }
+  });
+  it("el revisor autorizado conserva el guardado y la lectura mediante el cliente validado", async () => {
+    const guardar = fixture(routes[0].file, "none", null, "NEXUS", true, { role: "ARQUITECTO", permitida: true });
+    assert.equal((await guardar.route.POST(new Request("https://example.invalid", { method: "POST", body: JSON.stringify(routes[0].body) }))).status, 200);
+    assert.equal(guardar.guardados.length, 1);
+    assert.equal((guardar.guardados[0] as { artifact_id: string }).artifact_id, id);
+    assert.deepEqual(guardar.rutasRevalidadas, [`/admin/artifacts/${id}/publish`, `/empresa/admin/artifacts/${id}/publish`, `/admin/artifacts/${id}`, `/empresa/admin/artifacts/${id}`]);
+    const publicar = fixture(routes[1].file, "none", null, "NEXUS", true, { role: "ADMIN", permitida: true });
+    assert.equal((await publicar.route.POST(new Request("https://example.invalid", { method: "POST", body: JSON.stringify(routes[1].body) }))).status, 409);
+    assert.equal(publicar.lecturasPaquete(), 1);
+    assert.equal(publicar.effects(), 0);
+  });
+});
+
+describe("frontera de datos de publicación", () => {
+  const organization = "organizacion-autorizada";
+  function lector(artifact: object | null) {
+    const consultas: string[] = [];
+    const filtros: Record<string, unknown> = {};
+    const admin = {
+      from(tabla: string) {
+        consultas.push(tabla);
+        const query = {
+          select() { return query; },
+          eq(campo: string, valor: unknown) { if (tabla === "artifacts") filtros[campo] = valor; return query; },
+          async single() { assert.equal(tabla, "artifacts"); return { data: artifact, error: null }; },
+          async maybeSingle() { return { data: null, error: null }; },
+        };
+        return query;
+      },
+    };
+    const service = load<typeof import("../../../domains/publication/publication-data.server")>("src/domains/publication/publication-data.server.ts", {
+      "server-only": {}, "./lib/publication-payload-builders": {}, "../materials/lib/material-component-versions": {},
+      "../production/hyperframes/hyperframes-final-video.service": {},
+      "../course-delivery/services/academy-scope.server": { readAcademyScope: async (_admin: unknown, artifactId: string, organizationId: string) => {
+        assert.equal(artifactId, id); assert.equal(organizationId, organization); consultas.push("alcance-academy"); return { lessonIds: [] };
+      } },
+      "../course-delivery/lib/academy-scope": {},
+    });
+    return { consultas, filtros, leer: () => service.readPublicationData(admin as never, id, organization) };
+  }
+  it("acota el artefacto por organización antes de leer datos derivados", async () => {
+    for (const artefacto of [null, { id, organization_id: "ajena" }]) {
+      const f = lector(artefacto);
+      await assert.rejects(f.leer(), /Artefacto no encontrado/);
+      assert.deepEqual(f.consultas, ["artifacts"]);
+      assert.deepEqual(f.filtros, { id, organization_id: organization });
+    }
+    const f = lector({ id, organization_id: organization, idea_central: "Curso", descripcion: "Descripción" });
+    const resultado = await f.leer();
+    assert.equal(resultado.artifact.id, id);
+    assert.deepEqual(f.consultas, ["artifacts", "materials", "alcance-academy", "publication_requests"]);
+  });
+  it("la Server Action solo expone el refresco autorizado de videos", async () => {
+    let tenantAutorizado = false;
+    let cursoAutorizado = false;
+    let lecturas = 0;
+    const cliente = {};
+    const acciones = load<typeof import("../../admin/artifacts/[id]/publish/actions")>("src/app/admin/artifacts/[id]/publish/actions.ts", {
+      "@/lib/server/tenant-context": { resolveActiveTenantContext: async () => tenantAutorizado ? { organizationId: organization } : null },
+      "@/lib/server/artifact-action-auth": { getAuthorizedArtifactAdminForTenant: async () => cursoAutorizado ? { admin: cliente } : null },
+      "@/domains/publication/publication-data.server": { readPublicationVideoLessons: async (admin: unknown, artifactId: string, organizationId: string) => {
+        assert.equal(admin, cliente); assert.equal(artifactId, id); assert.equal(organizationId, organization);
+        lecturas++; return { success: true, lessons: [] };
+      } },
+    });
+    assert.deepEqual(Object.keys(acciones), ["refreshProductionVideos"]);
+    assert.equal((await acciones.refreshProductionVideos(id)).success, false);
+    tenantAutorizado = true;
+    assert.equal((await acciones.refreshProductionVideos(id)).success, false);
+    assert.equal(lecturas, 0);
+    cursoAutorizado = true;
+    assert.equal((await acciones.refreshProductionVideos(id)).success, true);
+    assert.equal(lecturas, 1);
+  });
+  it("la preparación híbrida usa su propia autorización de revisor para leer el paquete", async () => {
+    const cliente = {};
+    let autorizado = false;
+    let lecturas = 0;
+    const preparar = load<typeof import("../../../domains/publication/hybrid-publication.service")>("src/domains/publication/hybrid-publication.service.ts", {
+      sharp: {}, "../course-delivery/services/delivery-access": { requireDeliveryAccess: async (artefacto: string, revision: boolean) => {
+        assert.equal(artefacto, id); assert.equal(revision, true);
+        if (!autorizado) throw new Error("Acceso denegado");
+        return { admin: cliente, tenant: { organizationId: organization } };
+      } },
+      "../course-delivery/services/academy-scope.server": { assertAcademyMaterialsCurrent: async () => {} },
+      "../course-delivery/services/delivery-repository": { readDeliveryWorkspace: async () => ({ document: { config: { mode: "HYBRID" } } }), readDeliveryContext: async () => ({}) },
+      "../course-delivery/services/delivery-readiness": { deliveryReadiness: () => ({ documentsReady: true }) },
+      "../course-delivery/config/delivery-enabled": { deliveryEnabled: () => true },
+      "../course-sources/course-source-publication": {}, "./lib/hybrid-publication-payload": {},
+      "./lib/hybrid-publication-asset.server": {}, "./lib/hybrid-publication-transport.server": {},
+      "./contracts/hybrid-publication-preparation": {}, "./contracts/hybrid-publication-package": {}, "./thumbnail-upload-policy": {},
+      "./publication-data.server": { readPublicationData: async (admin: unknown, artifactId: string, organizationId: string) => {
+        assert.equal(admin, cliente); assert.equal(artifactId, id); assert.equal(organizationId, organization);
+        lecturas++; return { request: null };
+      } },
+    });
+    const solicitud = { artifactId: id, publicationId: id, publicationRevision: 1 };
+    await assert.rejects(preparar.prepareHybridPublication(solicitud), /Acceso denegado/);
+    assert.equal(lecturas, 0);
+    autorizado = true;
+    await assert.rejects(preparar.prepareHybridPublication(solicitud), /Revisa el formulario/);
+    assert.equal(lecturas, 1);
   });
 });
