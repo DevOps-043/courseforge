@@ -105,3 +105,21 @@ interleaving obsoleto. No se repitió la publicación para perseguir un resultad
 **Pendiente:** ensayo controlado donde cambie el borrador entre la lectura y la
 reserva, con HTTP 409 correlacionado y evidencia de despacho único. Requiere un
 mecanismo de coordinación de QA que no desactive las guardas ni use SQL de escritura.
+
+## Inventario final después del ensayo
+
+Se repitió el SELECT histórico, acotado a ambas organizaciones QA:
+
+```sql
+select p.id, p.artifact_id, p.status, p.publish_step
+from public.publication_requests p
+join public.artifacts a on a.id=p.artifact_id
+where a.organization_id in ('550e8400-e29b-41d4-a716-446655440000',
+                            'd82656f8-f0d2-4ab2-bc5a-58930d387647')
+  and p.publish_step in ('QUEUED','RUNNING') and p.status <> 'READY'
+order by p.artifact_id,p.id;
+```
+
+**Observado literal:** `0 rows`, `Success. No rows returned`. No se modificaron
+filas históricas. Este predicado no clasifica DRAFT/SENT como incoherente ni
+acredita el estado del curso en Academy.
