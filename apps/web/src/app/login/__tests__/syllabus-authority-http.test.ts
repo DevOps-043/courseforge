@@ -11,7 +11,8 @@ const responses = load<typeof import("../../../lib/server/api-response")>("src/l
 const logger = { createOperationalLogger: () => ({ warn() {}, error() {}, info() {} }), resolveCorrelationId: () => "solicitud-test" };
 const mapper = load("src/lib/server/authorization-unavailable-response.ts", { "./auth-identity-error": authErrors, "./tenant-context-error": tenantErrors, "./api-contract": contract, "./api-response": responses, "./operational-logger": logger });
 const documents = load<typeof import("../../../domains/syllabus/syllabus-source-documents")>("src/domains/syllabus/syllabus-source-documents.ts");
-const generation = load("src/domains/syllabus/syllabus-generation-request.schema.ts", { "./syllabus-source-documents": documents });
+const baseValidation = load<typeof import("../../../domains/artifacts/lib/artifact-base-validation")>("src/domains/artifacts/lib/artifact-base-validation.ts");
+const generation = load("src/domains/syllabus/syllabus-generation-request.schema.ts", { "./syllabus-source-documents": documents, "../artifacts/lib/artifact-base-validation": baseValidation });
 const management = load("src/domains/syllabus/syllabus-management-request.schema.ts");
 const importSchema = load("src/domains/syllabus/import/syllabus-import.schema.ts");
 class ImportError extends Error { constructor(message: string, readonly status: number) { super(message); } }
