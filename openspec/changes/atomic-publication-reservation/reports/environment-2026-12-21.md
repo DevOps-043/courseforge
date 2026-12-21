@@ -1,5 +1,10 @@
 # Preflight de ambiente y bloqueo de TD-28
 
+**Continuación posterior:** el usuario aplicó ambas migraciones en el orden
+requerido. El [postflight de catálogo y permisos](postflight-2026-12-21.md)
+resultó Aceptado y resuelve AMB-HYB-01 en ese alcance. El corte inicial siguiente
+se conserva como evidencia histórica; no representa el catálogo actual.
+
 Fecha: 2026-12-21. Commit desplegado:
 `5d3063334bd538cba56c9b388c1eb5c91169d5c1`.
 [Deploy publicado de Courseforge](https://app.netlify.com/projects/soflia-coursegen/deploys/6b2970007c8fc93b87fce103).
