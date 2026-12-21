@@ -146,6 +146,80 @@ describe("autoridad del detalle de artefactos", () => {
   });
 });
 
+describe("autoridad del listado de artefactos", () => {
+  function listadoFixture() {
+    const tenant: TenantContext = {
+      userId: "actor", organizationId: "propia", organizationSlug: "empresa",
+      organizationRole: "member", platformRole: "CONSTRUCTOR",
+    };
+    const estado = { tenant: tenant as TenantContext | null };
+    const consultas: Array<{ tabla: string; filtros: Array<[string, unknown]> }> = [];
+    let clientes = 0;
+    const filas: Record<string, unknown[]> = {
+      artifacts: [{ id: "curso", created_by: "autora", idea_central: "Curso" }],
+      profiles: [{ id: "autora", username: "Autora", email: null }],
+      materials: [],
+    };
+    const listado = load<typeof import("../../admin/artifacts/artifacts-page-data")>("src/app/admin/artifacts/artifacts-page-data.ts", {
+      "@/utils/auth/platform-role": { normalizePlatformRole },
+      "@/lib/server/tenant-context": {
+        resolveActiveTenantContext: async () => estado.tenant,
+        resolveTenantContextByOrganizationId: async (organizacion: string) =>
+          estado.tenant?.organizationId === organizacion ? estado.tenant : null,
+      },
+      "./artifacts-list.utils": { isStandaloneAssemblyArtifact: () => false },
+      "@/utils/supabase/server": { createClient: async () => {
+        clientes++;
+        return { from(tabla: string) {
+          const consulta = { tabla, filtros: [] as Array<[string, unknown]> };
+          consultas.push(consulta);
+          const query = {
+            select: () => query, order: () => query,
+            eq: (campo: string, valor: unknown) => { consulta.filtros.push([campo, valor]); return query; },
+            in: (campo: string, valor: unknown) => { consulta.filtros.push([campo, valor]); return query; },
+            then: (resolver: (valor: unknown) => unknown) => Promise.resolve({ data: filas[tabla], error: null }).then(resolver),
+          };
+          return query;
+        } };
+      } },
+    });
+    return {
+      estado, consultas, clientes: () => clientes,
+      cargar: (opciones?: { activeOrganizationId?: string; onlyCurrentUser?: boolean }) => listado.loadArtifactsPageData(opciones),
+    };
+  }
+
+  it("sin membresía, organización ajena o rol no consulta ni lista artefactos", async () => {
+    const f = listadoFixture();
+    const vacio = { currentUserId: null, artifactsWithProfiles: [] };
+    assert.deepEqual(JSON.parse(JSON.stringify(await f.cargar({ activeOrganizationId: "ajena" }))), vacio);
+    f.estado.tenant!.platformRole = null;
+    assert.deepEqual(JSON.parse(JSON.stringify(await f.cargar())), vacio);
+    f.estado.tenant = null;
+    assert.deepEqual(JSON.parse(JSON.stringify(await f.cargar({ onlyCurrentUser: true }))), vacio);
+    assert.equal(f.clientes(), 0);
+    assert.equal(f.consultas.length, 0);
+  });
+
+  it("lista solo artefactos de la organización vigente con el actor del contexto", async () => {
+    const f = listadoFixture();
+    const datos = await f.cargar({ activeOrganizationId: "propia", onlyCurrentUser: true });
+    assert.equal(datos.currentUserId, "actor");
+    assert.equal(datos.artifactsWithProfiles[0].profiles?.username, "Autora");
+    assert.deepEqual(JSON.parse(JSON.stringify(f.consultas)), [
+      { tabla: "artifacts", filtros: [["organization_id", "propia"], ["created_by", "actor"]] },
+      { tabla: "profiles", filtros: [["id", ["autora"]]] },
+      { tabla: "materials", filtros: [["artifact_id", ["curso"]]] },
+    ]);
+  });
+
+  it("las rutas sin organización explícita filtran por la organización activa verificada", async () => {
+    const f = listadoFixture();
+    await f.cargar();
+    assert.deepEqual(JSON.parse(JSON.stringify(f.consultas[0])), { tabla: "artifacts", filtros: [["organization_id", "propia"]] });
+  });
+});
+
 describe("eliminación de artefactos", () => {
   const artifactId = "40000000-0000-4000-8000-000000000001";
   const organizationId = "50000000-0000-4000-8000-000000000001";

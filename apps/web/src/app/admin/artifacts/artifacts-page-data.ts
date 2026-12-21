@@ -1,5 +1,6 @@
 import { createClient } from "@/utils/supabase/server";
-import { getActiveOrganizationId, getAuthBridgeUser } from "@/utils/auth/session";
+import { normalizePlatformRole } from "@/utils/auth/platform-role";
+import { resolveActiveTenantContext, resolveTenantContextByOrganizationId } from "@/lib/server/tenant-context";
 import type { Artifact } from "./artifacts-list.types";
 import { isStandaloneAssemblyArtifact } from "./artifacts-list.utils";
 
@@ -132,27 +133,25 @@ export async function loadArtifactsPageData(options?: {
   activeOrganizationId?: string | null;
   onlyCurrentUser?: boolean;
 }) {
+  // La membresía y el rol vigentes del actor se resuelven en servidor antes de
+  // cualquier consulta; sin ellos no hay listado ni consulta sin organización.
+  const tenant = options?.activeOrganizationId
+    ? await resolveTenantContextByOrganizationId(options.activeOrganizationId)
+    : await resolveActiveTenantContext();
+  if (!tenant || !normalizePlatformRole(tenant.platformRole)) {
+    return { currentUserId: null, artifactsWithProfiles: [] };
+  }
+  const currentUserId = tenant.userId;
   const supabase = await createClient();
-  const activeOrgId =
-    options?.activeOrganizationId ?? (await getActiveOrganizationId());
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  const bridgeUser = !user ? await getAuthBridgeUser() : null;
-  const currentUserId = user?.id || bridgeUser?.id || null;
 
   let query = supabase
     .from("artifacts")
     .select(ARTIFACTS_LIST_SELECT)
+    .eq("organization_id", tenant.organizationId)
     .order("created_at", { ascending: false });
 
-  if (options?.onlyCurrentUser && currentUserId) {
+  if (options?.onlyCurrentUser) {
     query = query.eq("created_by", currentUserId);
-  }
-
-  if (activeOrgId) {
-    query = query.eq("organization_id", activeOrgId);
   }
 
   const { data: artifactsData } = await query;

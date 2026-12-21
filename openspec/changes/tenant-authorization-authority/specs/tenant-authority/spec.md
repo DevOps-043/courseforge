@@ -1,5 +1,22 @@
 ## ADDED Requirements
 
+### Requirement: Autoridad del listado de artefactos
+
+El listado de artefactos SHALL resolver la membresía y el rol vigentes del actor
+antes de crear el cliente de consulta. SHALL filtrar siempre por la organización
+verificada, también en las rutas sin organización explícita, y SHALL tomar el
+actor de ese mismo contexto para el filtro de autoría.
+
+#### Scenario: Contexto insuficiente para listar
+
+- **WHEN** no existe una membresía vigente para la organización solicitada o falta el rol
+- **THEN** se devuelve un listado vacío sin actor y no se crea cliente ni se consulta
+
+#### Scenario: Ruta sin organización explícita
+
+- **WHEN** el portal no indica organización
+- **THEN** la consulta usa la organización activa verificada y nunca se ejecuta sin filtro de organización
+
 ### Requirement: Autoridad del detalle de artefactos
 
 El detalle de un artefacto SHALL resolver el rol y la membresía vigentes antes
