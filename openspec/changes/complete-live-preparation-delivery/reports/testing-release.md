@@ -31,3 +31,5 @@ Netlify confirmó el deploy c88078d4 de Engine QA el 2026-11-07. Publicó 28 fun
 Las cinco pruebas de delivery-generation.test.ts pasaron localmente. Cubren reanudación, corrección editorial híbrida, respaldo, continuación por tiempo y pérdida de reserva al cancelar. Se simulan el proveedor y la persistencia.
 
 El conjunto de impartición pasó las 220 pruebas, incluida la exclusión de fallos previos en la continuación firmada. Typecheck y lint pasaron sin nuevas advertencias. Se verificaron enlaces y OpenSpec.
+
+La sesión siguiente quedó en cola y una reserva posterior no inició el intento. Se añadió el despacho remoto salvo en desarrollo explícito y la recuperación de reservas vencidas. Pasaron las 221 pruebas de impartición, con entornos simulados de desarrollo y sin indicadores, además de la comprobación de tipos y lint sin diferencias.

@@ -38,3 +38,8 @@ El sistema MUST continuar las sesiones pendientes cuando una ejecución con prog
 #### Scenario: Rechazo editorial
 - **WHEN** el material contiene avisos internos y queda tiempo para corregirlo
 - **THEN** se permite una corrección con nueva validación editorial y documental antes de guardar.
+
+#### Scenario: Despacho remoto y recuperación
+- **WHEN** el entorno no es desarrollo local explícito
+- **THEN** el trabajo espera la respuesta del despacho HTTP firmado antes de salir, incluso sin indicadores de entorno.
+- **AND** si vence la reserva, la consulta muestra una pausa recuperable y la reanudación comprueba que la misma reserva siga vencida.

@@ -4,6 +4,7 @@ import { backgroundGuardFailureResponse, methodNotAllowedResponse, parseVerified
 import { createServiceRoleClient } from "./shared/bootstrap";
 import { executeDeliveryRun } from "../../src/domains/course-delivery/services/delivery-generation";
 import { deliveryFailureSummary } from "../../src/domains/course-delivery/lib/delivery-failure-summary";
+import { shouldDispatchBackgroundInProcess } from "../../src/lib/server/background-request-environment";
 import { dispatchBackgroundFunctionJson } from "../../src/lib/server/background-function-client";
 import { createOperationalLogger } from "../../src/lib/server/operational-logger";
 
@@ -19,9 +20,13 @@ export const handler: Handler = async event => {
     const result = await executeDeliveryRun(createServiceRoleClient(), parsed.data.runId, undefined, parsed.data.remaining);
     if (result.status === "QUEUED") {
       stage = "redespacho";
+      // Una función desplegada puede congelarse en cuanto devuelve la respuesta.
+      const local = shouldDispatchBackgroundInProcess({
+        hasLocalHandler: true, netlify: process.env.NETLIFY, nodeEnv: process.env.NODE_ENV,
+      });
       await dispatchBackgroundFunctionJson("course-delivery-background", { runId: result.runId, remaining: result.remaining }, {
         fallbackError: "El reintento quedó en cola. Actualiza el estado para reanudar si no comienza.",
-        localHandlerLoader: async () => ({ handler }),
+        localHandlerLoader: local ? async () => ({ handler }) : undefined,
       });
     }
     return jsonResponse({ success: result.status !== "FAILED", ...result }, result.status === "FAILED" ? 503 : 200);

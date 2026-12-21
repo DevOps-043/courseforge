@@ -13,3 +13,4 @@
 Evidencia: [reporte](reports/implementation.md). No se archiva hasta integrar y realizar la validación operativa.
 
 - [x] 2.7 Continuar materiales pendientes de Hub por presupuesto y verificar la corrección editorial y la cancelación.
+- [x] 2.8 Esperar el despacho firmado en funciones desplegadas y permitir la recuperación de reservas vencidas.

@@ -65,6 +65,10 @@ async function readLatestDeliveryRun(admin: SupabaseClient, artifactId: string, 
     .select("id,operation,status,units,last_error,lease_expires_at,retry_units,expected_revision").eq("artifact_id", artifactId).eq("organization_id", organizationId)
     .order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (error) throw new Error("No se pudo leer el progreso de impartición.");
+  // Proyectar la pausa sin modificar la reserva. RESUME vuelve a comprobarla en el servidor.
+  if (data?.status === "RUNNING" && data.lease_expires_at && Date.parse(data.lease_expires_at) < Date.now()) {
+    return { ...data, status: "PAUSED", last_error: "Venció el tiempo de ejecución. Reanuda los pendientes para continuar desde la última sesión guardada." };
+  }
   return data;
 }
 /**
@@ -151,9 +155,10 @@ export async function executeDeliveryCommand(artifactId: string, input: z.infer<
   if (run.expected_revision !== workspace.revision) throw new Error("Las entradas cambiaron. Cancela esta ejecución e inicia una nueva.");
   const stale = run.status === "RUNNING" && run.lease_expires_at && Date.parse(run.lease_expires_at) < Date.now();
   if (!["PAUSED", "FAILED", "QUEUED"].includes(run.status) && !stale) throw new Error("La ejecución sigue activa o ya terminó.");
-  const { data: queued, error: queueError } = await admin.from("course_delivery_runs").update({ status: "QUEUED", lease_token: null, lease_expires_at: null, last_error: null })
-    .eq("id", run.id).eq("status", run.status).eq("expected_revision", workspace.revision)
-    .select("id").maybeSingle();
+  const resume = admin.from("course_delivery_runs").update({ status: "QUEUED", lease_token: null, lease_expires_at: null, last_error: null })
+    .eq("id", run.id).eq("status", run.status).eq("expected_revision", workspace.revision);
+  if (stale) resume.eq("lease_expires_at", run.lease_expires_at);
+  const { data: queued, error: queueError } = await resume.select("id").maybeSingle();
   if (queueError || !queued) throw new Error("Otra solicitud modificó la ejecución.");
   try {
     await dispatch(run.id);

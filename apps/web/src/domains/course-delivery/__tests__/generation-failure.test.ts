@@ -7,6 +7,9 @@ import { materialGenerationError } from "../../../lib/material-generation-error"
 import { sourceGroundingFailure } from "../../course-sources/course-source-error";
 import { deliveryFailureSummary } from "../lib/delivery-failure-summary";
 
+import { shouldDispatchBackgroundInProcess } from "../../../lib/server/background-request-environment";
+const dispatchEnvironment = { "../../src/lib/server/background-request-environment": { shouldDispatchBackgroundInProcess } };
+
 const silentLogger = { "../../src/lib/server/operational-logger": { createOperationalLogger: () => ({ error() {}, info() {}, warn() {} }) } };
 
 test("ambos flujos conservan los cuatro motivos específicos sin exponer citas ni el mensaje privado", () => {
@@ -48,27 +51,28 @@ test("el diagnóstico conserva las categorías de validación, contexto y provee
 });
 
 test("el handler informa el resultado del worker y vuelve a despachar los reintentos en cola", async () => {
-  for (const status of ["FAILED", "COMPLETED", "PAUSED", "NOT_CLAIMED", "QUEUED"]) {
+  for (const local of [false, true]) for (const status of ["FAILED", "COMPLETED", "PAUSED", "NOT_CLAIMED", "QUEUED"]) {
     const dispatched: unknown[] = [];
     const { handler } = load<{ handler: (event: { httpMethod: string }) => Promise<{ statusCode: number; body: string }> }>("netlify/functions/course-delivery-background.ts", {
+      ...dispatchEnvironment,
       "./shared/http": {
         parseVerifiedBackgroundBody: async () => ({ runId: "10000000-0000-4000-8000-000000000001" }),
         jsonResponse: (body: unknown, statusCode = 200) => ({ statusCode, body: JSON.stringify(body) }),
       },
       "./shared/bootstrap": { createServiceRoleClient: () => ({}) },
-      "../../src/lib/server/background-function-client": { dispatchBackgroundFunctionJson: async (name: string, payload: { runId: string }, options: { localHandlerLoader: () => Promise<{ handler: unknown }> }) => {
-        dispatched.push({ name, runId: payload.runId, handler: (await options.localHandlerLoader()).handler });
+      "../../src/lib/server/background-function-client": { dispatchBackgroundFunctionJson: async (name: string, payload: { runId: string; remaining: string[] }, options: { localHandlerLoader?: () => Promise<{ handler: unknown }> }) => {
+        dispatched.push({ name, runId: payload.runId, remaining: payload.remaining, handler: (await options.localHandlerLoader?.())?.handler });
       } },
       "../../src/domains/course-delivery/services/delivery-generation": {
-        executeDeliveryRun: async () => ({ status, runId: "run" }),
+        executeDeliveryRun: async () => ({ status, runId: "run", remaining: ["cuarta"] }),
       },
       "../../src/domains/course-delivery/lib/delivery-failure-summary": { deliveryFailureSummary },
       ...silentLogger,
-    });
+    }, { process: { env: local ? { NODE_ENV: "development" } : {} } });
     const response = await handler({ httpMethod: "POST" });
     assert.equal(response.statusCode, status === "FAILED" ? 503 : 200);
     assert.equal(JSON.parse(response.body).success, status !== "FAILED");
-    assert.deepEqual(dispatched, status === "QUEUED" ? [{ name: "course-delivery-background", runId: "run", handler }] : []);
+    assert.deepEqual(dispatched, status === "QUEUED" ? [{ name: "course-delivery-background", runId: "run", remaining: ["cuarta"], handler: local ? handler : undefined }] : []);
   }
 });
 
@@ -85,6 +89,7 @@ test("el handler registra el fallo de ejecución y de redespacho con runId y sin
   for (const scenario of ["ejecucion", "redespacho"] as const) {
     const records: Array<{ component: string; base: Record<string, unknown>; event: string; error: unknown; context: Record<string, unknown> }> = [];
     const { handler } = load<{ handler: (event: { httpMethod: string }) => Promise<{ statusCode: number; body: string }> }>("netlify/functions/course-delivery-background.ts", {
+      ...dispatchEnvironment,
       "./shared/http": {
         parseVerifiedBackgroundBody: async () => ({ runId }),
         jsonResponse: (body: unknown, statusCode = 200) => ({ statusCode, body: JSON.stringify(body) }),
@@ -102,7 +107,7 @@ test("el handler registra el fallo de ejecución y de redespacho con runId y sin
         error: (event: string, error: unknown, context: Record<string, unknown> = {}) => { records.push({ component, base, event, error, context }); },
         info() {}, warn() {},
       }) },
-    });
+    }, { process: { env: { NETLIFY: "true" } } });
     const response = await handler({ httpMethod: "POST" });
     assert.equal(response.statusCode, 503);
     const logged = JSON.parse(JSON.stringify(records)) as typeof records;

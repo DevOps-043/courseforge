@@ -235,3 +235,12 @@ test("el panel interpreta cada respuesta: error, recarga, ejecución o snapshot 
   assert.deepEqual(read({ ok: false, result: { message: "Sin permiso." } }), { kind: "error", message: "Sin permiso." });
   assert.deepEqual(read({ ok: false, result: null }), { kind: "error", message: DELIVERY_READ_ERROR });
 });
+
+test("el sondeo permite recuperar una reserva vencida sin modificar la ejecución", async () => {
+  const run = { ...running, lease_expires_at: "2000-01-01T00:00:00Z" };
+  const { service } = progressService({ revision: 4, mode: "HYBRID", run });
+  const progress = JSON.parse(JSON.stringify(await service.deliveryProgress(ARTIFACT)));
+  assert.equal(progress.run.status, "PAUSED");
+  assert.match(progress.run.last_error, /Reanuda/);
+  assert.equal(run.status, "RUNNING");
+});

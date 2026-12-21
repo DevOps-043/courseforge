@@ -109,6 +109,7 @@ No se modificaron .env, credenciales ni configuración remota. La ausencia de mi
 
 ## Recuperación y reversión
 
+- Solo el desarrollo local explícito permite encadenar sesiones en memoria. En Netlify se espera la respuesta del envío HTTP firmado. Si una ejecución pierde su proceso, al vencer la reserva el panel muestra la pausa y habilita Reanudar pendientes. La consulta no modifica datos y el servidor verifica la reserva antes de recuperar el trabajo.
 - Los planes de sesión reciben minutos exactos, vínculos permitidos y lecciones compartidas obligatorias calculados desde el recorrido. Una respuesta que incumple esquema o reglas del plan permite una corrección dentro del presupuesto. Se vuelven a ejecutar todos los validadores y la revisión de respaldo antes de guardar. Si falla de nuevo, INVALID_OUTPUT muestra el motivo sin incluir contenido privado y conserva la versión anterior.
 - Para probar modelos o prompts recién guardados, cancela únicamente la ejecución fallida y genera una nueva. Reanudar pendientes conserva la instantánea original; el texto «Configuración para nuevas ejecuciones» no acredita el modelo usado por una ejecución anterior.
 - La revisión documental comprueba afirmaciones, explicaciones y soluciones contra la evidencia aprobada. Las consignas, los casos identificados como hipotéticos y las plantillas vacías pueden ser creaciones didácticas. Los hechos o pasos técnicos que incluyan siguen sujetos a revisión.
