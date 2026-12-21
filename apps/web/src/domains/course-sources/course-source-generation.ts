@@ -126,14 +126,20 @@ export function groundingPrompt(
       : context.stage === "PLAN"
         ? `${PLAN_SOURCE_RULES} Evalúa como afirmaciones de dominio solo los hechos y soluciones que el plan enseña o da por válidos. Una consigna de práctica o un umbral del quiz no necesita una cita. Las afirmaciones centrales sobre el tema sí deben tener respaldo. Acepta paráfrasis y simulaciones explícitas que apliquen el procedimiento documentado. Si rechazas el plan, identifica en explanation la lección o actividad, el campo y la afirmación que necesita corrección, sin transcribir las fuentes.`
         : context.stage === "BASE"
-          ? `${BASE_SOURCE_RULES} No exijas citas para decisiones de autoría o diseño editorial que no introduzcan hechos sobre el tema. Comprueba las afirmaciones factuales de todos los campos, incluidas las promesas de beneficios. Acepta las paráfrasis cuyo significado esté respaldado; solo las citas deben coincidir literalmente. Si rechazas Base, identifica en explanation qué campo y qué afirmación requieren corrección y por qué, sin transcribir las fuentes. Para claim copia literalmente una frase de un único campo, sin etiquetas JSON ni numeración añadida.`
+          ? `${BASE_SOURCE_RULES} No exijas citas para decisiones de autoría o diseño editorial que no introduzcan hechos sobre el tema. Comprueba las afirmaciones factuales de todos los campos, incluidas las promesas de beneficios. Acepta las paráfrasis cuyo significado esté respaldado; solo las citas deben coincidir literalmente. Si rechazas Base, inicia explanation con [NOMBRES], [OBJETIVOS] o [DESCRIPCION] según la sección afectada. Identifica qué campo y qué afirmación requieren corrección y por qué, sin transcribir las fuentes.`
           : `${SYLLABUS_SOURCE_RULES} Comprueba los temas y las afirmaciones de dominio incluso cuando están en un objetivo o título. Acepta paráfrasis y objetivos didácticos de práctica que aplican el contenido documentado. No exijas citas para estimaciones de tiempo ni numeración, que son metadatos curriculares. Si rechazas, identifica en explanation el módulo, la lección y la afirmación concreta que debe corregirse, sin transcribir las fuentes.`,
     "Con supported=true entrega una o más citas representativas para cubrir las afirmaciones centrales. En cada cita, copia sourceId exactamente y usa una subcadena continua del texto de la fuente para quote. Conserva puntuación y espacios. No parafrasees la cita ni uses puntos suspensivos. Con supported=false devuelve citations vacío. Explica el motivo sin repetir texto privado.",
     indexedClaims
       ? "Cada claimIndex es el índice, comenzando en cero, de una afirmación de indexedClaims cuyo significado esté respaldado directamente por quote. Usa indexedClaims únicamente para elegir la afirmación citada; audita todos los campos de output."
       : "Para claim copia una subcadena literal continua de un solo campo de salida, sin etiquetas, numeración añadida ni cambios de puntuación.",
     citationFailure ? `Corrige el fallo de la revisión anterior (${citationFailure}). Verifica coincidencia literal antes de responder. Si la salida carece de sustento, devuelve supported=false.` : "",
-    JSON.stringify({ sources: context.sources, output, indexedClaims }),
+    JSON.stringify({
+      sources: context.sources,
+      output,
+      indexedClaims: context.stage === "BASE"
+        ? indexedClaims?.map((text, claimIndex) => ({ claimIndex, text }))
+        : indexedClaims,
+    }),
   ].filter(Boolean).join("\n");
 }
 
@@ -163,7 +169,10 @@ export function validateSourceGrounding(
       409,
       "La salida contiene una referencia privada y no se puede guardar ni publicar.",
     );
-  if (!parsed.supported) throw groundingRejection("UNSUPPORTED_OUTPUT");
+  if (!parsed.supported) {
+    const section = context.stage === "BASE" ? /^\[(NOMBRES|OBJETIVOS|DESCRIPCION)\]/.exec(parsed.explanation)?.[1] : undefined;
+    throw new CourseSourceError(409, "La revisión detectó contenido sin respaldo suficiente en las fuentes.", "UNSUPPORTED_OUTPUT", undefined, section);
+  }
   if (!parsed.citations.length) throw groundingRejection("MISSING_CITATIONS");
   for (const citation of parsed.citations) {
     const source = context.sources.find((item) => item.id === citation.sourceId);

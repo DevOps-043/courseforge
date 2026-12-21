@@ -77,6 +77,9 @@ test("Plan recupera una cita parafraseada usando el texto exacto del campo selec
 
 test("Base documental alinea redacción y auditoría para evitar promesas externas sin relajar el respaldo", () => {
   const base = { ...context, stage: "BASE" as const };
+  assert.throws(() => generation.validateSourceGrounding(base, output, {
+    supported: false, explanation: "[OBJETIVOS] dato privado", citations: [],
+  }), { baseSection: "OBJETIVOS", groundingReason: "UNSUPPORTED_OUTPUT", message: /^La revisión detectó contenido sin respaldo suficiente en las fuentes\.$/ });
   const drafting = generation.courseSourcePrompt(base);
   const audit = generation.groundingPrompt(base, output);
   for (const prompt of [drafting, audit]) {
@@ -526,11 +529,39 @@ test("cursos históricos no reciben snapshots; política vacía y revisión pend
 });
 
 
+const indexedGrounding = { ...grounding, citations: [{ sourceId: source.id, quote: text, claimIndex: 0 }] };
+
+test("Ventas 101 selecciona una frase de Base desde la primera revisión y conserva su texto literal", async () => {
+  const base = { ...context, stage: "BASE" as const, sources: [{ ...source, text: "La venta B2B se realiza entre empresas." }] };
+  const objective = "Identificar la venta entre empresas.";
+  const draft = { nombres: ["Ventas 101"], objetivos: [objective], descripcion: { texto: "Curso introductorio de ventas." } };
+  const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (_attempt: number, prompt: string) => {
+    const data = JSON.parse(prompt.split("\n").at(-1)!);
+    assert.deepEqual(data.output, draft);
+    assert.deepEqual(data.indexedClaims[1], { claimIndex: 1, text: objective });
+    return { ...grounding, citations: [{ sourceId: source.id, quote: base.sources[0].text, claimIndex: 1 }] };
+  });
+  await current.service.attestCourseGeneration(current.database, base, draft, "modelo");
+  assert.equal(current.calls(), 1);
+  const receipt = current.effects.find(item => item.name === "attest_course_source_generation");
+  assert.deepEqual(receipt?.payload.p_citations, [{ sourceId: source.id, quote: base.sources[0].text, claim: objective }]);
+});
+
+test("Base rechaza índices inexistentes aun después del único reintento", async () => {
+  const current = fixture("DOCUMENTS_ONLY", true, [], undefined, {
+    ...grounding, citations: [{ sourceId: source.id, quote: text, claimIndex: 9 }],
+  });
+  await assert.rejects(current.service.attestCourseGeneration(current.database, { ...context, stage: "BASE" }, output, "modelo"),
+    { groundingReason: "CLAIM_NOT_IN_OUTPUT" });
+  assert.equal(current.calls(), 2);
+  assert.equal(current.effects.some(item => item.name === "attest_course_source_generation"), false);
+});
+
 test("Base corrige una cita literal una sola vez y nunca acepta contenido sin respaldo", async () => {
   const base = { ...context, stage: "BASE" as const };
   const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number, prompt: string) => {
     if (attempt === 2) assert.match(prompt, /QUOTE_NOT_IN_SOURCE/);
-    return attempt === 1 ? { ...grounding, citations: [{ ...grounding.citations[0], quote: "Una cita sin coincidencia literal." }] } : grounding;
+    return attempt === 1 ? { ...indexedGrounding, citations: [{ ...indexedGrounding.citations[0], quote: "Una cita sin coincidencia literal." }] } : indexedGrounding;
   });
   await current.service.attestCourseGeneration(current.database, base, output, "modelo");
   assert.equal(current.calls(), 2);
@@ -544,7 +575,7 @@ test("Base corrige una cita literal una sola vez y nunca acepta contenido sin re
 for (const stage of ["BASE", "SYLLABUS", "PLAN"] as const) {
   test(stage + " corrige solo una cita y respeta el plazo", async () => {
     const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number) =>
-      attempt === 1 ? { ...grounding, citations: [] } : grounding);
+      attempt === 1 ? { ...grounding, citations: [] } : stage === "BASE" ? indexedGrounding : grounding);
     const review = (deadline: number) => current.service.attestCourseGeneration(
       current.database, { ...context, stage }, output, "modelo", deadline);
     await assert.rejects(review(Date.now()), { status: 503 });

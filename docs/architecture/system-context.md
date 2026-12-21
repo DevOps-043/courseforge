@@ -442,3 +442,7 @@ API/Remotion legacy, solo si se usa `apps/api`:
 - Mantener `courseforge-composition-v2` como unica fuente editable para motion: `document.motion` es canonico y el HTML/timeline se compila desde ese documento. Ver [ADR de motion](../architecture/adr-composition-motion-source-of-truth.md).
 - Para medios y render HyperFrames, mantener separados el snapshot inmutable sin credenciales y el ZIP desechable con URLs firmadas materializadas justo antes del upload. Ver [fuente de verdad del flujo](../architecture/hyperframes-composition-render-flow-source-of-truth.md).
 - Al abrir un deck generado en el editor, la proyección narrativa admite únicamente las URLs exactas de imágenes verificadas por el lector editorial; conserva los hashes, registros y permisos independientes del borrador. Diagnóstico y regresión: [corrección de imágenes del borrador](../../openspec/changes/fix-generated-deck-draft-images/design.md).
+
+## Revisión de Base en Architect
+
+Al generar o editar una Base documental se verifica la salida completa. Desde la primera revisión, el auditor selecciona por índice las frases citables de Base y el servidor recupera el texto literal. Un índice inexistente admite un único reintento de cita. El rechazo identifica la sección cuando existe una etiqueta reconocida. El autor conserva la edición para corregirla. Véase [recuperación documental](../../openspec/changes/recover-documentary-base-grounding/specs/documentary-base-recovery/spec.md).

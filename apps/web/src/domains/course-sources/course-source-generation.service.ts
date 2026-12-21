@@ -347,7 +347,9 @@ async function reviewCourseGeneration(
     );
     if (timeoutMs < 1000) break;
     try {
-      const claims = context.stage === "PLAN" && citationFailure === "CLAIM_NOT_IN_OUTPUT" ? indexGroundingClaims(output) : undefined;
+      const indexed = context.stage === "BASE" || (context.stage === "PLAN" && citationFailure === "CLAIM_NOT_IN_OUTPUT")
+        ? indexGroundingClaims(output) : [];
+      const claims = indexed.length ? indexed : undefined;
       const request = {
         model: resolveAiModel(model),
         prompt: groundingPrompt(context, output, citationFailure, claims),

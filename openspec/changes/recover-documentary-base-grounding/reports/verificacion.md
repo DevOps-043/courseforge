@@ -47,3 +47,13 @@ Se creó el curso híbrido documental «QA H17 — Edición de Base documental»
 La edición utiliza una nueva revisión completa de las fuentes, validación estructural compartida con la generación, recibo de contenido exacto y escritura condicionada a la versión leída. La interfaz conserva la edición y muestra el error cuando la revisión falla. Se ejecutaron 106 pruebas de fuentes, incluidas las de respaldo aceptado, rechazado y conflicto de versión.
 
 Netlify publicó `bc7a67e8` (despliegue `6b25a98c42e93f9947ace8d4`). Se reformuló el primer objetivo en el mismo curso, se guardó con la revisión documental, se recargó y se comprobó que el texto nuevo permanecía y Base seguía `APPROVED`. Se abrió Temario y se confirmó que la lista de objetivos mostraba el texto editado y que «Generar Temario con IA» estaba habilitado. H17 queda verificado en producción para la edición de objetivos del curso documental de prueba.
+
+## H1 y H17 · Revisión local de generación y navegación
+
+Se aplicó la selección por índice al único reintento por afirmación ausente de Base. La sección del rechazo procede de una etiqueta restringida y el mensaje público es fijo. La navegación aprobada se separó de las acciones de revisión y sigue bloqueada mientras se edita o guarda.
+
+Pasaron 112 pruebas web de fuentes, 35 pruebas de migraciones en PGlite, docs:audit y verify:pr. La primera ejecución de verify:pr falló en tres pruebas de inicialización por una importación nueva en la acción. Se trasladó el diagnóstico al error de dominio y la repetición completa pasó, incluidas 170 pruebas de entrega. No se usaron servicios de IA reales ni se desplegó. Pendiente comprobar con el material original la generación, la edición y el paso a Estructura.
+
+## H1 · Discrepancia de afirmación en Base
+
+La captura muestra el aviso de CLAIM_NOT_IN_OUTPUT de la revisión dddbbff9, que seguía en main remoto al consultar Git. No se verificó el despliegue. Ahora Base numera las frases citables desde la primera revisión. Con una fuente ficticia de ventas B2B se verificó la selección literal en una llamada simulada y el rechazo tras dos índices inválidos. Pasaron 113 pruebas web de fuentes, typecheck, ESLint de los archivos modificados, docs:check y openspec:validate. Pendiente repetir con las fuentes reales tras desplegar.

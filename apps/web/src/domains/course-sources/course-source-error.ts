@@ -1,4 +1,4 @@
-import { groundingRejectionDiagnostic } from "../../lib/grounding-rejection-diagnostic";
+import { baseGroundingGuidance, groundingRejectionDiagnostic } from "../../lib/grounding-rejection-diagnostic";
 
 export type CourseSourceGroundingRejection =
   | "UNSUPPORTED_OUTPUT"
@@ -8,11 +8,16 @@ export type CourseSourceGroundingRejection =
   | "CLAIM_NOT_IN_OUTPUT";
 
 export class CourseSourceError extends Error {
+  get baseMessage() {
+    return baseGroundingGuidance(this.groundingReason, this.baseSection) ?? this.message;
+  }
+
   constructor(
     readonly status: number,
     message: string,
     readonly groundingReason?: CourseSourceGroundingRejection,
     readonly verificationCode?: string,
+    readonly baseSection?: string,
   ) {
     super(message);
     this.name = "CourseSourceError";

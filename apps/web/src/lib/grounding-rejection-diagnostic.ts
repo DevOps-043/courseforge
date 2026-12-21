@@ -12,3 +12,16 @@ export function groundingRejectionDiagnostic(reason: unknown) {
   const code = reason as keyof typeof REJECTIONS;
   return { code, message: REJECTIONS[code] };
 }
+
+export function baseGroundingGuidance(reason: unknown, section: unknown) {
+  const rejection = groundingRejectionDiagnostic(reason);
+  if (!rejection) return null;
+  if (rejection.code !== "UNSUPPORTED_OUTPUT") {
+    return rejection.message + " Reintenta la revisión con las mismas fuentes para volver a comprobar las citas.";
+  }
+  const advice = section === "NOMBRES" ? "Revisa los títulos y limita el tema a lo que cubren tus documentos."
+    : section === "OBJETIVOS" ? "Revisa los objetivos y limita los resultados esperados a lo que enseñan tus documentos."
+    : section === "DESCRIPCION" ? "Revisa la descripción y elimina cifras o beneficios que tus documentos no acrediten."
+    : "Ajusta el propósito y los resultados esperados a lo que cubren tus documentos.";
+  return rejection.message + " " + advice + " También puedes añadir fuentes y reintentar.";
+}

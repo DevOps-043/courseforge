@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { REVIEWER_ROLE_SET } from "@/lib/pipeline-constants";
 import { generationFailureMessage } from "@/lib/pipeline-generation-policy";
-import { groundingRejectionDiagnostic } from "@/lib/grounding-rejection-diagnostic";
+import { baseGroundingGuidance } from "@/lib/grounding-rejection-diagnostic";
 import type {
   ArtifactDisplayProfile,
   ArtifactEditedContent,
@@ -81,14 +81,11 @@ export function ArtifactBaseStage({
   const initialDocumentaryBase = documentaryDraft &&
     ["DRAFT", "ESCALATED"].includes(artifact.state) && !hasReviewableContent;
   if (artifact.state === "GENERATING") return null;
-  const rejection = groundingRejectionDiagnostic(validation.diagnostics?.groundingReason);
-  const guidance = rejection?.code === "UNSUPPORTED_OUTPUT"
-    ? "Ajusta el propósito a lo que cubren tus documentos o añade fuentes y vuelve a intentarlo."
-    : "Reintenta Base con las mismas fuentes para volver a comprobar las citas.";
+  const guidance = baseGroundingGuidance(validation.diagnostics?.groundingReason, validation.diagnostics?.baseSection);
   const billingBlocked = validation.diagnostics?.stage === "generation" && validation.diagnostics.status === 402;
   const failures = validation.results.filter((result) => result.code === "GENERATION_FAILED").map((result) => (
         <div key={result.code} role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 text-red-800 dark:bg-red-950 dark:text-red-200">
-          {rejection ? rejection.message + " " + guidance : billingBlocked ? generationFailureMessage({ status: 402 }) : result.message}
+          {guidance ?? (billingBlocked ? generationFailureMessage({ status: 402 }) : result.message)}
         </div>
       ));
   if (initialDocumentaryBase) {
@@ -125,7 +122,7 @@ export function ArtifactBaseStage({
               ) : (
                 <button
                   onClick={() => setEditingSection("nombres")}
-                  disabled={isSavingBaseContent}
+                  disabled={Boolean(editingSection) || isSavingBaseContent}
                   aria-label="Editar nombres del curso"
                   className="p-1.5 hover:bg-[var(--engine-info)]/10 text-[var(--engine-muted)] hover:text-[var(--engine-info)] rounded-lg transition-colors"
                 >
@@ -178,7 +175,7 @@ export function ArtifactBaseStage({
               ) : (
                 <button
                   onClick={() => setEditingSection("objetivos")}
-                  disabled={isSavingBaseContent}
+                  disabled={Boolean(editingSection) || isSavingBaseContent}
                   aria-label="Editar objetivos"
                   className="p-1.5 hover:bg-[var(--engine-info)]/10 text-[var(--engine-muted)] hover:text-[var(--engine-info)] rounded-lg transition-colors"
                 >
@@ -229,7 +226,7 @@ export function ArtifactBaseStage({
               ) : (
                 <button
                   onClick={() => setEditingSection("descripcion")}
-                  disabled={isSavingBaseContent}
+                  disabled={Boolean(editingSection) || isSavingBaseContent}
                   aria-label="Editar descripción"
                   className="p-1.5 hover:bg-[var(--engine-info)]/10 text-[var(--engine-muted)] hover:text-[var(--engine-info)] rounded-lg transition-colors"
                 >
@@ -260,6 +257,25 @@ export function ArtifactBaseStage({
             )}
           </SectionCard>
 
+          {editingSection && (
+            <p role="status" className="text-sm text-[var(--engine-text-muted)]">
+              {isSavingBaseContent ? "Comprobando la Base antes de continuar…" : "Guarda los cambios o cancela la edición para continuar."}
+            </p>
+          )}
+          {reviewState === "approved" && (
+            <div className="w-full flex gap-4">
+              <div className="flex-1 bg-[var(--engine-accent)]/20 text-[var(--engine-accent)] py-3 rounded-xl font-bold text-center flex items-center justify-center gap-2">
+                <CheckCircle2 /> Fase 1 Aprobada
+              </div>
+              <button
+                onClick={onContinue}
+                disabled={Boolean(editingSection) || isSavingBaseContent}
+                className="flex-1 bg-[var(--engine-info)] hover:bg-[#1548c7] text-white py-3 rounded-xl font-bold transition-all flex items-center justify-center gap-2 shadow-lg shadow-[var(--engine-info)]/20"
+              >
+                Continuar a Estructura
+              </button>
+            </div>
+          )}
           {(!documentaryDraft || hasReviewableContent) && REVIEWER_ROLE_SET.has(profile?.platform_role || "") && (
             <div className="bg-white dark:bg-[var(--engine-surface-solid)] border border-gray-200 dark:border-[var(--engine-muted)]/10 rounded-2xl p-6 mt-8">
               <h3 className="text-gray-900 dark:text-white font-bold mb-4 flex items-center gap-2">
@@ -311,20 +327,6 @@ export function ArtifactBaseStage({
                   </button>
                 )}
 
-                {reviewState === "approved" && (
-                  <div className="w-full flex gap-4">
-                    <div className="flex-1 bg-[var(--engine-accent)]/20 text-[var(--engine-accent)] py-3 rounded-xl font-bold text-center flex items-center justify-center gap-2">
-                      <CheckCircle2 /> Fase 1 Aprobada
-                    </div>
-                    <button
-                      onClick={onContinue}
-                      disabled={Boolean(editingSection) || isSavingBaseContent}
-                      className="flex-1 bg-[var(--engine-info)] hover:bg-[#1548c7] text-white py-3 rounded-xl font-bold transition-all flex items-center justify-center gap-2 shadow-lg shadow-[var(--engine-info)]/20"
-                    >
-                      Continuar a Estructura
-                    </button>
-                  </div>
-                )}
               </div>
             </div>
           )}
@@ -365,7 +367,7 @@ export function ArtifactBaseStage({
                   <AlertCircle className="text-[#EF4444]" />
                 )}
                 <p className="text-sm text-gray-900 dark:text-white mt-1">
-                  {res.message}
+                  {res.code === "GENERATION_FAILED" && guidance ? guidance : res.message}
                 </p>
               </div>
             ))}
@@ -394,17 +396,17 @@ function EditActions({
         onClick={onSave}
         disabled={saving}
         aria-label="Guardar cambios de Base"
-        className="p-1.5 bg-green-500/10 hover:bg-green-500/20 text-green-500 rounded-lg transition-colors"
+        className="inline-flex items-center gap-1 p-1.5 bg-green-500/10 hover:bg-green-500/20 text-green-500 rounded-lg transition-colors"
       >
-        {saving ? <span role="status">Comprobando y guardando…</span> : <Check size={16} />}
+        {saving ? <span role="status">Comprobando y guardando…</span> : <><Check size={16} /> Guardar</>}
       </button>
       <button
         onClick={onCancel}
         disabled={saving}
         aria-label="Cancelar edición de Base"
-        className="p-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-500 rounded-lg transition-colors"
+        className="inline-flex items-center gap-1 p-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-500 rounded-lg transition-colors"
       >
-        <X size={16} />
+        <X size={16} /> Cancelar
       </button>
     </div>
   );
