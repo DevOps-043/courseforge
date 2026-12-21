@@ -52,3 +52,34 @@ select tgname, tgenabled from pg_trigger
   where tgrelid = 'public.course_delivery_runs'::regclass and tgname = 'release_finished_delivery_run_snapshot';
 select has_function_privilege('authenticated','public.release_finished_delivery_run_snapshot()','EXECUTE');  -- esperado: false
 ~~~
+
+## Verificación en ambiente — 2026-12-21 (H-09)
+
+- **Fecha:** 2026-12-21 (zona local UTC−06:00).
+- **Commit desplegado:** `5d3063334bd538cba56c9b388c1eb5c91169d5c1`, producción de
+  `soflia-coursegen`, deploy `6b2970007c8fc93b87fce103`.
+  [Panel de Netlify](https://app.netlify.com/projects/soflia-coursegen/deploys/6b2970007c8fc93b87fce103).
+  El panel indicó `Published main@5d30633`. Los cuatro commits mínimos del acta
+  son ancestros del SHA publicado: `git merge-base --is-ancestor` devolvió 0
+  para `fa05c77d`, `bd113499`, `74fb9d98` y `0d5fb688`.
+- **Ambiente SQL:** Supabase «SofLIA - Engine», proyecto `emsjctbdevufloxntjll`,
+  rama `main`, marcada `PRODUCTION` en el panel autenticado. No se inspeccionaron
+  secretos ni la configuración del despliegue para contrastar su conexión a esta DB.
+- **Pasos:** ejecutar por separado, en el orden del acta §3.2, las tres consultas
+  SELECT del bloque anterior y leer cada tabla de resultados del editor.
+- **Resultado esperado:** conteo 0; una fila con el trigger habilitado; privilegio false.
+- **Resultado observado literal:**
+
+  | Consulta | Filas | Columnas y valores observados |
+  |---|---:|---|
+  | Conteo | 1 | `terminadas_con_snapshot = 0` |
+  | Trigger | 1 | `tgname = release_finished_delivery_run_snapshot`, `tgenabled = O` |
+  | Privilegio | 1 | `has_function_privilege = false` |
+
+- **Veredicto:** **Aceptado** para las tres comprobaciones H-09 en el proyecto SQL
+  identificado. No acredita ahorro de disco, transiciones nuevas ni cierre global.
+- **Límite:** el historial de migraciones no devolvió las versiones requeridas;
+  la presencia del trigger y los resultados anteriores acreditan comportamiento y
+  catálogo de H-09, no fecha ni orden de aplicación. El preflight de publicación
+  está bloqueado; se documenta en
+  [evidencia de ambiente TD-28](../../atomic-publication-reservation/reports/environment-2026-12-21.md).
