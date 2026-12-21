@@ -23,3 +23,7 @@ Tras publicar `03f8a17e` en Netlify (despliegue `6b25889580fb5dc7635754e4`), el 
 - El botón superior inició la iteración 3/5. Terminó con «Validación OK» y la recarga conservó la versión nueva. Ambas acciones respondieron y la recuperación fue posible sin descartar el temario.
 - El código de iteración incorporó el temario anterior como contexto de revisión y conserva los comentarios durante la reescritura documental. Una prueba comprueba ese contexto en ambos prompts y que solo el resultado válido recibe un comprobante documental.
 - Pasaron `test:course-sources` (109 pruebas), `test:syllabus-duration`, `typecheck`, `openspec:validate` y `git diff --check`.
+
+### Validación en producción de H-08
+
+Netlify publicó `a1bc1999` en el despliegue `6b26b70be1f2406ae71a1db6`. En «QA H17 — Edición de Base documental», se rechazó la versión 3/5 con un comentario que pedía cambiar el título de la lección 1.2. Architect confirmó el rechazo y conservó el temario. La acción «Iterar temario con los comentarios actuales» completó la versión 4/5 con «Validación OK» y el título «Cuándo asignar el estado Por aclarar». Una recarga completa conservó ambos y la versión quedó disponible para revisión.
