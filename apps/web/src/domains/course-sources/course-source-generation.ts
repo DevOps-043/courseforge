@@ -59,6 +59,46 @@ export const indexedClaimGroundingSchema = sourceGroundingSchema.extend({
     .extend({ claimIndex: z.number().int().nonnegative() }).array().max(100),
 });
 
+export const baseGroundingSchema = sourceGroundingSchema.extend({
+  citations: z.array(z.object({
+    claimIndex: z.number().int().nonnegative(),
+    quoteIndex: z.number().int().nonnegative(),
+  }).strict()).max(100),
+});
+
+// Cada pasaje pertenece a una sola fuente. La concatenación conserva incluso
+// los espacios y saltos de línea que suelen perderse al volver a escribirla.
+export function indexBaseQuotes(sources: GenerationSource[]) {
+  const quotes: { sourceId: string; text: string }[] = [];
+  for (const source of sources) {
+    let start = 0;
+    while (start < source.text.length) {
+      let end = source.text.length;
+      if (end - start > 512) {
+        const boundary = source.text.lastIndexOf(" ", start + 480);
+        end = boundary > start + 240 ? boundary + 1 : start + 480;
+        if (/[\uD800-\uDBFF]/.test(source.text[end - 1])) end--;
+      }
+      quotes.push({ sourceId: source.id, text: source.text.slice(start, end) });
+      start = end;
+    }
+  }
+  return quotes;
+}
+
+export function resolveBaseGrounding(candidate: z.infer<typeof baseGroundingSchema>, claims: string[], quotes: ReturnType<typeof indexBaseQuotes>): SourceGrounding {
+  if (!candidate.supported) return { ...candidate, citations: [] };
+  return { ...candidate, citations: candidate.citations.map(({ claimIndex, quoteIndex }) => {
+    const passage = quotes[quoteIndex];
+    if (!passage) throw groundingRejection("SOURCE_NOT_IN_CONTEXT");
+    const quote = passage.text.trim();
+    if (quote.length < 16) throw groundingRejection("QUOTE_NOT_IN_SOURCE");
+    const claim = claims[claimIndex];
+    if (claim === undefined) throw groundingRejection("CLAIM_NOT_IN_OUTPUT");
+    return { sourceId: passage.sourceId, quote, claim };
+  }) };
+}
+
 function outputStrings(value: unknown): string[] {
   if (typeof value === "string") return [value];
   if (!value || typeof value !== "object") return [];
@@ -112,6 +152,7 @@ export function groundingPrompt(
   output: unknown,
   citationFailure?: CourseSourceGroundingRejection,
   indexedClaims?: string[],
+  quotes?: ReturnType<typeof indexBaseQuotes>,
 ) {
   const serialized = JSON.stringify(output);
   if (serialized.length > SOURCE_GENERATION_LIMITS.outputCharacters)
@@ -128,13 +169,17 @@ export function groundingPrompt(
         : context.stage === "BASE"
           ? `${BASE_SOURCE_RULES} No exijas citas para decisiones de autoría o diseño editorial que no introduzcan hechos sobre el tema. Comprueba las afirmaciones factuales de todos los campos, incluidas las promesas de beneficios. Acepta las paráfrasis cuyo significado esté respaldado; solo las citas deben coincidir literalmente. Si rechazas Base, inicia explanation con [NOMBRES], [OBJETIVOS] o [DESCRIPCION] según la sección afectada. Identifica qué campo y qué afirmación requieren corrección y por qué, sin transcribir las fuentes.`
           : `${SYLLABUS_SOURCE_RULES} Comprueba los temas y las afirmaciones de dominio incluso cuando están en un objetivo o título. Acepta paráfrasis y objetivos didácticos de práctica que aplican el contenido documentado. No exijas citas para estimaciones de tiempo ni numeración, que son metadatos curriculares. Si rechazas, identifica en explanation el módulo, la lección y la afirmación concreta que debe corregirse, sin transcribir las fuentes.`,
-    "Con supported=true entrega una o más citas representativas para cubrir las afirmaciones centrales. En cada cita, copia sourceId exactamente y usa una subcadena continua del texto de la fuente para quote. Conserva puntuación y espacios. No parafrasees la cita ni uses puntos suspensivos. Con supported=false devuelve citations vacío. Explica el motivo sin repetir texto privado.",
-    indexedClaims
+    quotes
+      ? "Audita todos los campos de output. Si supported=true, cubre las afirmaciones centrales con una o más parejas de índices. Elige el claimIndex de indexedClaims y el quoteIndex del pasaje de sources que lo respalda directamente. Usa solo índices impresos, nunca los inventes. No elijas pasajes de menos de 16 caracteres. Si supported=false, devuelve citations vacío y explica el motivo sin repetir texto privado."
+      : "Con supported=true entrega una o más citas representativas para cubrir las afirmaciones centrales. En cada cita, copia sourceId exactamente y usa una subcadena continua del texto de la fuente para quote. Conserva puntuación y espacios. No parafrasees la cita ni uses puntos suspensivos. Con supported=false devuelve citations vacío. Explica el motivo sin repetir texto privado.",
+    !quotes && (indexedClaims
       ? "Cada claimIndex es el índice, comenzando en cero, de una afirmación de indexedClaims cuyo significado esté respaldado directamente por quote. Usa indexedClaims únicamente para elegir la afirmación citada; audita todos los campos de output."
-      : "Para claim copia una subcadena literal continua de un solo campo de salida, sin etiquetas, numeración añadida ni cambios de puntuación.",
+      : "Para claim copia una subcadena literal continua de un solo campo de salida, sin etiquetas, numeración añadida ni cambios de puntuación."),
     citationFailure ? `Corrige el fallo de la revisión anterior (${citationFailure}). Verifica coincidencia literal antes de responder. Si la salida carece de sustento, devuelve supported=false.` : "",
     JSON.stringify({
-      sources: context.sources,
+      sources: quotes
+        ? quotes.map(({ text }, quoteIndex) => ({ quoteIndex, text }))
+        : context.sources,
       output,
       indexedClaims: context.stage === "BASE"
         ? indexedClaims?.map((text, claimIndex) => ({ claimIndex, text }))

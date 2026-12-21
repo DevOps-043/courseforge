@@ -40,3 +40,8 @@ El sistema SHALL mantener la validación literal y el plazo al recuperar Base.
 - **WHEN** hay frases citables en la Base documental generada o editada
 - **THEN** el auditor recibe las frases numeradas desde la primera revisión y el servidor obtiene el texto exacto del índice elegido
 - **AND** si el índice no existe se permite como máximo la corrección de cita ya prevista, sin emitir recibo ante un segundo fallo
+
+#### Scenario: Referencias a fragmentos originales
+- **WHEN** se comprueba una Base con frases citables
+- **THEN** la IA selecciona parejas de índices de afirmación y fragmento, y el servidor reconstruye identificador y cita de la fuente vigente antes de validar y persistir
+- **AND** no se acepta una referencia inexistente, un fragmento insuficiente ni un rechazo de respaldo

@@ -529,7 +529,7 @@ test("cursos históricos no reciben snapshots; política vacía y revisión pend
 });
 
 
-const indexedGrounding = { ...grounding, citations: [{ sourceId: source.id, quote: text, claimIndex: 0 }] };
+const indexedGrounding = { ...grounding, citations: [{ quoteIndex: 0, claimIndex: 0 }] };
 
 test("Ventas 101 selecciona una frase de Base desde la primera revisión y conserva su texto literal", async () => {
   const base = { ...context, stage: "BASE" as const, sources: [{ ...source, text: "La venta B2B se realiza entre empresas." }] };
@@ -539,7 +539,9 @@ test("Ventas 101 selecciona una frase de Base desde la primera revisión y conse
     const data = JSON.parse(prompt.split("\n").at(-1)!);
     assert.deepEqual(data.output, draft);
     assert.deepEqual(data.indexedClaims[1], { claimIndex: 1, text: objective });
-    return { ...grounding, citations: [{ sourceId: source.id, quote: base.sources[0].text, claimIndex: 1 }] };
+    assert.deepEqual(data.sources, [{ quoteIndex: 0, text: base.sources[0].text }]);
+    assert.doesNotMatch(prompt, /copia sourceId/);
+    return { ...grounding, citations: [{ quoteIndex: 0, claimIndex: 1 }] };
   });
   await current.service.attestCourseGeneration(current.database, base, draft, "modelo");
   assert.equal(current.calls(), 1);
@@ -549,7 +551,7 @@ test("Ventas 101 selecciona una frase de Base desde la primera revisión y conse
 
 test("Base rechaza índices inexistentes aun después del único reintento", async () => {
   const current = fixture("DOCUMENTS_ONLY", true, [], undefined, {
-    ...grounding, citations: [{ sourceId: source.id, quote: text, claimIndex: 9 }],
+    ...grounding, citations: [{ quoteIndex: 0, claimIndex: 9 }],
   });
   await assert.rejects(current.service.attestCourseGeneration(current.database, { ...context, stage: "BASE" }, output, "modelo"),
     { groundingReason: "CLAIM_NOT_IN_OUTPUT" });
@@ -560,8 +562,8 @@ test("Base rechaza índices inexistentes aun después del único reintento", asy
 test("Base corrige una cita literal una sola vez y nunca acepta contenido sin respaldo", async () => {
   const base = { ...context, stage: "BASE" as const };
   const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number, prompt: string) => {
-    if (attempt === 2) assert.match(prompt, /QUOTE_NOT_IN_SOURCE/);
-    return attempt === 1 ? { ...indexedGrounding, citations: [{ ...indexedGrounding.citations[0], quote: "Una cita sin coincidencia literal." }] } : indexedGrounding;
+    if (attempt === 2) assert.match(prompt, /SOURCE_NOT_IN_CONTEXT/);
+    return attempt === 1 ? { ...indexedGrounding, citations: [{ ...indexedGrounding.citations[0], quoteIndex: 7 }] } : indexedGrounding;
   });
   await current.service.attestCourseGeneration(current.database, base, output, "modelo");
   assert.equal(current.calls(), 2);
@@ -649,4 +651,15 @@ test("Temario reescribe con el motivo del auditor y confirma únicamente módulo
     assert.equal(repairs, 1);
     assert.equal(current.calls(), finalOutcome === "invalid" ? 1 : 2);
   }
+});
+
+test("los pasajes mantienen Unicode y espacios y nunca cruzan fuentes", () => {
+  const first = "a".repeat(479) + "📘" + "b".repeat(60);
+  const second = "Ventas  B2B\r\nentre empresas.";
+  const quotes = generation.indexBaseQuotes([{ ...source, text: first }, { ...source, id: id(8), text: second }]);
+  assert.equal(quotes[0].text.length, 479);
+  assert.equal(quotes.map(q => q.text).join(""), first + second);
+  const resolved = generation.resolveBaseGrounding({ ...grounding, citations: [{ claimIndex: 0, quoteIndex: 2 }] }, [output.text], quotes);
+  assert.deepEqual(resolved.citations, [{ sourceId: id(8), quote: second, claim: output.text }]);
+  assert.throws(() => generation.resolveBaseGrounding(indexedGrounding, [output.text], [{ sourceId: source.id, text: "corto" }]), { groundingReason: "QUOTE_NOT_IN_SOURCE" });
 });

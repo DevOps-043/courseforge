@@ -119,8 +119,7 @@ async function runDocumentaryBase(outcome: "citation" | "rewrite" | "twice" | "e
               supported,
               explanation: outcome === "rewrite" && checked === 1 ? repairExplanation : "Detalle privado del auditor",
               citations: [{
-                sourceId: context.sources[0].id,
-                quote: invalidQuote ? "Cita privada que no coincide con el fragmento." : context.sources[0].text,
+                quoteIndex: invalidQuote ? 99 : 0,
                 claimIndex: 0,
               }],
             },
@@ -298,14 +297,14 @@ test("Base registra el motivo de verificación sin guardar la salida rechazada n
       results: [{
         code: "GENERATION_FAILED",
         passed: false,
-        message: "Una cita de la revisión no coincide literalmente con la fuente. Reintenta la revisión con las mismas fuentes para volver a comprobar las citas.",
+        message: "La revisión citó una fuente ajena al contexto de generación. Reintenta la revisión con las mismas fuentes para volver a comprobar las citas.",
       }],
       diagnostics: {
         stage: "verification",
         model: "gpt-fallback",
         errorName: "CourseSourceError",
         status: 409,
-        groundingReason: "QUOTE_NOT_IN_SOURCE",
+        groundingReason: "SOURCE_NOT_IN_CONTEXT",
       },
     },
   });
