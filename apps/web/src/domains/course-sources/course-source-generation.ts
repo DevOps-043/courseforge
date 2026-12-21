@@ -133,7 +133,13 @@ export function groundingPrompt(
       ? "Cada claimIndex es el índice, comenzando en cero, de una afirmación de indexedClaims cuyo significado esté respaldado directamente por quote. Usa indexedClaims únicamente para elegir la afirmación citada; audita todos los campos de output."
       : "Para claim copia una subcadena literal continua de un solo campo de salida, sin etiquetas, numeración añadida ni cambios de puntuación.",
     citationFailure ? `Corrige el fallo de la revisión anterior (${citationFailure}). Verifica coincidencia literal antes de responder. Si la salida carece de sustento, devuelve supported=false.` : "",
-    JSON.stringify({ sources: context.sources, output, indexedClaims }),
+    JSON.stringify({
+      sources: context.sources,
+      output,
+      indexedClaims: context.stage === "BASE"
+        ? indexedClaims?.map((text, claimIndex) => ({ claimIndex, text }))
+        : indexedClaims,
+    }),
   ].filter(Boolean).join("\n");
 }
 

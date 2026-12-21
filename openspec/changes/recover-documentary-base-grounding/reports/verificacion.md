@@ -51,3 +51,7 @@ La edición utiliza una nueva revisión completa de las fuentes, validación est
 Se aplicó la selección por índice al único reintento por afirmación ausente de Base. La sección del rechazo procede de una etiqueta restringida y el mensaje público es fijo. La navegación aprobada se separó de las acciones de revisión y sigue bloqueada mientras se edita o guarda.
 
 Pasaron 112 pruebas web de fuentes, 35 pruebas de migraciones en PGlite, docs:audit y verify:pr. La primera ejecución de verify:pr falló en tres pruebas de inicialización por una importación nueva en la acción. Se trasladó el diagnóstico al error de dominio y la repetición completa pasó, incluidas 170 pruebas de entrega. No se usaron servicios de IA reales ni se desplegó. Pendiente comprobar con el material original la generación, la edición y el paso a Estructura.
+
+## H1 · Discrepancia de afirmación en Base
+
+La captura muestra el aviso de CLAIM_NOT_IN_OUTPUT de la revisión dddbbff9, que seguía en main remoto al consultar Git. No se verificó el despliegue. Ahora Base numera las frases citables desde la primera revisión. Con una fuente ficticia de ventas B2B se verificó la selección literal en una llamada simulada y el rechazo tras dos índices inválidos. Pasaron 113 pruebas web de fuentes, typecheck, ESLint de los archivos modificados, docs:check y openspec:validate. Pendiente repetir con las fuentes reales tras desplegar.

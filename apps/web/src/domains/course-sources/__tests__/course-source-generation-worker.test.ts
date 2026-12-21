@@ -121,7 +121,7 @@ async function runDocumentaryBase(outcome: "citation" | "rewrite" | "twice" | "e
               citations: [{
                 sourceId: context.sources[0].id,
                 quote: invalidQuote ? "Cita privada que no coincide con el fragmento." : context.sources[0].text,
-                claim: content.objetivos[0],
+                claimIndex: 0,
               }],
             },
             usage: {},

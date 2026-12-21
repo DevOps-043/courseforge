@@ -35,3 +35,8 @@ El sistema SHALL mantener la validación literal y el plazo al recuperar Base.
 #### Scenario: Navegación de autor
 - **WHEN** la Base ya está aprobada y el autor no tiene edición ni guardado pendientes
 - **THEN** puede continuar a Estructura sin recibir controles de aprobación
+
+#### Scenario: Base con afirmaciones identificadas desde el primer intento
+- **WHEN** hay frases citables en la Base documental generada o editada
+- **THEN** el auditor recibe las frases numeradas desde la primera revisión y el servidor obtiene el texto exacto del índice elegido
+- **AND** si el índice no existe se permite como máximo la corrección de cita ya prevista, sin emitir recibo ante un segundo fallo

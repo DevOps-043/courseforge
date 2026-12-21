@@ -6,3 +6,5 @@
 - [x] Confirmar la generación con el proveedor real después de desplegar la corrección.
 
 - [x] Extender la recuperación por índice a Base y precisar los errores de edición y generación (H1 y H17).
+
+- [x] Prevenir la discrepancia de citas en Base desde la primera revisión y probar índices inexistentes.

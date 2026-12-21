@@ -347,7 +347,7 @@ async function reviewCourseGeneration(
     );
     if (timeoutMs < 1000) break;
     try {
-      const indexed = (context.stage === "PLAN" || context.stage === "BASE") && citationFailure === "CLAIM_NOT_IN_OUTPUT"
+      const indexed = context.stage === "BASE" || (context.stage === "PLAN" && citationFailure === "CLAIM_NOT_IN_OUTPUT")
         ? indexGroundingClaims(output) : [];
       const claims = indexed.length ? indexed : undefined;
       const request = {
