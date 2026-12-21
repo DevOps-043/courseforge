@@ -36,3 +36,45 @@
   parcial como aceptación total.
 - **Siguiente paso:** observar una confirmación real de revisión o un nuevo run
   en un curso QA y correlacionarla con el único GET completo necesario.
+
+## Continuación — aceptación con cambio de revisión observado
+
+Fecha: 2026-12-21. Commit desplegado `5d306333`.
+El SELECT de runs QUEUED/RUNNING de Pulsehub y Soflia devolvió
+`0 rows`, `Success. No rows returned`. Para ejecutar la prueba se inició una
+única generación PLAN de una sesión en el curso QA de Pulsehub
+`8d35b434-2115-4b08-8b12-ad684789942c`. No se alteraron modelo, límites o flags,
+ni se reanudó la ejecución con TIMEOUT del otro curso.
+
+- **Inicio:** POST `/api/artifacts/8d35b434-2115-4b08-8b12-ad684789942c/delivery`
+  HTTP 202; run `065080cc-11cb-4445-9c8d-6a1ecafd3301`, operación PLAN.
+- **Pasos:** abrir una segunda pestaña observadora del mismo curso; habilitar
+  Network y conservar su cursor; no interactuar ni refrescar el observador
+  mientras el plan se genera; inspeccionar los cuerpos de cada respuesta.
+- **Esperado:** sondeo ligero sin documento/configuración, sin GET completo
+  mientras la revisión permanezca estable, y recarga al confirmar una revisión.
+
+**Observado en el observador, sin truncamiento ni páginas pendientes:**
+
+| Secuencia DevTools / requestId | HTTP | Vista | Revisión | Estado del mismo run |
+|---|---:|---|---:|---|
+| 31–121 / `23840.167`–`23840.182` | 200 | progress, 16 respuestas | 7 | RUNNING |
+| 127 / `23840.183` | 200 | progress | 8 | COMPLETED |
+| 133 / `23840.184` | 200 | GET completo | 8 | COMPLETED |
+
+Los 17 cuerpos ligeros inspeccionados no tienen propiedades `document` ni
+`config`; el GET completo sí las contiene. Entre las 16 respuestas con revisión
+7 no hubo GET completo. Tras el primer progreso de revisión 8 hubo uno solo,
+sin refresco manual o cambio de foco provocado en el observador.
+
+Una respuesta ligera anterior (`23840.166`, secuencia 25, HTTP 200) no tenía
+cuerpo disponible en DevTools (`No resource with given identifier found`);
+se excluye de las afirmaciones de forma y revisión. No se inventó su contenido.
+
+La UI acabó mostrando el plan de una sesión con siete bloques y `Generado`.
+Se dejó pendiente su revisión y aprobación; generar no equivale a aprobar.
+
+**Veredicto actualizado: Aceptado** para el escenario de H-04 con confirmación
+real de revisión. La evidencia anterior del curso de Productividad se conserva
+como primer corte parcial. No acredita todos los casos de carreras ni reemplaza
+las pruebas locales del hook.
