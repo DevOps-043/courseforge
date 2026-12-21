@@ -1,0 +1,107 @@
+# TD-28 — preparación de concurrencia después del postflight
+
+- **Fecha:** 2026-12-21.
+- **Commit desplegado:** `5d3063334bd538cba56c9b388c1eb5c91169d5c1`.
+- **Precondición SQL:** [postflight aceptado](postflight-2026-12-21.md).
+- **Curso QA autorizado:** Pulsehub, «Ventas»,
+  `396fef13-b788-4741-8f84-6ee72395042f`. Se identificó mediante un SELECT de
+  candidatos de Pulsehub (31 filas) y se comprobó su pantalla de Publicar.
+- **Esperado:** solicitud obsoleta rechazada con 409; una sola reserva despachada.
+
+## Preparación ejecutada
+
+El curso tenía borrador DRAFT, `draft_revision = 0`, sin paso de publicación.
+La pantalla ofrecía cinco videos existentes, sin selección, y faltaba portada.
+Se seleccionó únicamente la primera lección con video, se preparó el slug
+`qa-td28-20261221-396fef13` y se utilizó la imagen pública existente
+`https://soflia-coursegen.netlify.app/Logo.png` como portada QA.
+No se modificó el contenido educativo ni los videos.
+
+Un fixture PNG de 320×180 y 627 bytes se generó localmente en `.tmp/`;
+el selector de archivos agotó su espera de 10 s sin cargarlo. Se usó el campo de
+URL externa, sin ampliar permisos de la extensión. El fixture no se subió.
+
+El guardado preparatorio `POST /api/save-draft` devolvió **HTTP 200**:
+
+```json
+{"success":true,"correlationId":"218c1019-9e6b-400e-8637-ce682dd30270","requestId":"218c1019-9e6b-400e-8637-ce682dd30270"}
+```
+
+Se abrió una segunda pestaña sobre el mismo curso y se comprobó que recuperaba
+el slug QA. Pulsar «Enviar a SofLIA» abrió el modal «¿Confirmas el envío a SofLIA?»;
+esta apertura no ejecuta el envío. Durante esa preparación se pulsó Guardar
+borrador en la segunda pestaña. No se presenta ese paso como carrera de reserva.
+
+## Bloqueo de aprobación del envío externo
+
+La revisión automática rechazó confirmar el modal junto con otro guardado:
+el envío crea registros externos y empaqueta una entrega parcial, y exigió
+autorización explícita adicional. El envío **no se confirmó**. Se informó al
+usuario y se solicitó autorización para el curso, slug y lección concretos.
+No se intentó sortear el rechazo ni se usó SQL para mutar la reserva.
+
+**Veredicto en este corte: No ejecutado** para la concurrencia de reserva.
+El 200 anterior acredita solo guardado. No se atribuye un 409 ni una reserva
+única sin evidencia. La continuación depende de la autorización solicitada.
+Las dos pestañas quedan preparadas para continuar; el borrador conserva los
+datos QA guardados. No se activó `HYBRID_PUBLICATION_ENABLED`.
+
+## Continuación con autorización explícita
+
+El usuario autorizó expresamente el envío externo de ese curso, slug, portada y
+lección, y el guardado concurrente. Se confirmó el modal y se pulsó Guardar en
+la segunda pestaña mediante acciones concurrentes. Ambas acciones terminaron.
+No se modificaron flags ni se usó SQL de escritura.
+
+| Pestaña / solicitud | HTTP | requestId / correlationId observado |
+|---|---:|---|
+| Envío, guardado previo automático `/api/save-draft` | 200 | `37054c38-8533-43ed-aaa6-38d5ab35760f` |
+| Segundo escritor `/api/save-draft` | 200 | `ce0a40de-21f9-4f77-8bf6-35efa3d80913` |
+| Envío `/api/trigger-publish` | 202 | `79fec561-ce85-47d8-b877-68defc3670fc` |
+
+Cuerpo literal del 202:
+
+```json
+{"success":true,"pending":true,"message":"Publicación programada. El envío a SofLIA continuará en segundo plano.","correlationId":"79fec561-ce85-47d8-b877-68defc3670fc","requestId":"79fec561-ce85-47d8-b877-68defc3670fc"}
+```
+
+La UI mostró el modal `Publicación programada` y `Sincronización pendiente`.
+Los dos guardados llegaron antes de la reserva en este interleaving; **no hubo
+409 observado**. Esto no demuestra ni refuta el rechazo de una revisión obsoleta.
+El formulario no envía una revisión esperada en los guardados ordinarios; el
+CAS de revisión se evalúa al reservar la publicación.
+
+Después se intentó un guardado desde la segunda pestaña. Un clic agotó su espera
+y no se observó solicitud asociada; se repitió tras inspeccionar su estado.
+La captura posterior no obtuvo respuesta HTTP correlacionada de ese segundo
+control: no se le asigna ningún código ni se usa como evidencia de rechazo.
+
+SELECT de comprobación ejecutado:
+
+```sql
+select id, artifact_id, status, draft_revision, publish_step, publish_attempt,
+  correlation_id, (outbox_payload is not null) as tiene_payload,
+  soflia_response->>'status' as respuesta_estado
+from public.publication_requests
+where artifact_id='396fef13-b788-4741-8f84-6ee72395042f';
+```
+
+**Observado:** una fila, id `4970019c-067b-42f8-b89b-330a9128ebea`,
+`status = DRAFT`, `draft_revision = 3`, `publish_step = SENT`,
+`publish_attempt = 1`, `correlation_id = 79fec561-ce85-47d8-b877-68defc3670fc`,
+`tiene_payload = true`. El estado se leyó después del control adicional de guardado,
+no inmediatamente después de adquirir la reserva.
+
+Otro SELECT acotado devolvió `respuesta_estado = NULL`,
+`respuesta_success = NULL`, `tiene_error = false`. No se volcó el payload ni la
+respuesta externa completa; estos campos no acreditan aceptación en Academy.
+
+**Veredicto actualizado: No ejecutado para el escenario completo de revisión
+obsoleta.** Sí se ejecutaron el ensayo concurrente, los guardados, la reserva y
+el envío externo autorizado; no se presenta como «no hubo envío». El contador
+de un intento y una fila no sustituyen una prueba de despacho único bajo el
+interleaving obsoleto. No se repitió la publicación para perseguir un resultado.
+
+**Pendiente:** ensayo controlado donde cambie el borrador entre la lectura y la
+reserva, con HTTP 409 correlacionado y evidencia de despacho único. Requiere un
+mecanismo de coordinación de QA que no desactive las guardas ni use SQL de escritura.
