@@ -1,6 +1,7 @@
 import { createClient } from '@/utils/supabase/server';
 import { revalidatePath } from 'next/cache';
 import { savePublicationDraftRequestSchema } from '@/domains/publication/publication.schemas';
+import { savePublicationDraft } from '@/domains/publication/publication-state.server';
 import {
     getAuthenticatedUser,
     getAuthorizedArtifactAdminForTenant,
@@ -51,38 +52,16 @@ export async function POST(request: Request) {
 
         const { admin } = authorized;
 
-        const { data: existingRequest, error: existingRequestError } = await admin
-            .from('publication_requests')
-            .select('publish_step, status, soflia_response')
-            .eq('artifact_id', artifactId)
-            .maybeSingle();
-        if (existingRequestError) throw existingRequestError;
-        if (existingRequest?.status === 'SENT' && existingRequest.soflia_response?.status === 'RECEIVED') {
+        const result = await savePublicationDraft(admin, artifactId, tenant.organizationId, data);
+        if (result === 'NOT_FOUND') {
+            return apiErrorResponse({ code: API_ERROR_CODE.resourceNotFound, message: 'Artefacto no encontrado para esta empresa.', requestId, status: 404 });
+        }
+        if (result === 'RECEIVED') {
             return apiErrorResponse({ code: API_ERROR_CODE.conflict, message: 'Academy ya recibió la publicación y aún debe decidir sobre ella.', requestId, status: 409 });
         }
-        if (
-            existingRequest?.status === 'READY'
-            && (existingRequest.publish_step === 'QUEUED' || existingRequest.publish_step === 'RUNNING')
-        ) {
+        if (result === 'IN_PROGRESS') {
             return apiErrorResponse({ code: API_ERROR_CODE.conflict, message: 'La publicación está en curso; espera a que termine antes de modificar el borrador.', requestId, status: 409 });
         }
-
-        const { error } = await admin
-            .from('publication_requests')
-            .upsert({
-                artifact_id: artifactId,
-                category: data.category,
-                level: data.level,
-                instructor_email: data.instructor_email,
-                slug: data.slug,
-                price: data.price,
-                thumbnail_url: data.thumbnail_url || null,
-                lesson_videos: data.lesson_videos,
-                selected_lessons: data.selected_lessons || null,
-                status: data.status,
-                updated_at: new Date().toISOString()
-            }, { onConflict: 'artifact_id' });
-        if (error) throw error;
 
         revalidatePath(`/admin/artifacts/${artifactId}/publish`);
         revalidatePath(`/${tenant.organizationSlug}/admin/artifacts/${artifactId}/publish`);

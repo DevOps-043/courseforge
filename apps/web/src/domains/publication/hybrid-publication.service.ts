@@ -18,6 +18,7 @@ export async function prepareHybridPublication(input: {
   artifactId: string;
   publicationId: string;
   publicationRevision: number;
+  expectedDraft: { id: string; revision: number };
 }) {
   const { artifactId, publicationId, publicationRevision } = input;
   const { admin, tenant } = await requireDeliveryAccess(artifactId, true);
@@ -32,6 +33,9 @@ export async function prepareHybridPublication(input: {
   const publication = await readPublicationData(admin, artifactId, tenant.organizationId);
   if (!publication.request || publication.request.status !== "READY" || publication.request.upstream_dirty) {
     throw new Error("Revisa el formulario de publicación para el contenido vigente.");
+  }
+  if (publication.request.id !== input.expectedDraft.id || publication.request.draft_revision !== input.expectedDraft.revision) {
+    throw new Error("El borrador cambió mientras se preparaba el paquete híbrido. Actualiza y vuelve a intentarlo.");
   }
   const documentary = await assertCourseSourcePublication(admin, artifactId);
   const capabilityInput = hybridCapabilityInput(tenant, publication.request.instructor_email);

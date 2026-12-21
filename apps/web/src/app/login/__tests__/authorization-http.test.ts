@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { load } from "./source-test-loader";
 import { REVIEWER_ROLE_SET } from "../../../lib/pipeline-constants";
+import { PUBLICATION_OUTBOX_STEP, hashPublicationPayload, hybridOutboxKey } from "../../../domains/publication/publication-outbox";
+import type { PublicationDraftSnapshot } from "../../../domains/publication/publication-data.server";
 
 const authErrors = load<typeof import("../../../lib/server/auth-identity-error")>("src/lib/server/auth-identity-error.ts");
 const tenantErrors = load<typeof import("../../../lib/server/tenant-context-error")>("src/lib/server/tenant-context-error.ts");
@@ -24,6 +26,7 @@ const transport = load<typeof import("../../../domains/publication/lib/hybrid-pu
   "../contracts/hybrid-publication-preparation": {},
 });
 const deliveryMode = load<typeof import("../../../domains/course-delivery/lib/delivery-publication-block")>("src/domains/course-delivery/lib/delivery-publication-block.ts");
+const estadoPublicacion = load<typeof import("../../../domains/publication/publication-state.server")>("src/domains/publication/publication-state.server.ts", { "server-only": {} });
 const id = "123e4567-e89b-42d3-a456-426614174000";
 const draft = { category: "categoria", level: "beginner", instructor_email: "actor@example.invalid", slug: "curso", price: 0, lesson_videos: {}, status: "DRAFT" };
 const routes = [
@@ -32,25 +35,23 @@ const routes = [
   { name: "admin/users", file: "src/app/api/admin/users/route.ts", body: { id, email: "actor@example.invalid", role: "ADMIN" } },
 ];
 function fixture(file: string, failureAt: string, failure: unknown, mode: "NEXUS" | "HYBRID" | "SYNCHRONOUS" = "NEXUS", hybridEnabled = true,
-  access: { role?: string | null; actor?: string; artifactMissing?: boolean; permitida?: boolean } = {}) {
+  access: { role?: string | null; actor?: string; artifactMissing?: boolean; permitida?: boolean;
+    borrador?: PublicationDraftSnapshot; resultadoGuardado?: string; resultadoReserva?: string } = {}) {
   let effects = 0;
   let errorLogs = 0;
   let artifactConsultations = 0;
   let lecturasPaquete = 0;
   const guardados: unknown[] = [];
+  const reservas: unknown[] = [];
+  const despachos: unknown[] = [];
   const rutasRevalidadas: string[] = [];
   const fail = (stage: string) => { if (stage === failureAt) throw failure; };
   const forbiddenEffect = () => { effects++; throw new Error("Efecto inesperado después de denegar acceso"); };
-  const clienteAutorizado = { from: (tabla: string) => {
+  const clienteAutorizado = { rpc: async (nombre: string, datos: unknown) => {
     if (!access.permitida) return forbiddenEffect();
-    assert.equal(tabla, "publication_requests");
-    const query = {
-      select() { return query; },
-      eq(campo: string, valor: string) { assert.equal(campo, "artifact_id"); assert.equal(valor, id); return query; },
-      async maybeSingle() { return { data: null, error: null }; },
-      async upsert(datos: unknown) { guardados.push(datos); return { error: null }; },
-    };
-    return query;
+    if (nombre === "save_publication_draft") { guardados.push(datos); return { data: access.resultadoGuardado ?? "SAVED", error: null }; }
+    assert.equal(nombre, "reserve_publication_outbox");
+    reservas.push(datos); return { data: access.resultadoReserva ?? "QUEUED", error: null };
   } };
   const route = load<{ POST(request: Request): Promise<Response> }>(file, {
     "@/utils/supabase/server": { createClient: async () => ({}) },
@@ -72,27 +73,39 @@ function fixture(file: string, failureAt: string, failure: unknown, mode: "NEXUS
     "@/lib/server/operational-logger": { resolveCorrelationId: () => "request-prueba", createOperationalLogger: () => ({ error() { errorLogs++; }, warn() {} }) },
     "@/lib/server/env": { getSofliaInboxEnv: forbiddenEffect },
     "@/domains/publication/publication.schemas": schemas,
+    "@/domains/publication/publication-state.server": estadoPublicacion,
     "@/domains/publication/publication-data.server": { readPublicationData: async (admin: unknown, artifactId: string, organizationId: string) => {
       if (!access.permitida) return forbiddenEffect();
       assert.equal(admin, clienteAutorizado); assert.equal(artifactId, id); assert.equal(organizationId, id);
-      lecturasPaquete++; return { request: null };
+      lecturasPaquete++; return { request: access.borrador ?? null, lessons: [], artifact: { id }, materialsPackage: null };
     } },
-    "@/domains/publication/lib/publication-payload": { buildPublicationPayload: forbiddenEffect },
-    "@/domains/publication/hybrid-publication.service": { prepareHybridPublication: forbiddenEffect },
+    "@/domains/publication/lib/publication-payload": { buildPublicationPayload: () => {
+      if (!access.borrador) return forbiddenEffect();
+      return { source: { artifact_id: id }, course: { slug: access.borrador.slug }, modules: [] };
+    } },
+    "@/domains/publication/hybrid-publication.service": { prepareHybridPublication: async (input: { publicationId: string; publicationRevision: number; expectedDraft: unknown }) => {
+      if (!access.borrador) return forbiddenEffect();
+      assert.deepEqual(structuredClone(input.expectedDraft), { id: access.borrador.id, revision: access.borrador.draft_revision });
+      return { kind: "HYBRID_V2", publication: { source: { publication_id: input.publicationId, revision: input.publicationRevision } } };
+    } },
     "@/domains/publication/lib/hybrid-publication-transport.server": { HybridPublicationHttpError: transport.HybridPublicationHttpError },
     "@/domains/course-sources/course-source-publication": {
-      assertCourseSourcePublication: forbiddenEffect,
+      assertCourseSourcePublication: () => access.borrador ? null : forbiddenEffect(),
       assertNoPrivateSourceReferences: forbiddenEffect,
     },
-    "@/domains/publication/publication-outbox": { hybridOutboxEnabled: () => hybridEnabled },
+    "@/domains/publication/publication-outbox": { hybridOutboxEnabled: () => hybridEnabled, PUBLICATION_OUTBOX_STEP, hashPublicationPayload, hybridOutboxKey,
+      hybridOutboxPayloadSchema: { parse: (value: unknown) => value } },
     "@/domains/course-delivery/services/delivery-repository": {
       readDeliveryWorkspace: async () => ({ document: { config: { mode } } }),
     },
     "@/domains/course-delivery/lib/delivery-publication-block": deliveryMode,
-    "@/lib/server/background-function-client": { dispatchBackgroundFunctionJson: forbiddenEffect },
+    "@/lib/server/background-function-client": { dispatchBackgroundFunctionJson: async (funcion: string, payload: unknown) => {
+      if (!access.borrador) return forbiddenEffect();
+      despachos.push({ funcion, payload });
+    } },
   });
   return { route, effects: () => effects, errorLogs: () => errorLogs, artifactConsultations: () => artifactConsultations,
-    lecturasPaquete: () => lecturasPaquete, guardados, rutasRevalidadas };
+    lecturasPaquete: () => lecturasPaquete, guardados, rutasRevalidadas, reservas, despachos };
 }
 describe("errores HTTP de autoridad en publicación y usuarios", () => {
   for (const route of routes) {
@@ -167,12 +180,45 @@ describe("errores HTTP de autoridad en publicación y usuarios", () => {
     const guardar = fixture(routes[0].file, "none", null, "NEXUS", true, { role: "ARQUITECTO", permitida: true });
     assert.equal((await guardar.route.POST(new Request("https://example.invalid", { method: "POST", body: JSON.stringify(routes[0].body) }))).status, 200);
     assert.equal(guardar.guardados.length, 1);
-    assert.equal((guardar.guardados[0] as { artifact_id: string }).artifact_id, id);
+    const datos = guardar.guardados[0] as { p_artifact_id: string; p_organization_id: string };
+    assert.equal(datos.p_artifact_id, id); assert.equal(datos.p_organization_id, id);
     assert.deepEqual(guardar.rutasRevalidadas, [`/admin/artifacts/${id}/publish`, `/empresa/admin/artifacts/${id}/publish`, `/admin/artifacts/${id}`, `/empresa/admin/artifacts/${id}`]);
     const publicar = fixture(routes[1].file, "none", null, "NEXUS", true, { role: "ADMIN", permitida: true });
     assert.equal((await publicar.route.POST(new Request("https://example.invalid", { method: "POST", body: JSON.stringify(routes[1].body) }))).status, 409);
     assert.equal(publicar.lecturasPaquete(), 1);
     assert.equal(publicar.effects(), 0);
+  });
+  it("el guardado refleja el resultado atómico de conflicto y evita revalidar una escritura rechazada", async () => {
+    for (const [resultadoGuardado, status] of [["IN_PROGRESS", 409], ["RECEIVED", 409], ["NOT_FOUND", 404]] as const) {
+      const f = fixture(routes[0].file, "none", null, "NEXUS", true, { permitida: true, resultadoGuardado });
+      const respuesta = await f.route.POST(new Request("https://example.invalid", { method: "POST", body: JSON.stringify(routes[0].body) }));
+      assert.equal(respuesta.status, status);
+      assert.equal(f.guardados.length, 1);
+      assert.equal(f.rutasRevalidadas.length, 0);
+    }
+  });
+  it("ambas modalidades reservan la revisión observada y despachan solo una reserva confirmada", async () => {
+    const borrador: PublicationDraftSnapshot = { ...draft, id, status: "READY", draft_revision: 7, hybrid_publication_revision: 3,
+      updated_at: "2026-12-21T00:00:00.123456Z", publish_step: null };
+    for (const modo of ["NEXUS", "HYBRID"] as const) {
+      for (const [resultadoReserva, status] of [["STALE", 409], ["NOT_FOUND", 404], ["ALREADY_QUEUED", 202], ["QUEUED", 202]] as const) {
+        const f = fixture(routes[1].file, "none", null, modo, true, { permitida: true, borrador, resultadoReserva });
+        const respuesta = await f.route.POST(new Request("https://example.invalid", { method: "POST", body: JSON.stringify({ artifactId: id, mode: modo }) }));
+        assert.equal(respuesta.status, status, `${modo}/${resultadoReserva}`);
+        assert.equal(f.reservas.length, 1);
+        const reserva = f.reservas[0] as { p_artifact_id: string; p_organization_id: string; p_request_id: string;
+          p_draft_revision: number; p_hybrid_revision: number | null; p_observed_at: string; p_payload: unknown; p_payload_hash: string; p_idempotency_key: string };
+        assert.equal(reserva.p_artifact_id, id); assert.equal(reserva.p_organization_id, id); assert.equal(reserva.p_request_id, id);
+        assert.equal(reserva.p_draft_revision, 7);
+        assert.equal(reserva.p_hybrid_revision, modo === "HYBRID" ? 3 : null);
+        assert.equal(reserva.p_observed_at, borrador.updated_at);
+        assert.equal(reserva.p_payload_hash, hashPublicationPayload(reserva.p_payload));
+        if (modo === "HYBRID") assert.match(reserva.p_idempotency_key, /^hybrid:/);
+        else assert.equal(reserva.p_idempotency_key, borrador.slug);
+        assert.equal(f.despachos.length, resultadoReserva === "QUEUED" ? 1 : 0);
+        if (resultadoReserva === "STALE") assert.match((await respuesta.json()).message, /borrador cambió/);
+      }
+    }
   });
   it("administrar roles exige un administrador vigente y el mismo actor de la sesión", async () => {
     const ruta = routes.find(route => route.name === "admin/users")!;
@@ -226,7 +272,7 @@ describe("errores HTTP de autoridad en publicación y usuarios", () => {
 
 describe("frontera de datos de publicación", () => {
   const organization = "organizacion-autorizada";
-  function lector(artifact: object | null) {
+  function lector(artifact: object | null, borradorGuardado: object | null = null) {
     const consultas: string[] = [];
     const filtros: Record<string, unknown> = {};
     const admin = {
@@ -236,7 +282,7 @@ describe("frontera de datos de publicación", () => {
           select() { return query; },
           eq(campo: string, valor: unknown) { if (tabla === "artifacts") filtros[campo] = valor; return query; },
           async single() { assert.equal(tabla, "artifacts"); return { data: artifact, error: null }; },
-          async maybeSingle() { return { data: null, error: null }; },
+          async maybeSingle() { return { data: tabla === "publication_requests" ? borradorGuardado : null, error: null }; },
         };
         return query;
       },
@@ -262,6 +308,16 @@ describe("frontera de datos de publicación", () => {
     const resultado = await f.leer();
     assert.equal(resultado.artifact.id, id);
     assert.deepEqual(f.consultas, ["artifacts", "materials", "alcance-academy", "publication_requests"]);
+  });
+  it("conserva la revisión numérica persistida y rechaza una revisión ausente o inválida", async () => {
+    const artefacto = { id, organization_id: organization, idea_central: "Curso", descripcion: "Descripción" };
+    const fila = { ...draft, id, draft_revision: "7", hybrid_publication_revision: "3", updated_at: "2026-12-21T00:00:00Z" };
+    const resultado = await lector(artefacto, fila).leer();
+    assert.equal(resultado.request?.draft_revision, 7);
+    assert.equal(resultado.request?.hybrid_publication_revision, 3);
+    for (const revision of [undefined, null, "", "-1", Number.MAX_SAFE_INTEGER + 1]) {
+      await assert.rejects(lector(artefacto, { ...fila, draft_revision: revision }).leer(), /comprobar la revisión/);
+    }
   });
   it("la Server Action solo expone el refresco autorizado de videos", async () => {
     let tenantAutorizado = false;
@@ -289,6 +345,7 @@ describe("frontera de datos de publicación", () => {
     const cliente = {};
     let autorizado = false;
     let lecturas = 0;
+    let borradorVigente: object | null = null;
     const preparar = load<typeof import("../../../domains/publication/hybrid-publication.service")>("src/domains/publication/hybrid-publication.service.ts", {
       sharp: {}, "../course-delivery/services/delivery-access": { requireDeliveryAccess: async (artefacto: string, revision: boolean) => {
         assert.equal(artefacto, id); assert.equal(revision, true);
@@ -304,14 +361,17 @@ describe("frontera de datos de publicación", () => {
       "./contracts/hybrid-publication-preparation": {}, "./contracts/hybrid-publication-package": {}, "./thumbnail-upload-policy": {},
       "./publication-data.server": { readPublicationData: async (admin: unknown, artifactId: string, organizationId: string) => {
         assert.equal(admin, cliente); assert.equal(artifactId, id); assert.equal(organizationId, organization);
-        lecturas++; return { request: null };
+        lecturas++; return { request: borradorVigente };
       } },
     });
-    const solicitud = { artifactId: id, publicationId: id, publicationRevision: 1 };
+    const solicitud = { artifactId: id, publicationId: id, publicationRevision: 1, expectedDraft: { id, revision: 0 } };
     await assert.rejects(preparar.prepareHybridPublication(solicitud), /Acceso denegado/);
     assert.equal(lecturas, 0);
     autorizado = true;
     await assert.rejects(preparar.prepareHybridPublication(solicitud), /Revisa el formulario/);
     assert.equal(lecturas, 1);
+    borradorVigente = { id, status: "READY", draft_revision: 1 };
+    await assert.rejects(preparar.prepareHybridPublication(solicitud), /El borrador cambió/);
+    assert.equal(lecturas, 2);
   });
 });

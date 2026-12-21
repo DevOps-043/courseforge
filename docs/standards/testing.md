@@ -37,8 +37,8 @@ Estado: vigente. Actualizado: 2026-10-15.
   curación, generación de materiales y publicación en el workspace web, además
   de seguridad, cobertura adicional y producción híbrida. CI y `verify:pr`
   reutilizan esa compuerta. La prueba del arnés detecta la retirada de cualquiera
-  de esas cuatro suites. CI ejecuta además `test:delivery-sql` y
-  `test:tenant-authority-sql` con PGlite aislado.
+  de esas cuatro suites. CI ejecuta además `test:delivery-sql`,
+  `test:tenant-authority-sql` y `test:publication-sql` con PGlite aislado.
 - Audio: npm run test:audio-processing; workers opcionales tienen pruebas propias.
 - El CI conserva QA visual, compliance, build y audit adicionales a verify:pr.
 - Las suites de producto compilan con tsc y ejecutan Node desde .tmp; no usar

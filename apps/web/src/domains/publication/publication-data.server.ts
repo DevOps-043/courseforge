@@ -22,6 +22,26 @@ interface RawArtifactRow {
     organization_id: string;
 }
 
+export interface PublicationDraftSnapshot extends PublicationRequestRecord {
+    draft_revision: number;
+    hybrid_publication_revision: number;
+    updated_at: string;
+}
+
+type PublicationDataSnapshot = Omit<PublicationDataResult, 'request'> & { request: PublicationDraftSnapshot | null };
+type RawPublicationDraft = Omit<PublicationDraftSnapshot, 'draft_revision' | 'hybrid_publication_revision'> & {
+    draft_revision: number | string;
+    hybrid_publication_revision: number | string;
+};
+
+function readRevision(value: unknown) {
+    const revision = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+    if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0) {
+        throw new Error('No se pudo comprobar la revisión del borrador de publicación.');
+    }
+    return revision;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null;
 }
@@ -148,7 +168,7 @@ export async function readPublicationData(
     admin: SupabaseClient,
     artifactId: string,
     organizationId: string,
-): Promise<PublicationDataResult> {
+): Promise<PublicationDataSnapshot> {
     const { data: artifact, error: artifactError } = await admin
         .from('artifacts')
         .select('id, idea_central, generation_metadata, descripcion, organization_id')
@@ -198,11 +218,20 @@ export async function readPublicationData(
             .map((lesson) => mapLessonToPublicationLesson(lesson));
     }
 
-    const { data: request } = await admin
+    const { data: storedRequest, error: requestError } = await admin
         .from('publication_requests')
-        .select('id, category, level, instructor_email, slug, price, thumbnail_url, lesson_videos, selected_lessons, upstream_dirty, upstream_dirty_source, status, publish_step, publish_last_error')
+        .select('id, category, level, instructor_email, slug, price, thumbnail_url, lesson_videos, selected_lessons, upstream_dirty, upstream_dirty_source, status, publish_step, publish_last_error, draft_revision, hybrid_publication_revision, updated_at')
         .eq('artifact_id', artifactId)
-        .maybeSingle();
+        .maybeSingle<RawPublicationDraft>();
+    if (requestError) throw new Error('No se pudo consultar el borrador de publicación.');
+    if (storedRequest && !storedRequest.updated_at) {
+        throw new Error('No se pudo comprobar la revisión del borrador de publicación.');
+    }
+    const request = storedRequest ? {
+        ...storedRequest,
+        draft_revision: readRevision(storedRequest.draft_revision),
+        hybrid_publication_revision: readRevision(storedRequest.hybrid_publication_revision),
+    } : null;
 
     return {
         artifact: {
@@ -211,7 +240,7 @@ export async function readPublicationData(
             description: artifact.descripcion,
         },
         lessons,
-        request: (request as PublicationRequestRecord | null) || null,
+        request,
         materialsPackage: materials?.package || null,
     };
 }

@@ -174,12 +174,12 @@ test('verify ejecuta una vez cada suite crítica de autoría y publicación en w
     assert.equal(commands.filter(command => command === `npm run ${suite} -w apps/web`).length, 1, `verify debe ejecutar ${suite} en web.`);
   }
 });
-test('CI ejecuta las pruebas SQL de impartición y roles después de preparar PostgreSQL aislado', () => {
+test('CI ejecuta las pruebas SQL críticas después de preparar PostgreSQL aislado', () => {
   const manifiesto = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
   const workflow = readFileSync(join(repo, '.github/workflows/quality.yml'), 'utf8');
   const instalacion = workflow.indexOf('npm install --prefix .tmp/sql-verification');
   assert.ok(instalacion >= 0, 'CI debe preparar PGlite antes de las pruebas SQL.');
-  for (const suite of ['test:delivery-sql', 'test:tenant-authority-sql']) {
+  for (const suite of ['test:delivery-sql', 'test:tenant-authority-sql', 'test:publication-sql']) {
     assert.ok(manifiesto.scripts[suite], `Falta la suite ${suite}.`);
     const ejecucion = workflow.indexOf(`run: npm run ${suite}`);
     assert.ok(ejecucion > instalacion, `CI debe ejecutar ${suite} después de preparar PGlite.`);

@@ -49,6 +49,8 @@ jobs:
         run: npm run test:delivery-sql
       - name: Verificar autoridad de roles en PostgreSQL aislado
         run: npm run test:tenant-authority-sql
+      - name: Verificar reserva de publicación en PostgreSQL aislado
+        run: npm run test:publication-sql
       - name: Verificar flujo de agrupaciones en Chromium
         working-directory: apps/web
         env:

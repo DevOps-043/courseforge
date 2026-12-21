@@ -35,7 +35,7 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 | ID | Tipo | Prioridad | S/E/A/F/C | Evidencia | Esfuerzo / confianza |
 |---|---|---|---|---|---|
 | TD-26 | Vulnerabilidad potencial condicionada | P1 | 4/2/3/1/3 | Rama insegura reproducida con dependencias simuladas; explotación no demostrada | 2–5 d / media |
-| TD-28 | Defecto de concurrencia | P1 | 3/2/2/2/3 | Interleaving estático; SQL real pendiente | 2–4 d / media |
+| TD-28 | Defecto de concurrencia | P1 | 3/2/2/2/3 | Carrera reproducida en SQL aislado; corrección local, aceptación desplegada pendiente | 2–4 d / media |
 | TD-08 | Deuda de QA / fallo local de compuerta | P1 | 3/1/3/3/2 | verify falla en ESLint local; CI limpio por verificar | 1–3 d / media |
 | TD-06 | Deuda de datos/despliegue | P1 | 3/1/3/2/3 | Cuatro grupos de versiones duplicadas y tres SQL sin versión admitidos | 3–8 d / baja |
 | TD-27 | Deuda de límites / disponibilidad | P2 | 3/3/3/2/2 | Dos parsers consumen 64 KiB para rechazar 1 KiB | 2–4 d / media |
@@ -114,8 +114,19 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 
 ## TD-28 — Guardado de borrador separado de la reserva de publicación
 
+- **Seguimiento 2026-12-21:** ambos órdenes de la carrera se reprodujeron en
+  PGlite con las migraciones anteriores: `DRAFT/QUEUED` sin claim y payload
+  encolado con slug obsoleto. La migración `20261221020000` añade revisión del
+  borrador, guardias de inmutabilidad y RPC de guardado/reserva con pertenencia
+  del artefacto y locks en orden común. Las rutas usan la misma revisión observada
+  y responden 409 si cambió; solo una reserva confirmada despacha. Los escritores
+  de navegador quedan restringidos; se conservan la sincronización de producción,
+  marcados de vigencia, claim, liberación y republicación del servidor.
+  [Evidencia](../../openspec/changes/atomic-publication-reservation/reports/verification.md).
+  Verificación con dos conexiones independientes y aceptación del esquema real
+  pendientes; las filas incoherentes históricas requieren reconciliación explícita.
 - **Estándar:** engineering-practices §§5/6/9: atomicidad, concurrencia, estados parciales.
-- **Hecho:** `apps/web/src/app/api/save-draft/route.ts:52–79` lee `publish_step/status`
+- **Hecho al corte original:** `apps/web/src/app/api/save-draft/route.ts:52–79` lee `publish_step/status`
   y luego hace upsert incondicional por artifact_id. `publish/route.ts:119–140`
   reserva con predicado sobre READY/publish_step. Un guardado ya iniciado puede
   pasar la lectura, otra solicitud encolar, y el upsert escribir DRAFT después.

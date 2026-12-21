@@ -2,6 +2,7 @@ import { assertCourseSourcePublication, assertNoPrivateSourceReferences } from "
 import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { readPublicationData } from '@/domains/publication/publication-data.server';
+import { reservePublicationOutbox } from '@/domains/publication/publication-state.server';
 import { buildPublicationPayload } from '@/domains/publication/lib/publication-payload';
 import { createClient } from '@/utils/supabase/server';
 import {
@@ -102,18 +103,16 @@ export async function POST(request: Request) {
             }, { requestId: correlationId, status: 202 });
         }
 
-        const publicationIdentity = hybrid
-            ? await admin.from('publication_requests').select('hybrid_publication_revision,updated_at')
-                .eq('id', publicationRequest.id).eq('status', 'READY').single()
-            : null;
-        if (publicationIdentity?.error) throw new Error('No se pudo leer la revisión de publicación híbrida.');
-        const previousRevision = publicationIdentity?.data?.hybrid_publication_revision;
-        const publicationRevision = Number(previousRevision) + 1;
+        const publicationRevision = publicationRequest.hybrid_publication_revision + 1;
+        if (hybrid && !Number.isSafeInteger(publicationRevision)) {
+            return apiErrorResponse({ code: API_ERROR_CODE.conflict, message: 'No se puede incrementar la revisión de publicación híbrida.', requestId: correlationId, status: 409 });
+        }
         let hybridEnvelope;
         try {
             if (hybrid) {
                 hybridEnvelope = hybridOutboxPayloadSchema.parse(await prepareHybridPublication({
                     artifactId, publicationId: randomUUID(), publicationRevision,
+                    expectedDraft: { id: publicationRequest.id, revision: publicationRequest.draft_revision },
                 }));
             }
         } catch (error) {
@@ -143,40 +142,19 @@ export async function POST(request: Request) {
         }
         const payloadToSend = hybridEnvelope ?? legacyPayload;
         const payloadHash = hashPublicationPayload(payloadToSend);
-        let queue = admin
-            .from('publication_requests')
-            .update({
-                idempotency_key: hybridEnvelope
-                    ? hybridOutboxKey(hybridEnvelope.publication.source.publication_id) : publicationRequest.slug.trim(),
-                ...(hybridEnvelope ? {
-                    hybrid_publication_revision: publicationRevision,
-                    publish_attempt: 0,
-                    soflia_response: null,
-                    response_at: null,
-                } : {}),
-                correlation_id: correlationId,
-                outbox_payload: payloadToSend,
-                outbox_payload_hash: payloadHash,
-                publish_heartbeat_at: null,
-                publish_last_error: null,
-                publish_lease_expires_at: null,
-                publish_step: PUBLICATION_OUTBOX_STEP.queued,
-                updated_at: new Date().toISOString(),
-            })
-            .eq('id', publicationRequest.id)
-            .eq('status', 'READY')
-            .or(`publish_step.is.null,publish_step.eq.${PUBLICATION_OUTBOX_STEP.sent}`);
-        if (hybridEnvelope && publicationIdentity?.data) {
-            queue = queue.eq('hybrid_publication_revision', previousRevision).eq('updated_at', publicationIdentity.data.updated_at);
+        const reservation = await reservePublicationOutbox(admin, {
+            artifactId, organizationId: tenant.organizationId, request: publicationRequest,
+            hybrid: Boolean(hybridEnvelope), payload: payloadToSend, payloadHash, correlationId,
+            idempotencyKey: hybridEnvelope
+                ? hybridOutboxKey(hybridEnvelope.publication.source.publication_id) : publicationRequest.slug.trim(),
+        });
+        if (reservation === 'NOT_FOUND') {
+            return apiErrorResponse({ code: API_ERROR_CODE.resourceNotFound, message: 'Artefacto o borrador no encontrado para esta empresa.', requestId: correlationId, status: 404 });
         }
-        const { data: queued, error: updateError } = await queue
-            .select('id')
-            .maybeSingle();
-
-        if (updateError) {
-            throw new Error(`PUBLICATION_OUTBOX_QUEUE_FAILED: ${updateError.message}`);
+        if (reservation === 'STALE') {
+            return apiErrorResponse({ code: API_ERROR_CODE.conflict, message: 'El borrador cambió mientras se preparaba la publicación. Actualiza y vuelve a intentarlo.', requestId: correlationId, status: 409 });
         }
-        if (!queued) {
+        if (reservation === 'ALREADY_QUEUED') {
             return apiSuccessResponse({
                 pending: true,
                 message: 'La publicación ya fue programada por otra solicitud.',

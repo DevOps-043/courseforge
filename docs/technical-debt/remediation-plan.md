@@ -19,6 +19,10 @@ los hallazgos P1 principales. Las unidades se verifican y confirman con commits
 locales independientes. Se conserva la aceptación externa pendiente de cada
 hallazgo y el tablero histórico como evidencia de las fases anteriores.
 
+F2.1/F2.2 (TD-28) avanzan con reproducción de ambos órdenes de la carrera en
+PostgreSQL aislado y un contrato de reserva por revisión. La corrección y sus
+resultados se conservan en el [OpenSpec de publicación atómica](../../openspec/changes/atomic-publication-reservation/reports/verification.md).
+
 **Cierre funcional actual — 2026-11-05:** F1.3.c.3.c.7.b.2.c.2 cerrado localmente:
 las siete acciones de ajustes exigen identidad/tenant vigentes y revisión local
 para escribir; sin fallback de rol global o cookie. Autoridad 657/657 y contrato

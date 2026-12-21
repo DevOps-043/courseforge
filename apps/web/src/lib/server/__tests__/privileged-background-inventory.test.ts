@@ -347,8 +347,12 @@ test("publication delivery uses a durable signed outbox instead of the request l
   const triggerRouteSource = readFileSync(join(webRoot, "src", "app", "api", "trigger-publish", "route.ts"), "utf8");
   const workerSource = readFileSync(join(webRoot, "netlify", "functions", "publication-outbox-background.ts"), "utf8");
   const reconcileSource = readFileSync(join(webRoot, "netlify", "functions", "publication-outbox-reconcile.ts"), "utf8");
+  const estado = readFileSync(join(webRoot, "src", "domains", "publication", "publication-state.server.ts"), "utf8");
+  const migracion = readFileSync(join(webRoot, "..", "..", "supabase", "migrations", "20261221020000_guard_publication_draft_reservation.sql"), "utf8");
 
-  assert.match(routeSource, /outbox_payload/);
+  assert.match(routeSource, /await reservePublicationOutbox\(/);
+  assert.match(estado, /\.rpc\("reserve_publication_outbox"/);
+  assert.match(migracion, /outbox_payload = p_payload, outbox_payload_hash = p_payload_hash/);
   assert.match(routeSource, /dispatchBackgroundFunctionJson/);
   assert.doesNotMatch(routeSource, /courseengine_inbox/);
   assert.match(triggerRouteSource, /export\s*\{\s*POST\s*\}\s*from\s*['"]@\/app\/api\/publish\/route['"]/);
