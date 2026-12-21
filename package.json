@@ -34,7 +34,7 @@
     "test:delivery-run-retention": "node --test scripts/test-delivery-run-snapshot-release.mjs",
     "test:delivery-sql": "node --test scripts/test-course-delivery-sql.mjs scripts/test-coordinated-material-retries.mjs scripts/test-delivery-run-snapshot-release.mjs",
     "test:tenant-authority-sql": "node --test scripts/test-organization-role-authority.mjs",
-    "test:publication-sql": "node --test scripts/test-publication-reservation-sql.mjs",
+    "test:publication-sql": "node --experimental-strip-types --test scripts/test-publication-reservation-sql.mjs",
     "test:coordinated-materials": "npm run test:course-delivery && npm run test:materials-generation -w apps/web && node --test scripts/test-coordinated-material-retries.mjs",
     "qa:hybrid-materials": "node scripts/qa-hybrid-materials.cjs",
     "qa:material-lesson-retry": "node scripts/qa-material-lesson-retry.cjs",

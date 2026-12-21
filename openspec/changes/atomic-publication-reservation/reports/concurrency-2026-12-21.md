@@ -102,9 +102,54 @@ el envío externo autorizado; no se presenta como «no hubo envío». El contado
 de un intento y una fila no sustituyen una prueba de despacho único bajo el
 interleaving obsoleto. No se repitió la publicación para perseguir un resultado.
 
-**Pendiente:** ensayo controlado donde cambie el borrador entre la lectura y la
+**Pendiente en Netlify:** ensayo controlado donde cambie el borrador entre la lectura y la
 reserva, con HTTP 409 correlacionado y evidencia de despacho único. Requiere un
 mecanismo de coordinación de QA que no desactive las guardas ni use SQL de escritura.
+
+## Ensayo controlado con borrador QA desechable
+
+Fecha: 2026-12-21. Las dos rutas, el adaptador RPC y la migración coinciden
+con `5d306333` según el diff de esos cuatro archivos.
+
+Se añadió un escenario a
+[`test:publication-sql`](../../../../scripts/test-publication-reservation-sql.mjs)
+que ejecuta los handlers reales `save-draft` y `publish`, el adaptador real de
+las RPC y la migración TD-28 en PGlite en memoria. La identidad, las lecturas
+ajenas al borrador y el transporte del despacho son dependencias de prueba.
+El despacho se observa a la entrada del adaptador de background. La prueba
+usa NEXUS y una identidad sintética. No accede a Supabase ni a SofLIA.
+
+1. Guardar el borrador QA en READY y empezar el envío A. La preparación se
+   detiene después de que el handler ha leído la revisión 0.
+2. Guardar el mismo borrador con slug `curso-vigente`. Empezar el envío B y
+   esperar su respuesta. B debe reservar la revisión 1 y despachar una vez.
+3. Reanudar A. Debe intentar reservar la revisión 0 y recibir HTTP 409.
+   Comprobar que el outbox conserva el payload vigente y que A no añade un
+   despacho.
+
+| Solicitud | Revisión | Resultado RPC | HTTP | Despachos |
+|---|---:|---|---:|---:|
+| B, vigente | 1 | `QUEUED` | 202 | 1 |
+| A, obsoleta | 0 | `STALE` | 409 | 0 |
+
+El 409 devolvió `CONFLICT` con el identificador sintético
+`30000000-0000-4000-8000-000000000002` y el mensaje «El borrador cambió
+mientras se preparaba la publicación. Actualiza y vuelve a intentarlo.».
+El borrador en PGlite quedó en revisión 1, paso `QUEUED`, con
+`outbox_payload.course.slug = curso-vigente`. La única llamada registrada a
+`publication-outbox-background` llevó la correlación de B,
+`30000000-0000-4000-8000-000000000003`.
+
+**Veredicto:** aceptado en el fixture controlado. La aceptación en ambiente
+sigue pendiente. El despliegue observado en este informe usa `5d306333`.
+El contrato HTTP no acepta una revisión del cliente y no se encontró un
+mecanismo existente para detener el handler remoto entre lectura y reserva.
+El ensayo anterior en Netlify conserva sus resultados reales. Para acreditar
+allí el caso exacto hace falta un entorno QA que permita coordinar ese intervalo.
+
+`npm run test:publication-sql` devolvió código 0, con 8 pruebas aprobadas.
+`docs:check`, `openspec:validate` y `verify:harness` también devolvieron código 0.
+El arnés registró 44 pruebas aprobadas y una omitida por falta de soporte de enlaces.
 
 ## Inventario final después del ensayo
 

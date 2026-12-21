@@ -11,7 +11,7 @@ se registraron por bloque antes de pasar a las comprobaciones siguientes.
 | Prueba | Veredicto actual | Evidencia | Siguiente paso |
 |---|---|---|---|
 | Catálogo y permisos TD-26/TD-28 | Aceptado | [Funciones, seis políticas, grants, trigger y CHECK](../../atomic-publication-reservation/reports/postflight-2026-12-21.md) | AMB-HYB-01 resuelto en este alcance; no cierra TD-26 |
-| TD-28 | No ejecutado completo | [Dos guardados 200, reserva 202, un intento persistido, inventario QA con 0 filas](../../atomic-publication-reservation/reports/concurrency-2026-12-21.md) | Provocar de forma controlada revisión obsoleta y correlacionar 409/despacho único |
+| TD-28 | Aceptado en fixture controlado. Pendiente en ambiente | [HTTP 409 para la revisión obsoleta, HTTP 202 y un despacho para la vigente en el fixture. Evidencia de Netlify conservada por separado](../../atomic-publication-reservation/reports/concurrency-2026-12-21.md) | Coordinar el intervalo entre lectura y reserva en un entorno QA desplegado |
 | TD-34 | No ejecutado | [Tres candidatos con aprobación histórica y Producción deshabilitada](../../optional-session-brolls/reports/environment-2026-12-21.md) | Curso QA apto e inspección de memoria/temporal remotos |
 | H-04 | Aceptado | [16 progresos en revisión 7, progreso en 8 y un GET completo en 8](../../lighten-delivery-progress-polling/reports/environment-2026-12-21.md) | Conservar regresión; escenario ejecutado con un plan de sesión QA |
 | TD-33 | No ejecutado completo | [PLAN n=1, 93109; MATERIALS n=1, 149078](hybrid-prompt-environment-2026-12-21.md) | Capturar AGENDA y 1–2 semanas; conservar 400000 |

@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
+import { load } from "../apps/web/src/app/login/__tests__/source-test-loader.ts";
 
 const candidatos = [".tmp/sql-verification/node_modules/@electric-sql/pglite/dist/index.js", "apps/web/.tmp/syllabus-sql-runtime/node_modules/@electric-sql/pglite/dist/index.js"];
 const ruta = resolve(process.env.COURSE_DELIVERY_PGLITE_PATH || candidatos.find(candidato => existsSync(resolve(candidato))) || candidatos[0]);
@@ -72,8 +73,10 @@ async function comoRol(db, rol, sql, parametros = []) {
 }
 
 const backend = (db, sql, parametros = []) => comoRol(db, "service_role", sql, parametros);
+const guardarRpc = "select save_publication_draft($1,$2,$3::jsonb) as resultado";
+const reservarRpc = "select reserve_publication_outbox($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10) as resultado";
 const guardar = async (db, datos = borrador, artifactId = curso, org = organizacion) =>
-  (await backend(db, "select save_publication_draft($1,$2,$3::jsonb) as resultado", [artifactId, org, JSON.stringify(datos)])).rows[0].resultado;
+  (await backend(db, guardarRpc, [artifactId, org, JSON.stringify(datos)])).rows[0].resultado;
 const leer = async (db, artifactId = curso) => (await db.query(`select id,slug,status,publish_step,lesson_videos,outbox_payload,outbox_payload_hash,
   idempotency_key,publish_attempt,soflia_response,response_at,publish_lease_expires_at,
   draft_revision::integer as draft_revision,hybrid_publication_revision::integer as hybrid_publication_revision,
@@ -82,11 +85,142 @@ const reservar = async (db, snapshot, { artifactId = curso, org = organizacion, 
   const paquete = payload ?? (hybrid
     ? { kind: "HYBRID_V2", publication: { source: { revision: snapshot.hybrid_publication_revision + 1 } } }
     : { source: { artifact_id: artifactId }, course: { slug: snapshot.slug } });
-  return (await backend(db, "select reserve_publication_outbox($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10) as resultado",
+  return (await backend(db, reservarRpc,
     [artifactId, org, snapshot.id, snapshot.draft_revision, hybrid ? snapshot.hybrid_publication_revision : null,
       snapshot.observado, JSON.stringify(paquete), `hash-${snapshot.draft_revision}`, clave ?? (hybrid ? `hybrid:publicacion-${snapshot.hybrid_publication_revision + 1}` : snapshot.slug), correlacion])).rows[0].resultado;
 };
 const reclamar = (db, id) => backend(db, "select id from claim_publication_outbox($1,300)", [id]);
+
+test("HTTP rechaza una revisión obsoleta y solo despacha la reserva vigente", { timeout: 30000 }, async t => {
+  const db = await fixture(t);
+  const cargar = (ruta, imports) => load(resolve("apps/web/src", ruta), imports);
+  const contrato = cargar("lib/server/api-contract.ts");
+  const respuestas = cargar("lib/server/api-response.ts", {
+    "next/server": { NextResponse: { json: Response.json } },
+    "./api-contract": contrato,
+  });
+  const { z } = await import("zod");
+  const outbox = cargar("domains/publication/publication-outbox.ts", {
+    "./contracts/hybrid-publication-route": {},
+    "./contracts/hybrid-publication-package": { hybridPublicationPackageSchema: z.never() },
+  });
+  const lecturas = [];
+  const reservas = [];
+  const despachos = [];
+  const errores = [];
+  const preparacionAnterior = Promise.withResolvers();
+  const continuarAnterior = Promise.withResolvers();
+  const anteriorId = "30000000-0000-4000-8000-000000000002";
+  const vigenteId = "30000000-0000-4000-8000-000000000003";
+  const admin = { async rpc(nombre, args) {
+    if (nombre === "save_publication_draft") {
+      return { data: await guardar(db, args.p_draft, args.p_artifact_id, args.p_organization_id), error: null };
+    }
+    assert.equal(nombre, "reserve_publication_outbox");
+    const { p_artifact_id, p_organization_id, p_request_id, p_draft_revision, p_hybrid_revision,
+      p_observed_at, p_payload, p_payload_hash, p_idempotency_key, p_correlation_id } = args;
+    const { rows } = await backend(db, reservarRpc, [p_artifact_id, p_organization_id, p_request_id,
+      p_draft_revision, p_hybrid_revision, p_observed_at, JSON.stringify(p_payload),
+      p_payload_hash, p_idempotency_key, p_correlation_id]);
+    const data = rows[0].resultado;
+    reservas.push({ revision: p_draft_revision, correlacion: p_correlation_id, resultado: data });
+    return { data, error: null };
+  } };
+  const imports = {
+    "@/utils/supabase/server": { createClient: async () => ({}) },
+    "next/cache": { revalidatePath() {} },
+    "@/lib/server/artifact-action-auth": {
+      getAuthenticatedUser: async () => ({ userId: correlacion }),
+      getAuthorizedArtifactAdminForTenant: async () => ({ admin }),
+    },
+    "@/lib/server/tenant-context": {
+      resolveActiveTenantContext: async () => ({
+        organizationId: organizacion, organizationSlug: "qa", userId: correlacion, platformRole: "ADMIN",
+      }),
+    },
+    "@/lib/pipeline-constants": cargar("lib/pipeline-constants.ts"),
+    "@/lib/server/authorization-unavailable-response": { authorizationUnavailableResponse: () => null },
+    "@/lib/server/api-contract": contrato,
+    "@/lib/server/api-response": respuestas,
+    "@/lib/server/operational-logger": {
+      resolveCorrelationId: value => value,
+      createOperationalLogger: () => ({ error: (...args) => errores.push(args) }),
+    },
+    "@/domains/publication/publication.schemas": cargar("domains/publication/publication.schemas.ts"),
+    "@/domains/publication/publication-state.server": cargar("domains/publication/publication-state.server.ts", { "server-only": {} }),
+    "@/domains/publication/publication-data.server": { readPublicationData: async (_admin, artifactId) => {
+      const row = await leer(db, artifactId);
+      lecturas.push(row.draft_revision);
+      return { request: { ...row, updated_at: row.observado }, lessons: [], artifact: {}, materialsPackage: null };
+    } },
+    "@/domains/publication/lib/publication-payload": { buildPublicationPayload: ({ artifactId, request }) => ({
+      source: { artifact_id: artifactId }, course: { slug: request.slug }, modules: [],
+    }) },
+    "@/domains/publication/publication-outbox": { ...outbox, hybridOutboxEnabled: () => false },
+    "@/domains/publication/hybrid-publication.service": {
+      prepareHybridPublication: () => assert.fail("La prueba usa el recorrido NEXUS"),
+    },
+    "@/domains/publication/lib/hybrid-publication-transport.server": { HybridPublicationHttpError: class extends Error {} },
+    "@/domains/course-delivery/services/delivery-repository": {
+      readDeliveryWorkspace: async () => ({ document: { config: { mode: "NEXUS" } } }),
+    },
+    "@/domains/course-delivery/lib/delivery-publication-block": cargar("domains/course-delivery/lib/delivery-publication-block.ts"),
+    "@/domains/course-sources/course-source-publication": {
+      assertCourseSourcePublication: async () => {
+        if (lecturas.length === 1) {
+          preparacionAnterior.resolve();
+          await continuarAnterior.promise;
+        }
+        return null;
+      },
+    },
+    "@/lib/server/background-function-client": {
+      dispatchBackgroundFunctionJson: async (funcion, { requestId, correlationId }) => {
+        despachos.push({ funcion, requestId, correlationId });
+      },
+    },
+  };
+  const guardarHttp = cargar("app/api/save-draft/route.ts", imports).POST;
+  const publicarHttp = cargar("app/api/publish/route.ts", imports).POST;
+  const post = (ruta, cuerpo, requestId) => new Request("https://qa.example.invalid/api/" + ruta, {
+    method: "POST", headers: { "content-type": "application/json", "x-request-id": requestId },
+    body: JSON.stringify(cuerpo),
+  });
+
+  assert.equal((await guardarHttp(post("save-draft", { artifactId: curso, data: borrador }, correlacion))).status, 200);
+  const anterior = publicarHttp(post("publish", { artifactId: curso }, anteriorId));
+  try {
+    await Promise.race([preparacionAnterior.promise, anterior.then(r => assert.fail("Terminó antes de la barrera: " + r.status))]);
+    assert.deepEqual(lecturas, [0]);
+    assert.deepEqual(reservas, []);
+    const editado = { ...borrador, slug: "curso-vigente" };
+    assert.equal((await guardarHttp(post("save-draft", { artifactId: curso, data: editado }, correlacion))).status, 200);
+    const vigente = await publicarHttp(post("publish", { artifactId: curso }, vigenteId));
+    assert.equal(vigente.status, 202);
+    assert.equal((await vigente.json()).pending, true);
+  } finally {
+    continuarAnterior.resolve();
+  }
+  const obsoleta = await anterior;
+  assert.equal(obsoleta.status, 409);
+  const rechazo = await obsoleta.json();
+  assert.equal(rechazo.code, "CONFLICT");
+  assert.equal(rechazo.requestId, anteriorId);
+  assert.equal(rechazo.message, "El borrador cambió mientras se preparaba la publicación. Actualiza y vuelve a intentarlo.");
+  assert.deepEqual(reservas, [
+    { revision: 1, correlacion: vigenteId, resultado: "QUEUED" },
+    { revision: 0, correlacion: anteriorId, resultado: "STALE" },
+  ]);
+  const fila = await leer(db);
+  assert.equal(fila.draft_revision, 1);
+  assert.equal(fila.publish_step, "QUEUED");
+  assert.equal(fila.outbox_payload.course.slug, "curso-vigente");
+  assert.deepEqual(despachos, [{ funcion: "publication-outbox-background", requestId: fila.id, correlationId: vigenteId }]);
+  assert.deepEqual(errores, []);
+  t.diagnostic(JSON.stringify({ revisionAnterior: 0, revisionVigente: fila.draft_revision,
+    httpAnterior: obsoleta.status, httpVigente: 202, reservas, despachos: despachos.length,
+    estadoOutbox: fila.publish_step, slugReservado: fila.outbox_payload.course.slug }));
+});
 
 async function insertarAnterior(db) {
   return (await backend(db, "insert into publication_requests(artifact_id,category,level,instructor_email,slug,status) values($1,'categoria','beginner','actor@example.invalid','curso-original','READY') returning id", [curso])).rows[0].id;
