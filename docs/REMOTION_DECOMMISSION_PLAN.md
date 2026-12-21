@@ -66,9 +66,31 @@ Evidencia local:
 
 Pendiente:
 
-- La migración que quita `production_jobs.worker_id`, `preferred_worker_id` y `render_batch_id`.
-- La purga de `render_worker*`, `production_render_batch*`, `remotion_template_builds` y `remotion_template_previews`, tras el respaldo que exige este plan.
+- Aplicar en el ambiente la migración `20261221030000_retire_desktop_worker_schema.sql` (registrada abajo), solo después del respaldo que exige este plan.
 - El valor histórico `final_video_source = 'desktop_worker'` se conserva en los tipos, porque identifica videos ya terminados.
+
+### 2026-12-21 · Migración del esquema del worker (paso 7, preparada sin aplicar)
+
+`supabase/migrations/20261221030000_retire_desktop_worker_schema.sql` hace lo siguiente:
+
+- Quita `claim_desktop_render_jobs` y las columnas `production_jobs.worker_id`, `preferred_worker_id` y `render_batch_id`.
+- Borra `render_worker_job_metric_samples`, `render_worker_job_runs`, `render_worker_job_recovery_states`, `render_worker_link_codes`, `production_render_batch_items`, `production_render_batches`, `remotion_template_previews`, `remotion_template_builds` y `render_workers`.
+
+Salvaguardas:
+
+- Se detiene con `DESKTOP_WORKER_JOBS_IN_FLIGHT` si algún trabajo `QUEUED`, `RUNNING` o `WAITING_PROVIDER` tiene un worker asignado.
+- No usa `CASCADE`: una vista o dependencia que no esté en el repositorio detiene la migración, y la transacción revierte todo.
+- Conserva `production_jobs` y su historial, `remotion_templates`, `remotion_template_versions` y `private.controlled_render_worker_jobs`, que pertenece al worker controlado de HyperFrames, vigente.
+
+`npm run test:worker-retirement-sql` cubre estos tres casos en PGlite: retiro idempotente, trabajos en curso y dependencia ajena. Corre en CI. Dos mutaciones fallan por aserción: quitar la protección contra trabajos en curso y añadir `CASCADE`.
+
+Antes de aplicarla:
+
+1. Respaldar y validar las nueve tablas, registrando dónde queda el respaldo.
+2. Revisar `pg_stat_user_tables` de esas tablas en el ambiente.
+3. Confirmar que no existan vistas, funciones ni políticas creadas fuera del repositorio que las usen.
+
+Quedan fuera de esta migración las columnas `claimed_at`, `worker_heartbeat_at`, `output_checksum` y `logs_ref` de `production_jobs`. También las agregó el worker; se revisarán aparte, porque su desuso no está verificado.
 
 ## Criterios de aceptación
 

@@ -38,7 +38,8 @@ Estado: vigente. Actualizado: 2026-10-15.
   de seguridad, cobertura adicional y producción híbrida. CI y `verify:pr`
   reutilizan esa compuerta. La prueba del arnés detecta la retirada de cualquiera
   de esas cuatro suites. CI ejecuta además `test:delivery-sql`,
-  `test:tenant-authority-sql` y `test:publication-sql` con PGlite aislado.
+  `test:tenant-authority-sql`, `test:publication-sql` y
+  `test:worker-retirement-sql` con PGlite aislado.
 - Historial SQL: `npm run db:migrations:check` valida versiones y huellas de
   los grupos históricos ambiguos. `npm run --silent db:migrations:inventory`
   genera el inventario local para el cotejo por ambiente. [Procedimiento de conciliación](../../openspec/changes/reconcile-sql-migration-history/design.md).

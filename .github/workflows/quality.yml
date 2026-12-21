@@ -51,6 +51,8 @@ jobs:
         run: npm run test:tenant-authority-sql
       - name: Verificar reserva de publicación en PostgreSQL aislado
         run: npm run test:publication-sql
+      - name: Verificar retiro del esquema del worker en PostgreSQL aislado
+        run: npm run test:worker-retirement-sql
       - name: Verificar flujo de agrupaciones en Chromium
         working-directory: apps/web
         env:
