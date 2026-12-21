@@ -60,3 +60,27 @@ La comprobación visual de `publicationModeBlock` está **no ejecutada**: la fas
 Publicar permanece deshabilitada y no se invocaron rutas de publicación con
 la migración TD-28 ausente. No se considera el botón deshabilitado evidencia
 del diagnóstico específico. No se activó `HYBRID_PUBLICATION_ENABLED`.
+
+## Continuación después del postflight
+
+Fecha: 2026-12-21; commit desplegado `5d306333`.
+Se volvió a inspeccionar Materiales del mismo curso. **Observado literal:**
+`Síncronos · Hub 1 guardadas · 1 con error · En pausa`, segunda sesión con
+`Intentos: 2/4`, y `Asíncronos · Academy 16 generadas · 0 con error · Disponible`.
+El panel muestra ahora `2 pendientes`, `Listo para revisión QA` en Academy,
+pero Hub continúa incompleto. `Aprobar materiales de Hub y Academy`, Producción
+y Publicar siguen deshabilitados. No se reanudó ni canceló esa ejecución.
+
+Para H-04 se generó un único plan de una sesión en otro curso QA de Pulsehub,
+`8d35b434-2115-4b08-8b12-ad684789942c`. La revisión pasó de 7 a 8, el run
+`065080cc-11cb-4445-9c8d-6a1ecafd3301` completó y el plan quedó `Generado`,
+con siete bloques. Los logs incluyen `respaldo_iniciado`; no se presenta ese
+resultado como aprobación de calidad. El plan se dejó pendiente de revisión,
+sin aprobarlo ni regenerar materiales para forzar el acceso a Producción.
+
+**Veredicto de la regresión completa:** continúa **Falla por bloqueo operativo
+AMB-HYB-02** en el curso original. No se completó una nueva secuencia de creación
+y aprobación. La comprobación específica de `publicationModeBlock` permanece
+**No ejecutado** porque el acceso a Publicar del híbrido no está habilitado.
+El envío NEXUS de QA autorizado para TD-28 no equivale a esa comprobación y no
+activa la publicación híbrida.
