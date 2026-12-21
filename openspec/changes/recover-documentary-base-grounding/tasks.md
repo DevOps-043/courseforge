@@ -8,3 +8,5 @@
 - [x] Extender la recuperación por índice a Base y precisar los errores de edición y generación (H1 y H17).
 
 - [x] Prevenir la discrepancia de citas en Base desde la primera revisión y probar índices inexistentes.
+
+- [x] Resolver los fragmentos por índice desde la fuente original y comprobar el rechazo de índices inválidos.

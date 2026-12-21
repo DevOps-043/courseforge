@@ -24,3 +24,8 @@ La interfaz MUST conservar la ejecución aceptada y mostrar el resultado de la r
 - **WHEN** el auditor documental rechaza un temario generado con fuentes vigentes
 - **THEN** el generador puede reescribirlo una vez con el diagnóstico, el temario rechazado y las fuentes, usando otro modelo disponible y conservando la estructura, las duraciones calculadas y el alcance documental
 - **AND** solo se guarda la reescritura si supera las validaciones estructurales y documentales con citas literales; el texto rechazado y el motivo detallado de auditoría se conservan exclusivamente en memoria durante la recuperación
+
+#### Scenario: Referencias exactas de Temario
+- **WHEN** una solicitud válida genera módulos con fuentes documentales
+- **THEN** el auditor selecciona afirmaciones y pasajes numerados y se verifican contra los módulos y fuentes originales antes de guardar
+- **AND** el cliente identifica los campos inválidos antes de solicitar la generación sin sustituir la validación del servidor

@@ -9,6 +9,7 @@ import {
 } from "../types/syllabus.types";
 import { validateSyllabusForMode } from "../validators/syllabus-validation-policy";
 import { fillMissingLessonDurationEstimates } from "../lib/lesson-duration-estimator";
+import { prepareSyllabusRequest } from "../syllabus-generation-request.schema";
 import type { SyllabusSourceDocument } from "../syllabus-source-documents";
 
 class SyllabusService {
@@ -68,15 +69,7 @@ class SyllabusService {
       const response = await fetch("/api/syllabus", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          artifactId: params.artifactId,
-          route: params.route,
-          objetivos: params.objetivos,
-          ideaCentral: params.ideaCentral,
-          iterationInstructions: params.iterationInstructions,
-          promptOverride: params.promptOverride,
-          sourceDocuments: params.sourceDocuments,
-        }),
+        body: JSON.stringify(prepareSyllabusRequest(params)),
       });
 
       if (!response.ok) {

@@ -57,3 +57,7 @@ Pasaron 112 pruebas web de fuentes, 35 pruebas de migraciones en PGlite, docs:au
 ## H1 · Discrepancia de afirmación en Base
 
 La captura muestra el aviso de CLAIM_NOT_IN_OUTPUT de la revisión dddbbff9, que seguía en main remoto al consultar Git. No se verificó el despliegue. Ahora Base numera las frases citables desde la primera revisión. Con una fuente ficticia de ventas B2B se verificó la selección literal en una llamada simulada y el rechazo tras dos índices inválidos. Pasaron 113 pruebas web de fuentes, typecheck, ESLint de los archivos modificados, docs:check y openspec:validate. Pendiente repetir con las fuentes reales tras desplegar.
+
+## H1 · Despliegue 7ec4d1e3 y corrección de pasajes
+
+Netlify publicó 6b2966486222ee323ec11423. Con la fuente original de Ventas 101, las dos ejecuciones terminaron en ESCALATED por fuente fuera de contexto y cita no literal. Se añadió selección de pasajes numerados con reconstrucción en servidor. Pasaron 114 pruebas web de fuentes, TypeScript y ESLint de los archivos cambiados.

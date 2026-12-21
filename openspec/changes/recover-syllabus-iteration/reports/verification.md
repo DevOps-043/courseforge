@@ -27,3 +27,7 @@ Tras publicar `03f8a17e` en Netlify (despliegue `6b25889580fb5dc7635754e4`), el 
 ### Validación en producción de H-08
 
 Netlify publicó `a1bc1999` en el despliegue `6b26b70be1f2406ae71a1db6`. En «QA H17 — Edición de Base documental», se rechazó la versión 3/5 con un comentario que pedía cambiar el título de la lección 1.2. Architect confirmó el rechazo y conservó el temario. La acción «Iterar temario con los comentarios actuales» completó la versión 4/5 con «Validación OK» y el título «Cuándo asignar el estado Por aclarar». Una recarga completa conservó ambos y la versión quedó disponible para revisión.
+
+## Ventas 101 · Primera iteración
+
+Con ff635296 en producción, Base pasó a APPROVED y conservó tres títulos y cinco objetivos al recargar. La solicitud de Temario con IA fue aceptada. No se reprodujo el error HTTP de la captura. El trabajo de la iteración 1/5 se detuvo por respaldo y citas. Se extendió a Temario la revisión por pares de índices y se validó en el cliente el mismo contrato del servidor. Pasaron 115 pruebas de fuentes, test:syllabus-duration, typecheck y ESLint de los archivos modificados.

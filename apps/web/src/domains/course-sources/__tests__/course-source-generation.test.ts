@@ -529,7 +529,7 @@ test("cursos históricos no reciben snapshots; política vacía y revisión pend
 });
 
 
-const indexedGrounding = { ...grounding, citations: [{ sourceId: source.id, quote: text, claimIndex: 0 }] };
+const indexedGrounding = { ...grounding, citations: [{ quoteIndex: 0, claimIndex: 0 }] };
 
 test("Ventas 101 selecciona una frase de Base desde la primera revisión y conserva su texto literal", async () => {
   const base = { ...context, stage: "BASE" as const, sources: [{ ...source, text: "La venta B2B se realiza entre empresas." }] };
@@ -539,7 +539,9 @@ test("Ventas 101 selecciona una frase de Base desde la primera revisión y conse
     const data = JSON.parse(prompt.split("\n").at(-1)!);
     assert.deepEqual(data.output, draft);
     assert.deepEqual(data.indexedClaims[1], { claimIndex: 1, text: objective });
-    return { ...grounding, citations: [{ sourceId: source.id, quote: base.sources[0].text, claimIndex: 1 }] };
+    assert.deepEqual(data.sources, [{ quoteIndex: 0, text: base.sources[0].text }]);
+    assert.doesNotMatch(prompt, /copia sourceId/);
+    return { ...grounding, citations: [{ quoteIndex: 0, claimIndex: 1 }] };
   });
   await current.service.attestCourseGeneration(current.database, base, draft, "modelo");
   assert.equal(current.calls(), 1);
@@ -549,7 +551,7 @@ test("Ventas 101 selecciona una frase de Base desde la primera revisión y conse
 
 test("Base rechaza índices inexistentes aun después del único reintento", async () => {
   const current = fixture("DOCUMENTS_ONLY", true, [], undefined, {
-    ...grounding, citations: [{ sourceId: source.id, quote: text, claimIndex: 9 }],
+    ...grounding, citations: [{ quoteIndex: 0, claimIndex: 9 }],
   });
   await assert.rejects(current.service.attestCourseGeneration(current.database, { ...context, stage: "BASE" }, output, "modelo"),
     { groundingReason: "CLAIM_NOT_IN_OUTPUT" });
@@ -560,8 +562,8 @@ test("Base rechaza índices inexistentes aun después del único reintento", asy
 test("Base corrige una cita literal una sola vez y nunca acepta contenido sin respaldo", async () => {
   const base = { ...context, stage: "BASE" as const };
   const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number, prompt: string) => {
-    if (attempt === 2) assert.match(prompt, /QUOTE_NOT_IN_SOURCE/);
-    return attempt === 1 ? { ...indexedGrounding, citations: [{ ...indexedGrounding.citations[0], quote: "Una cita sin coincidencia literal." }] } : indexedGrounding;
+    if (attempt === 2) assert.match(prompt, /SOURCE_NOT_IN_CONTEXT/);
+    return attempt === 1 ? { ...indexedGrounding, citations: [{ ...indexedGrounding.citations[0], quoteIndex: 7 }] } : indexedGrounding;
   });
   await current.service.attestCourseGeneration(current.database, base, output, "modelo");
   assert.equal(current.calls(), 2);
@@ -575,7 +577,7 @@ test("Base corrige una cita literal una sola vez y nunca acepta contenido sin re
 for (const stage of ["BASE", "SYLLABUS", "PLAN"] as const) {
   test(stage + " corrige solo una cita y respeta el plazo", async () => {
     const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number) =>
-      attempt === 1 ? { ...grounding, citations: [] } : stage === "BASE" ? indexedGrounding : grounding);
+      attempt === 1 ? { ...grounding, citations: [] } : stage === "PLAN" ? grounding : indexedGrounding);
     const review = (deadline: number) => current.service.attestCourseGeneration(
       current.database, { ...context, stage }, output, "modelo", deadline);
     await assert.rejects(review(Date.now()), { status: 503 });
@@ -604,7 +606,7 @@ test("Temario reescribe con el motivo del auditor y confirma únicamente módulo
   for (const finalOutcome of ["accepted", "unsupported", "invalid"] as const) {
     const reason = "El módulo 1 exige una certificación externa ausente del manual.";
     const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number) => attempt === 1 || finalOutcome === "unsupported"
-      ? { ...grounding, supported: false, explanation: reason, citations: [] } : grounding);
+      ? { ...grounding, supported: false, explanation: reason, citations: [] } : indexedGrounding);
     const recovery = load<{ attestGeneratedSyllabus: (input: {
       admin: unknown; context: generation.CourseGenerationContext; modules: SyllabusModule[]; model: string; models: string[];
       ideaCentral: string; objetivos: string[]; videoDurationPolicy: unknown; iterationContext?: string;
@@ -649,4 +651,28 @@ test("Temario reescribe con el motivo del auditor y confirma únicamente módulo
     assert.equal(repairs, 1);
     assert.equal(current.calls(), finalOutcome === "invalid" ? 1 : 2);
   }
+});
+
+test("los pasajes mantienen Unicode y espacios y nunca cruzan fuentes", () => {
+  const first = "a".repeat(479) + "📘" + "b".repeat(60);
+  const second = "Ventas  B2B\r\nentre empresas.";
+  const quotes = generation.indexSourceQuotes([{ ...source, text: first }, { ...source, id: id(8), text: second }]);
+  assert.equal(quotes[0].text.length, 479);
+  assert.equal(quotes.map(q => q.text).join(""), first + second);
+  const resolved = generation.resolvePassageGrounding({ ...grounding, citations: [{ claimIndex: 0, quoteIndex: 2 }] }, [output.text], quotes);
+  assert.deepEqual(resolved.citations, [{ sourceId: id(8), quote: second, claim: output.text }]);
+  assert.throws(() => generation.resolvePassageGrounding(indexedGrounding, [output.text], [{ sourceId: source.id, text: "corto" }]), { groundingReason: "QUOTE_NOT_IN_SOURCE" });
+});
+
+test("Temario vincula un objetivo a su pasaje original", async () => {
+  const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (_attempt: number, prompt: string) => {
+    const data = JSON.parse(prompt.split("\n").at(-1)!);
+    assert.deepEqual(data.sources, [{ quoteIndex: 0, text }]);
+    assert.deepEqual(data.indexedClaims, [{ claimIndex: 0, text: output.text }]);
+    return indexedGrounding;
+  });
+  await current.service.attestCourseGeneration(current.database, { ...context, stage: "SYLLABUS" }, [{ objective_general_ref: output.text }], "modelo");
+  const receipt = current.effects.find(item => item.name === "attest_course_source_generation");
+  assert.deepEqual(receipt?.payload.p_citations, grounding.citations);
+  assert.equal(current.calls(), 1);
 });

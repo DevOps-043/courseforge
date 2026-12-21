@@ -445,4 +445,4 @@ API/Remotion legacy, solo si se usa `apps/api`:
 
 ## Revisión de Base en Architect
 
-Al generar o editar una Base documental se verifica la salida completa. Desde la primera revisión, el auditor selecciona por índice las frases citables de Base y el servidor recupera el texto literal. Un índice inexistente admite un único reintento de cita. El rechazo identifica la sección cuando existe una etiqueta reconocida. El autor conserva la edición para corregirla. Véase [recuperación documental](../../openspec/changes/recover-documentary-base-grounding/specs/documentary-base-recovery/spec.md).
+Al generar o editar una Base documental se verifica la salida completa. Desde la primera revisión, el auditor selecciona por índice las frases citables de Base o Temario y los pasajes que las respaldan. El servidor recupera el texto literal y el identificador de cada fuente. Un índice inexistente admite un único reintento de cita. El rechazo identifica la sección cuando existe una etiqueta reconocida. El autor conserva la edición para corregirla. Véase [recuperación documental](../../openspec/changes/recover-documentary-base-grounding/specs/documentary-base-recovery/spec.md).
