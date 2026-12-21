@@ -1,5 +1,24 @@
 ## ADDED Requirements
 
+### Requirement: Escritura de roles locales reservada al servidor
+
+`organization_user_roles` SHALL rechazar mutaciones de los roles `anon` y
+`authenticated`, incluso dentro de la organización activa. Los escritores
+autorizados de servidor SHALL conservar la escritura de roles y la lectura por
+organización SHALL conservar su política vigente.
+
+#### Scenario: Un miembro intenta elevar su rol mediante acceso directo
+- **WHEN** un miembro con rol de navegador intenta insertar, actualizar o eliminar roles
+- **THEN** PostgreSQL deniega la mutación sin alterar el rol persistido
+
+#### Scenario: Reaparición de permisos permisivos
+- **WHEN** se conceden nuevamente permisos de escritura y una política permisiva al navegador
+- **THEN** las políticas restrictivas siguen impidiendo la mutación de roles
+
+#### Scenario: Escritor administrativo legítimo
+- **WHEN** el mismo actor de la sesión tiene rol administrador vigente y el destinatario pertenece a su organización
+- **THEN** el adaptador de servidor conserva el upsert del rol de esa organización
+
 ### Requirement: Autoridad de lectura y escritura para publicación
 
 Las rutas de borrador y publicación SHALL comprobar identidad, actor, rol revisor

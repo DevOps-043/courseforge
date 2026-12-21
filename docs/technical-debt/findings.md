@@ -52,6 +52,15 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 
 ## TD-26 — Cookies de presentación como autoridad de fallback
 
+- **Seguimiento de roles SQL (2026-12-21):** en un PostgreSQL aislado, con
+  grants de escritura de navegador simulados, las políticas históricas de
+  `organization_user_roles` permitieron cambiar un rol propio de `CONSTRUCTOR`
+  a `ADMIN`. La migración `20261221010000` restringe escrituras a servidor,
+  conserva lectura por organización y añade políticas restrictivas ante
+  nuevos grants. Se valida también la congruencia de actor en `/api/admin/users`.
+  `verify` aprobó 1 270/1 270 pruebas y la nueva compuerta SQL 4/4.
+  [Evidencia](../../openspec/changes/tenant-authorization-authority/reports/context-role-write-authority.md).
+  La aplicación y verificación del esquema desplegado quedan pendientes.
 - **Seguimiento publicación (2026-12-21):** el lector de paquetes ya vive en el
   dominio de servidor y comprueba el artefacto por organización antes de leer
   datos derivados. Se retiraron dos Server Actions privilegiadas sin consumidor

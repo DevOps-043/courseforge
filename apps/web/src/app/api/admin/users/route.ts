@@ -36,7 +36,7 @@ export async function POST(req: Request) {
       return apiErrorResponse({ code: API_ERROR_CODE.tenantForbidden, message: 'Empresa no válida o no autorizada.', requestId, status: 403 });
     }
 
-    if (tenant.platformRole !== 'ADMIN' && tenant.platformRole !== 'SUPERADMIN') {
+    if (tenant.userId !== authenticatedUser.userId || (tenant.platformRole !== 'ADMIN' && tenant.platformRole !== 'SUPERADMIN')) {
         return apiErrorResponse({ code: API_ERROR_CODE.roleForbidden, message: 'Se requiere acceso de administrador.', requestId, status: 403 });
     }
 

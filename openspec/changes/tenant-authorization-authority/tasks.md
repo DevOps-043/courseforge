@@ -84,3 +84,4 @@ commits locales. La aceptación desplegada continúa pendiente de autorización.
 - [ ] F1.3.c.3.c.7.b.2: clasificar y corregir rutas independientes restantes/adaptadores.
 - [ ] Acreditar permisos reales de escritura de roles, RLS y ambiente antes de cierre TD-26.
 - [x] Seguimiento F1.3 de publicación: retirar acciones privilegiadas sin consumidor, proteger lectura de paquete y comprobar rol revisor antes de efectos.
+- [x] Seguimiento F1.3 de roles: impedir escritura de navegador en `organization_user_roles`; verificar escritores de servicio y CI SQL aislado (aceptación local).

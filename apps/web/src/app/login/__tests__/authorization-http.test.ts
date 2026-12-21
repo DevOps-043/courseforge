@@ -174,6 +174,54 @@ describe("errores HTTP de autoridad en publicación y usuarios", () => {
     assert.equal(publicar.lecturasPaquete(), 1);
     assert.equal(publicar.effects(), 0);
   });
+  it("administrar roles exige un administrador vigente y el mismo actor de la sesión", async () => {
+    const ruta = routes.find(route => route.name === "admin/users")!;
+    for (const access of [{ role: "CONSTRUCTOR" }, { role: "ARQUITECTO" }, { role: null }, { actor: "otro-actor" }]) {
+      const f = fixture(ruta.file, "none", null, "NEXUS", true, access);
+      const respuesta = await f.route.POST(new Request("https://example.invalid", { method: "POST", body: JSON.stringify(ruta.body) }));
+      assert.equal(respuesta.status, 403);
+      assert.equal(f.effects(), 0);
+    }
+  });
+  it("la asignación administrativa de roles exige membresía del destinatario y conserva la organización", async () => {
+    const organizacion = "123e4567-e89b-42d3-a456-426614174001";
+    const destinatario = "123e4567-e89b-42d3-a456-426614174002";
+    for (const miembro of [false, true]) {
+      const filtros: Record<string, unknown> = {};
+      const escrituras: { tabla: string; datos: unknown }[] = [];
+      const consultaMembresia = {
+        select() { return consultaMembresia; },
+        eq(campo: string, valor: unknown) { filtros[campo] = valor; return consultaMembresia; },
+        in(campo: string, valor: unknown) { filtros[campo] = valor; return consultaMembresia; },
+        async maybeSingle() { return { data: miembro ? { id: destinatario } : null, error: null }; },
+      };
+      const externo = { from: (tabla: string) => { assert.equal(tabla, "organization_users"); return consultaMembresia; } };
+      const local = { from: (tabla: string) => ({
+        upsert(datos: unknown) {
+          escrituras.push({ tabla, datos });
+          if (tabla === "profiles") return { select: () => ({ single: async () => ({ data: { id: destinatario }, error: null }) }) };
+          assert.equal(tabla, "organization_user_roles"); return { error: null };
+        },
+      }) };
+      const handler = load<{ POST(request: Request): Promise<Response> }>("src/app/api/admin/users/route.ts", {
+        "@supabase/supabase-js": { createClient: (url: string) => url === "https://externo.example.invalid" ? externo : local },
+        "@/utils/supabase/server": { createClient: async () => ({}) },
+        "@/lib/server/env": { getSofliaInboxEnv: () => ({ url: "https://externo.example.invalid", key: "clave-sintetica" }), getSupabaseUrl: () => "https://local.example.invalid", getSupabaseServiceRoleKey: () => "clave-sintetica" },
+        "@/lib/server/artifact-action-auth": { getAuthenticatedUser: async () => ({ userId: id }) },
+        "@/lib/server/tenant-context": { resolveActiveTenantContext: async () => ({ userId: id, organizationId: organizacion, platformRole: "ADMIN" }) },
+        "@/lib/server/authorization-unavailable-response": unavailable,
+        "@/lib/server/api-contract": contract, "@/lib/server/api-response": responses,
+        "@/lib/server/operational-logger": { resolveCorrelationId: () => "roles-prueba", createOperationalLogger: () => ({ error() {} }) },
+      });
+      const respuesta = await handler.POST(new Request("https://example.invalid", { method: "POST", body: JSON.stringify({ id: destinatario, email: "actor@example.invalid", role: "ARQUITECTO" }) }));
+      assert.deepEqual(structuredClone(filtros), { organization_id: organizacion, user_id: destinatario, status: ["active", "invited"] });
+      assert.equal(respuesta.status, miembro ? 200 : 403);
+      if (!miembro) { assert.equal(escrituras.length, 0); continue; }
+      assert.deepEqual(escrituras.map(escritura => escritura.tabla), ["profiles", "organization_user_roles"]);
+      const rol = escrituras[1].datos as { organization_id: string; user_id: string; platform_role: string };
+      assert.equal(rol.organization_id, organizacion); assert.equal(rol.user_id, destinatario); assert.equal(rol.platform_role, "ARQUITECTO");
+    }
+  });
 });
 
 describe("frontera de datos de publicación", () => {
