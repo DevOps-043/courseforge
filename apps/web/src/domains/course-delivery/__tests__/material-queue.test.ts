@@ -63,6 +63,19 @@ test("reanudar Materiales conserva los rechazos que requieren revisión y contin
   assert.equal(run.units[0].error,"UNSUPPORTED_OUTPUT");
   assert.equal(result.status,"FAILED");
 });
+test("la continuación firmada omite sesiones guardadas y fallos anteriores sin reintento solicitado", async t => {
+  const { run, db } = fixture(t);
+  const calls: string[] = [];
+  run.units[0].ready = true;
+  Object.assign(run.units[1], { error: "TIMEOUT", retryable: true, attempts: 1 });
+  const result = await executeDeliveryRun(db, "run", async (_admin, _run, unit) => {
+    calls.push(unit.id);
+    throw new DOMException("privado", "TimeoutError");
+  }, [run.units[0].id, run.units[2].id]);
+  assert.deepEqual(calls, [run.units[2].id]);
+  assert.equal(run.units[1].attempts, 1);
+  assert.equal(result.status, "FAILED");
+});
 test("el manejador clasifica recuperación sin exponer datos del proveedor",()=>{
   for(const [error,stage,code,retryable] of [
     [new DOMException("privado","TimeoutError"),"GENERATION","TIMEOUT",true],

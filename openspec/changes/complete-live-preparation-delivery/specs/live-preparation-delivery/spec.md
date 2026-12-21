@@ -27,3 +27,14 @@ Las funciones de autoría MUST ejecutarse como invoker con search_path vacío y 
 #### Scenario: Activación remota pendiente
 - **WHEN** no se ha autorizado el proyecto de Engine y el plan SQL concreto
 - **THEN** se prepara preflight, postflight y recuperación sin aplicar la migración automáticamente.
+
+### Requirement: Continuidad de los materiales de Hub
+El sistema MUST continuar las sesiones pendientes cuando una ejecución con progreso no dispone de tiempo para la siguiente sesión y conserva su reserva vigente.
+
+#### Scenario: Continuación sin repetir sesiones
+- **WHEN** una sesión agota el tiempo disponible para iniciar la siguiente
+- **THEN** el nuevo trabajo firmado recibe únicamente los identificadores restantes y respeta los reintentos explícitos, la cancelación y la revisión del curso.
+
+#### Scenario: Rechazo editorial
+- **WHEN** el material contiene avisos internos y queda tiempo para corregirlo
+- **THEN** se permite una corrección con nueva validación editorial y documental antes de guardar.

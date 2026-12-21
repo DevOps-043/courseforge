@@ -6,7 +6,7 @@ import { executeDeliveryRun } from "../services/delivery-generation";
 import { deliveryHash } from "../lib/delivery-hash";
 import { emptyDeliveryDocument, type SessionPlan } from "../types/delivery.schemas";
 import { CourseSourceError } from "../../course-sources/course-source-error";
-import { documentFixture } from "./delivery-documents.fixture";
+import { documentFixture, hybridDocumentFixture } from "./delivery-documents.fixture";
 
 test("worker conserva unidades guardadas y reanuda solo pendientes con la configuración fijada", async () => {
   const previous = process.env.SYNCHRONOUS_COURSES_ENABLED;
@@ -93,17 +93,23 @@ test("worker conserva unidades guardadas y reanuda solo pendientes con la config
   }
 });
 
-test("el worker de sesiones guarda la versión corregida junto con el progreso confirmado", async (testContext) => {
+for (const scenario of ["editorial", "respaldo", "continuación", "cancelación"]) test(`el worker de materiales gestiona ${scenario}`, async (testContext) => {
+  const editorial = scenario === "editorial";
+  const limited = scenario === "continuación" || scenario === "cancelación";
+  let now = Date.now();
+  testContext.mock.method(Date, "now", () => now);
   const requireSibling = createRequire(__filename);
   const sourceService = requireSibling("../../course-sources/course-source-generation.service");
   const repository = requireSibling("../services/delivery-repository");
-  const { id, context, workspace, material } = documentFixture();
+  const { id, context, workspace, material } = editorial ? hybridDocumentFixture() : documentFixture();
   const run = { id, operation: "MATERIALS", artifact_id: id, organization_id: id,
     expected_revision: workspace.revision, units: [{ id, ready: false }], snapshot: { document: workspace.document,
       context: structuredClone(context), settings: { model: { model_name: "gpt-4o", fallback_model: null } } } };
+  const rest = limited ? [{ id: "siguiente", ready: false }] : [];
+  run.units.push(...rest);
   const receipt = "10000000-0000-4000-8000-000000000002";
   const rejected = structuredClone(material);
-  rejected.concepts[0].explanation = "Afirmación sin respaldo";
+  rejected.concepts[0].explanation = editorial ? "Requiere revisión humana" : "Afirmación sin respaldo";
   const reviewed: unknown[] = [];
   testContext.mock.method(requireSibling("../config/delivery-enabled"), "deliveryEnabled", () => true);
   testContext.mock.method(repository, "readDeliveryContext", async () => context);
@@ -114,11 +120,12 @@ test("el worker de sesiones guarda la versión corregida junto con el progreso c
     if (output.concepts[0].explanation === rejected.concepts[0].explanation) throw new CourseSourceError(409, "Rechazado", "UNSUPPORTED_OUTPUT");
     return receipt;
   });
-  const updates = { eq: () => updates, select: () => updates, maybeSingle: async () => ({ data: { id }, error: null }) };
+  let queued = false;
+  const updates = { eq: () => updates, gt: () => updates, select: () => updates, maybeSingle: async () => ({ data: queued && scenario === "cancelación" ? null : { id }, error: null }) };
   const database = {
     from() {
       return { select: () => ({ eq: () => ({ single: async () => ({ data: run, error: null }) }) }),
-        update: () => updates };
+        update: (values: { status?: string }) => { queued = values.status === "QUEUED"; return updates; } };
     },
     async rpc(name: string, payload: Record<string, unknown>) {
       if (name === "claim_course_delivery_run") return { data: true, error: null };
@@ -126,7 +133,8 @@ test("el worker de sesiones guarda la versión corregida junto con el progreso c
       if (name === "finish_delivery_material_run") return { data: payload.p_status, error: null };
       assert.equal(name, "commit_course_source_delivery_unit");
       assert.equal(payload.p_receipt, receipt);
-      assert.deepEqual(payload.p_units, [{ id, ready: true, model: "gpt-4o", generating: false, attempts: 1 }]);
+      assert.deepEqual(payload.p_units, [{ id, ready: true, model: "gpt-4o", generating: false, attempts: 1 }, ...rest]);
+      if (limited) now += 300_000;
       assert.deepEqual((payload.p_document as typeof workspace.document).materials[id], material);
       return { data: workspace.revision + 1, error: null };
     },
@@ -138,8 +146,10 @@ test("el worker de sesiones guarda la versión corregida junto con el progreso c
   });
   assert.equal(corrections.length, 2);
   assert.equal(corrections[0], undefined);
-  assert.match(corrections[1] || "", /sin respaldo/);
-  assert.deepEqual(reviewed, [rejected, material]);
+  assert.match(corrections[1] || "", editorial ? /avisos internos/ : /sin respaldo/);
+  assert.deepEqual(reviewed, editorial ? [material] : [rejected, material]);
   assert.equal(run.units[0].ready, true);
-  assert.equal(result.status, "COMPLETED");
+  assert.equal(queued, limited);
+  assert.equal(result.status, limited ? scenario === "cancelación" ? "NOT_CLAIMED" : "QUEUED" : "COMPLETED");
+  if (result.status === "QUEUED") assert.deepEqual(result.remaining, ["siguiente"]);
 });

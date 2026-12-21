@@ -71,6 +71,7 @@ export async function generateDeliveryUnit(admin: SupabaseClient, run: DeliveryR
       sourceRules: MATERIAL_SOURCE_RULES,
       practiceRules: `Limita la consigna y la plantilla de cada actividad a ${PRACTICE_INSTRUCTIONS_LIMIT} caracteres en total, incluidos los dos saltos de línea entre ambas. Redacta ambas de forma concisa y conserva los campos que necesita el participante.`,
       documentRules: `Limita los títulos de conceptos, actividades y láminas y la situación de cada contingencia a ${engineDocumentSectionSchema.shape.heading.maxLength} caracteres. Se usan como encabezados en los documentos de la sesión.`,
+      editorialRules: "Entrega casos completos. Describe choques de horarios como tareas simultáneas. Evita expresiones de control interno como conflicto de agenda, pendiente de aprobación, caso pendiente o requiere revisión humana.",
       correction,
     } : {}),
     ...(run.operation === "PLAN" && sources.length ? { sourceRules: PLAN_SOURCE_RULES } : {}),
@@ -202,15 +203,19 @@ async function applyMaterialsUnit(step: UnitStep, session: AgendaSession, genera
     } }, unit.id, context);
     return review.content_payload;
   };
-  let material = validate(generated.output);
+  let material: ReturnType<typeof validate>;
   let sourceReceipt: UnitResult["sourceReceipt"];
   try {
+    material = validate(generated.output);
     sourceReceipt = await step.review(material, generated.model);
   } catch (failure) {
-    if (!(failure instanceof CourseSourceError) || failure.groundingReason !== "UNSUPPORTED_OUTPUT" || Date.now() + deliveryGenerationTimeout(run.operation) > generationDeadline) throw failure;
+    const editorial = failure instanceof SessionReviewError;
+    if (!editorial && (!(failure instanceof CourseSourceError) || failure.groundingReason !== "UNSUPPORTED_OUTPUT")) throw failure;
+    if (Date.now() + deliveryGenerationTimeout(run.operation) > generationDeadline) throw failure;
     step.setStage("GENERATION");
-    logger.info("correccion_respaldo_iniciada", { unitId: unit.id, operation: run.operation });
-    generated = await generate(admin, run, unit, generationDeadline, MATERIAL_GROUNDING_CORRECTION);
+    logger.info(editorial ? "correccion_editorial_iniciada" : "correccion_respaldo_iniciada", { unitId: unit.id, operation: run.operation });
+    const correction = editorial ? "Reescribe la sesión completa sin avisos internos ni identificadores técnicos en los textos. Respeta los vínculos y las fuentes." : MATERIAL_GROUNDING_CORRECTION;
+    generated = await generate(admin, run, unit, generationDeadline, correction);
     step.setStage("VALIDATION");
     material = validate(generated.output);
     sourceReceipt = await step.review(material, generated.model);
@@ -221,7 +226,7 @@ async function applyMaterialsUnit(step: UnitStep, session: AgendaSession, genera
   return { generated, sourceReceipt };
 }
 
-export async function executeDeliveryRun(admin: SupabaseClient, runId: string, generate: typeof generateDeliveryUnit = generateDeliveryUnit) {
+export async function executeDeliveryRun(admin: SupabaseClient, runId: string, generate: typeof generateDeliveryUnit = generateDeliveryUnit, remaining?: string[]) {
   const token = randomUUID();
   const { data: claimed, error: claimError } = await admin.rpc("claim_course_delivery_run", { p_run_id: runId, p_token: token });
   if (claimError) throw claimError;
@@ -243,7 +248,7 @@ export async function executeDeliveryRun(admin: SupabaseClient, runId: string, g
   let diagnostic: ReturnType<typeof deliveryGenerationFailure> | null = null;
   let halt = false;
   const hasFallback = Boolean(run.snapshot.settings.model.fallback_model && run.snapshot.settings.model.fallback_model !== run.snapshot.settings.model.model_name);
-  const pending = run.units.filter(unit => !unit.ready && (run.operation !== "MATERIALS" || unit.retryable !== false)).map(unit => unit.id);
+  const pending = run.units.filter(unit => !unit.ready && (run.operation !== "MATERIALS" || (unit.retryable !== false && (!remaining || remaining.includes(unit.id))))).map(unit => unit.id);
   const persistUnits = async () => {
     const { data: saved, error: saveError } = await admin.from("course_delivery_runs")
       .update({ units: run.units, updated_at: new Date().toISOString() })
@@ -260,11 +265,12 @@ export async function executeDeliveryRun(admin: SupabaseClient, runId: string, g
         if (retry.error) throw retry.error;
         next = retry.data || undefined;
       }
+      if (next && pending.includes(next)) pending.splice(pending.indexOf(next), 1);
       next ||= pending.shift();
       if (!next) break;
       const unit = run.units.find(item => item.id === next);
       if (!unit || unit.ready) continue;
-      if (Date.now() + deliveryUnitBudget(run.operation, hasFallback) > deadline) { status = "PAUSED"; break; }
+      if (Date.now() + deliveryUnitBudget(run.operation, hasFallback) > deadline) { pending.unshift(next); status = "PAUSED"; break; }
       if (run.operation === "MATERIALS" && (unit.attempts || 0) >= DELIVERY_LIMITS.unitAttempts) continue;
       stage = "PREPARATION"; activeUnit = unit.id;
       unit.attempts = (unit.attempts || 0) + 1;
@@ -348,9 +354,23 @@ export async function executeDeliveryRun(admin: SupabaseClient, runId: string, g
   }
   const lastError = status === "COMPLETED" ? null : diagnostic?.message || (status === "PAUSED" ? "La ejecución quedó en pausa antes de iniciar otra unidad. Se conserva el progreso; reanuda para completar los pendientes." : null);
   if (run.operation === "MATERIALS") {
-    const { data: finalStatus, error: finishError } = await admin.rpc("finish_delivery_material_run", { p_run: runId, p_token: token, p_status: status, p_error: lastError, p_halt: halt });
+    // Solo se cede la reserva después de procesar una unidad. La cola explícita se conserva.
+    if (status === "PAUSED" && !halt && activeUnit) {
+      if (pending.length) {
+        const now = new Date().toISOString();
+        const { data: queued, error: queueError } = await admin.from("course_delivery_runs")
+          .update({ status: "QUEUED", lease_token: null, lease_expires_at: null, last_error: null, updated_at: now })
+          .eq("id", runId).eq("organization_id", run.organization_id).eq("artifact_id", run.artifact_id)
+          .eq("status", "RUNNING").eq("lease_token", token).eq("expected_revision", run.expected_revision)
+          .gt("lease_expires_at", now).select("id").maybeSingle();
+        if (queueError) throw queueError;
+        return { status: queued ? "QUEUED" as const : "NOT_CLAIMED" as const, runId, remaining: pending };
+      }
+      status = "FAILED";
+    }
+    const { data: finalStatus, error: finishError } = await admin.rpc("finish_delivery_material_run", { p_run: runId, p_token: token, p_status: status, p_error: status === "FAILED" ? diagnostic?.message ?? "Revisa las sesiones con errores." : lastError, p_halt: halt });
     if (finishError) throw finishError;
-    return { status: finalStatus as typeof status | "QUEUED" | "NOT_CLAIMED", runId };
+    return { status: finalStatus as typeof status | "QUEUED" | "NOT_CLAIMED", runId, remaining: pending };
   }
   const { error: finishError } = await admin.from("course_delivery_runs").update({
     status, lease_token: null, lease_expires_at: null, updated_at: new Date().toISOString(),
