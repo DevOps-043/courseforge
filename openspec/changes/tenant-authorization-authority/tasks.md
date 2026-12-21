@@ -85,3 +85,4 @@ commits locales. La aceptación desplegada continúa pendiente de autorización.
 - [ ] Acreditar permisos reales de escritura de roles, RLS y ambiente antes de cierre TD-26.
 - [x] Seguimiento F1.3 de publicación: retirar acciones privilegiadas sin consumidor, proteger lectura de paquete y comprobar rol revisor antes de efectos.
 - [x] Seguimiento F1.3 de roles: impedir escritura de navegador en `organization_user_roles`; verificar escritores de servicio y CI SQL aislado (aceptación local).
+- [x] Seguimiento F1.3 de autoría. Vincular creación, regeneración y marcado de activos a la organización y el rol del actor autenticado (aceptación local).

@@ -1,5 +1,23 @@
 ## ADDED Requirements
 
+### Requirement: Autoridad de edición de artefactos
+
+La creación de cursos, la regeneración de su base y el marcado de activos
+SHALL exigir una organización resuelta en servidor para el actor autenticado
+y un rol de plataforma vigente. La recuperación de una creación repetida
+SHALL estar acotada a la organización y al creador. Las lecturas, escrituras y
+despachos de esas acciones SHALL usar la organización verificada.
+
+#### Scenario: Identidad sin autoridad de edición
+
+- **WHEN** falta el contexto, pertenece a otro actor o carece de rol vigente
+- **THEN** las tres acciones rechazan la solicitud antes de consultar artefactos o despachar trabajo
+
+#### Scenario: Solicitud de autoría válida
+
+- **WHEN** se crea, regenera o actualiza un artefacto con autoridad vigente
+- **THEN** se conserva el contrato de la acción y su efecto queda acotado a esa organización
+
 ### Requirement: Escritura de roles locales reservada al servidor
 
 `organization_user_roles` SHALL rechazar mutaciones de los roles `anon` y

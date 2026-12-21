@@ -19,7 +19,7 @@ import { deliveryHash } from "../../course-delivery/lib/delivery-hash";
 import { isGenerationStale } from "@/lib/pipeline-generation-policy";
 import { getErrorMessage } from "@/lib/errors";
 import { createClient } from "@/utils/supabase/server";
-import { getActiveOrganizationId } from "@/utils/auth/session";
+import { CANONICAL_PLATFORM_ROLES } from "@/utils/auth/platform-role";
 import { resolveActiveTenantContext } from "@/lib/server/tenant-context";
 import type { ArtifactContentUpdates } from "@/app/admin/artifacts/[id]/artifact-view.types";
 import {
@@ -34,6 +34,15 @@ import {
   videoDurationPolicySchema,
   type VideoDurationPolicy,
 } from "@/domains/video-duration/video-duration-policy";
+
+async function resolverOrganizacionDeEdicion(usuarioId: string) {
+  const tenant = await resolveActiveTenantContext();
+  if (!tenant || tenant.userId !== usuarioId ||
+      !CANONICAL_PLATFORM_ROLES.some(rol => rol === tenant.platformRole)) {
+    return null;
+  }
+  return tenant.organizationId;
+}
 
 /**
  * Narrow snapshot for phase-one progress. It deliberately avoids loading the
@@ -87,8 +96,8 @@ export async function generateArtifactAction(formData: {
   const authUser = await getAuthenticatedUser(supabase);
   if (!authUser) return { success: false, error: "Unauthorized (No User)" };
 
-  const tenant = await resolveActiveTenantContext();
-  const activeOrgId = tenant?.organizationId ?? (await getActiveOrganizationId());
+  const activeOrgId = await resolverOrganizacionDeEdicion(authUser.userId);
+  if (!activeOrgId) return { success: false, error: "No tienes permiso para editar cursos en esta organización." };
   const artifactId = formData.requestId;
   const runId = randomUUID();
   let created = false;
@@ -142,7 +151,7 @@ export async function generateArtifactAction(formData: {
     if (error) {
       if (error.code === "23505") {
         const { data: existing } = await supabase.from("artifacts").select("id, state, generation_metadata")
-          .eq("id", artifactId).eq("created_by", authUser.userId).maybeSingle();
+          .eq("id", artifactId).eq("created_by", authUser.userId).eq("organization_id", activeOrgId).maybeSingle();
         if (existing) {
           const previousConfig = validateInitialDeliveryConfig(existing.generation_metadata?.original_input?.deliveryConfig, deliveryEnabled());
           if (deliveryHash(previousConfig) !== deliveryHash(deliveryConfig)) throw new Error("Esta solicitud ya creó un curso con otra modalidad. Abre el curso existente para editarla.");
@@ -179,14 +188,18 @@ export async function generateArtifactAction(formData: {
         fallbackError: "Error al iniciar la generacion del artefacto",
         localHandlerLoader: () =>
           import("../../../../netlify/functions/generate-artifact-background"),
-        onFailure: (error) => markArtifactGenerationFailed(supabase, artifactId, runId, error),
+        onFailure: (error) => markArtifactGenerationFailed(supabase, artifactId, runId, error, undefined, undefined, {
+          execution: { organizationId: activeOrgId },
+        }),
       },
     );
 
     return { success: true, artifactId: artifact.id, status: "queued" };
   } catch (error: unknown) {
     if (created && artifactId) {
-      await markArtifactGenerationFailed(supabase, artifactId, runId, error);
+      await markArtifactGenerationFailed(supabase, artifactId, runId, error, undefined, undefined, {
+        execution: { organizationId: activeOrgId },
+      });
     }
     console.error("[ArtifactActions] Generation error:", error);
     return {
@@ -239,18 +252,14 @@ export async function regenerateArtifactAction(
   const authUser = await getAuthenticatedUser(supabase);
   if (!authUser) return { success: false, error: "Unauthorized" };
 
-  const tenant = await resolveActiveTenantContext();
-  const activeOrgId = tenant?.organizationId ?? (await getActiveOrganizationId());
-  let artifactQuery = supabase
+  const activeOrgId = await resolverOrganizacionDeEdicion(authUser.userId);
+  if (!activeOrgId) return { success: false, error: "No tienes permiso para editar cursos en esta organización." };
+  const { data: artifact } = await supabase
     .from("artifacts")
     .select("generation_metadata, state")
-    .eq("id", artifactId);
-
-  if (activeOrgId) {
-    artifactQuery = artifactQuery.eq("organization_id", activeOrgId);
-  }
-
-  const { data: artifact } = await artifactQuery.single();
+    .eq("id", artifactId)
+    .eq("organization_id", activeOrgId)
+    .single();
   if (!artifact) return { success: false, error: "Artifact not found" };
   if (artifact.state === "GENERATING") return { success: false, error: "La generación ya está en curso." };
   const runId = randomUUID();
@@ -260,7 +269,7 @@ export async function regenerateArtifactAction(
   const originalMetadata = { ...artifact.generation_metadata };
   delete originalMetadata.base_queue;
 
-  let resetQuery = supabase
+  const { data: resetArtifact, error: resetError } = await supabase
     .from("artifacts")
     .update({
       nombres: [],
@@ -279,13 +288,11 @@ export async function regenerateArtifactAction(
         last_feedback: feedback,
       },
     })
-    .eq("id", artifactId).eq("state", artifact.state);
-
-  if (activeOrgId) {
-    resetQuery = resetQuery.eq("organization_id", activeOrgId);
-  }
-
-  const { data: resetArtifact, error: resetError } = await resetQuery.select("id").maybeSingle();
+    .eq("id", artifactId)
+    .eq("state", artifact.state)
+    .eq("organization_id", activeOrgId)
+    .select("id")
+    .maybeSingle();
   if (resetError) return { success: false, error: resetError.message };
   if (!resetArtifact) return { success: false, error: "Otra solicitud ya inició la generación." };
 
@@ -304,13 +311,17 @@ export async function regenerateArtifactAction(
         fallbackError: "Error al relanzar la generacion del artefacto",
         localHandlerLoader: () =>
           import("../../../../netlify/functions/generate-artifact-background"),
-        onFailure: (error) => markArtifactGenerationFailed(supabase, artifactId, runId, error),
+        onFailure: (error) => markArtifactGenerationFailed(supabase, artifactId, runId, error, undefined, undefined, {
+          execution: { organizationId: activeOrgId },
+        }),
       },
     );
 
     return { success: true };
   } catch (error: unknown) {
-    await markArtifactGenerationFailed(supabase, artifactId, runId, error);
+    await markArtifactGenerationFailed(supabase, artifactId, runId, error, undefined, undefined, {
+      execution: { organizationId: activeOrgId },
+    });
     console.error("[ArtifactActions] Regeneration error:", error);
     return {
       success: false,
@@ -384,14 +395,14 @@ export async function updateArtifactAssetsCompleteAction(
   if (!authUser) return { success: false, error: "Unauthorized" };
 
   try {
-    const tenant = await resolveActiveTenantContext();
-    const activeOrgId = tenant?.organizationId ?? (await getActiveOrganizationId());
-    let query = supabase.from("artifacts").select("generation_metadata").eq("id", artifactId);
-    if (activeOrgId) {
-      query = query.eq("organization_id", activeOrgId);
-    }
-    
-    const { data: artifact, error: fetchError } = await query.single();
+    const activeOrgId = await resolverOrganizacionDeEdicion(authUser.userId);
+    if (!activeOrgId) return { success: false, error: "No tienes permiso para editar cursos en esta organización." };
+
+    const { data: artifact, error: fetchError } = await supabase.from("artifacts")
+      .select("generation_metadata")
+      .eq("id", artifactId)
+      .eq("organization_id", activeOrgId)
+      .single();
     if (fetchError || !artifact) {
       return { success: false, error: "Artifact not found" };
     }
@@ -402,16 +413,11 @@ export async function updateArtifactAssetsCompleteAction(
       assets_complete: isComplete,
     };
 
-    let updateQuery = supabase
+    const { error: updateError } = await supabase
       .from("artifacts")
       .update({ generation_metadata: updatedMetadata })
-      .eq("id", artifactId);
-
-    if (activeOrgId) {
-      updateQuery = updateQuery.eq("organization_id", activeOrgId);
-    }
-
-    const { error: updateError } = await updateQuery;
+      .eq("id", artifactId)
+      .eq("organization_id", activeOrgId);
     if (updateError) {
       return { success: false, error: updateError.message };
     }

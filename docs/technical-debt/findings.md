@@ -69,6 +69,11 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
   el refresco de videos conserva autorización por recurso. Se comprobaron
   regresiones de rol y filtro tenant. [Evidencia](../../openspec/changes/tenant-authorization-authority/reports/context-publication-authority.md).
   TD-26 sigue abierto para otros consumidores y permisos efectivos.
+- **Seguimiento de autoría (2026-12-21):** crear cursos, regenerar su base y
+  marcar activos requieren contexto vigente del actor autenticado. Las consultas
+  de esas acciones, incluida la recuperación por solicitud repetida, el
+  despacho y el registro de fallos usan la organización verificada en servidor.
+  [Evidencia local](../../openspec/changes/tenant-authorization-authority/reports/context-artifact-edit-authority.md).
 - **Seguimiento posterior al corte:** en curso. F1.1 definió el contrato y F1.2
   corrigió el resolver con aceptación local; los helpers privilegiados (F1.3),
   permisos SQL y aceptación de ambiente permanecen pendientes. El tablero vigente

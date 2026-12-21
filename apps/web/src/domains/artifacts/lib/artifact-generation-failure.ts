@@ -9,7 +9,7 @@ export async function markArtifactGenerationFailed(
   error: unknown,
   updatedAt?: string,
   diagnostics?: { stage: string; model?: string; errorName?: string; status?: number; batchReason?: string },
-  invocation?: { execution: { organizationId: string }; owner: string },
+  alcance?: { execution: { organizationId: string }; owner?: string },
 ) {
   const sourceError = error instanceof CourseSourceError ? error : undefined;
   const groundingReason = sourceError?.groundingReason;
@@ -32,8 +32,8 @@ export async function markArtifactGenerationFailed(
   }).eq("id", artifactId).eq("state", "GENERATING");
   query = runId ? query.eq("generation_metadata->>run_id", runId) : query.is("generation_metadata->>run_id", null);
   if (updatedAt) query = query.eq("updated_at", updatedAt);
-  if (invocation) query = query.eq("organization_id", invocation.execution.organizationId)
-    .eq("generation_metadata->base_queue->>owner", invocation.owner);
+  if (alcance) query = query.eq("organization_id", alcance.execution.organizationId);
+  if (alcance?.owner !== undefined) query = query.eq("generation_metadata->base_queue->>owner", alcance.owner);
   const { error: updateError } = await query;
   if (updateError) throw updateError;
 }
