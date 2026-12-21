@@ -64,9 +64,7 @@ Evidencia local:
 - `production-job-status-authority.test.ts` añade 4 pruebas a `test:auth-bridge`. Una mutación que omite el filtro por organización las hace fallar por aserción.
 - `test:auth-bridge` quedó en 692/693. La única falla es previa y ajena a este cambio: `syllabus-authority-http.test` no resuelve el import `../artifacts/lib/artifact-base-validation`, agregado por `950e405a`.
 
-Pendiente:
-
-- Aplicar en el ambiente la migración `20261221030000_retire_desktop_worker_schema.sql` (registrada abajo), solo después del respaldo que exige este plan.
+Pendiente: ninguno para este bloque. La migración del esquema se registra abajo.
 - El valor histórico `final_video_source = 'desktop_worker'` se conserva en los tipos, porque identifica videos ya terminados.
 
 ### 2026-12-21 · Migración del esquema del worker (paso 7, preparada sin aplicar)
@@ -90,7 +88,19 @@ Antes de aplicarla:
 2. Revisar `pg_stat_user_tables` de esas tablas en el ambiente.
 3. Confirmar que no existan vistas, funciones ni políticas creadas fuera del repositorio que las usen.
 
-Quedan fuera de esta migración las columnas `claimed_at`, `worker_heartbeat_at`, `output_checksum` y `logs_ref` de `production_jobs`. También las agregó el worker; se revisarán aparte, porque su desuso no está verificado.
+Estado: la persona responsable informó el 2026-12-21 que aplicó esta migración en el ambiente. Este checkout no tiene evidencia propia de esa aplicación ni del respaldo previo.
+
+### 2026-12-21 · Columnas restantes del worker en `production_jobs`
+
+Se revisaron las demás columnas que el worker agregó a `production_jobs`:
+
+- **Sin uso:** `claimed_at`, `logs_ref`, `assigned_strategy` y `lease_expires_at`. Los demás `lease_expires_at` del esquema pertenecen a otras colas.
+- **Escritura muerta:** `worker_heartbeat_at` solo la escribía `cancelRemotionAssemblyJobsAction`, acción sin llamadores que se retiró en el mismo commit.
+- **Vigente:** `output_checksum` la escribe `complete_audio_processing_job` para el worker de audio (`apps/api/src/features/audio-processing/audio-worker.ts`). Se conserva.
+
+`supabase/migrations/20261221040000_drop_desktop_worker_job_columns.sql` quita esas cinco columnas, con el CHECK de `assigned_strategy`, y los índices `idx_production_jobs_desktop_worker_claim` e `idx_production_jobs_desktop_worker_lease`. Se aplica después de `20261221030000` y no usa `CASCADE`.
+
+`test:worker-retirement-sql` cubre las dos migraciones en secuencia: retiro idempotente, `output_checksum` y el historial intactos, y una vista ajena que revierte todo. Pasa 5/5. Dos mutaciones fallan por aserción: borrar también `output_checksum` y añadir `CASCADE`.
 
 ## Criterios de aceptación
 

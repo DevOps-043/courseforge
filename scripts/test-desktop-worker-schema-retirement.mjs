@@ -10,6 +10,7 @@ const pgliteCandidates = [".tmp/sql-verification/node_modules/@electric-sql/pgli
 const modulePath = resolve(process.env.COURSE_DELIVERY_PGLITE_PATH || pgliteCandidates.find(candidate => existsSync(resolve(candidate))) || pgliteCandidates[0]);
 const { PGlite } = await import(pathToFileURL(modulePath).href);
 const retirement = await readFile("supabase/migrations/20261221030000_retire_desktop_worker_schema.sql", "utf8");
+const columnCleanup = await readFile("supabase/migrations/20261221040000_drop_desktop_worker_job_columns.sql", "utf8");
 
 const org = "20000000-0000-4000-8000-000000000001";
 const course = "10000000-0000-4000-8000-000000000001";
@@ -31,11 +32,15 @@ async function fixture(t, jobStatus = "SUCCEEDED") {
     CREATE TABLE render_workers(id uuid PRIMARY KEY, organization_id uuid NOT NULL REFERENCES organizations(id), status text);
     CREATE TABLE production_render_batches(id uuid PRIMARY KEY, organization_id uuid REFERENCES organizations(id), default_template_id uuid REFERENCES remotion_templates(id));
     CREATE TABLE production_jobs(id uuid PRIMARY KEY, organization_id uuid REFERENCES organizations(id), artifact_id uuid NOT NULL REFERENCES artifacts(id),
-      status text NOT NULL, job_type text NOT NULL, lease_expires_at timestamptz, assigned_strategy text NOT NULL DEFAULT 'AUTO',
+      status text NOT NULL, job_type text NOT NULL, lease_expires_at timestamptz, assigned_strategy text NOT NULL DEFAULT 'AUTO'
+        CONSTRAINT production_jobs_assigned_strategy_check CHECK (assigned_strategy IN ('AUTO','MANUAL','LEGACY')),
+      claimed_at timestamptz, worker_heartbeat_at timestamptz, output_checksum text, logs_ref text,
       worker_id uuid REFERENCES render_workers(id) ON DELETE SET NULL, preferred_worker_id uuid REFERENCES render_workers(id) ON DELETE SET NULL,
       render_batch_id uuid REFERENCES production_render_batches(id) ON DELETE SET NULL);
     CREATE INDEX idx_production_jobs_worker_id ON production_jobs(worker_id) WHERE worker_id IS NOT NULL;
     CREATE INDEX idx_production_jobs_render_batch ON production_jobs(render_batch_id) WHERE render_batch_id IS NOT NULL;
+    CREATE INDEX idx_production_jobs_desktop_worker_claim ON production_jobs(organization_id, status, job_type) WHERE job_type = 'REMOTION_RENDER';
+    CREATE INDEX idx_production_jobs_desktop_worker_lease ON production_jobs(organization_id, status, job_type, lease_expires_at) WHERE job_type = 'REMOTION_RENDER';
     CREATE TABLE render_worker_link_codes(id uuid PRIMARY KEY, consumed_by_worker_id uuid REFERENCES render_workers(id));
     CREATE TABLE production_render_batch_items(id uuid PRIMARY KEY, batch_id uuid NOT NULL REFERENCES production_render_batches(id),
       material_component_id uuid REFERENCES material_components(id), preferred_worker_id uuid REFERENCES render_workers(id), production_job_id uuid REFERENCES production_jobs(id));
@@ -54,8 +59,8 @@ async function fixture(t, jobStatus = "SUCCEEDED") {
     INSERT INTO remotion_template_versions VALUES ('71000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', 'BUILT');
     INSERT INTO render_workers VALUES ('${worker}', '${org}', 'OFFLINE');
     INSERT INTO production_render_batches VALUES ('${batch}', '${org}', NULL);
-    INSERT INTO production_jobs(id, organization_id, artifact_id, status, job_type, lease_expires_at, assigned_strategy, worker_id, preferred_worker_id, render_batch_id)
-      VALUES ('${job}', '${org}', '${course}', '${jobStatus}', 'REMOTION_RENDER', now(), 'MANUAL', '${worker}', '${worker}', '${batch}');
+    INSERT INTO production_jobs(id, organization_id, artifact_id, status, job_type, lease_expires_at, assigned_strategy, worker_id, preferred_worker_id, render_batch_id, output_checksum)
+      VALUES ('${job}', '${org}', '${course}', '${jobStatus}', 'REMOTION_RENDER', now(), 'MANUAL', '${worker}', '${worker}', '${batch}', 'sha-audio');
     INSERT INTO remotion_template_builds VALUES ('72000000-0000-4000-8000-000000000001', '71000000-0000-4000-8000-000000000001', '${worker}');
     INSERT INTO remotion_template_previews VALUES ('73000000-0000-4000-8000-000000000001', '72000000-0000-4000-8000-000000000001', '${worker}');
     INSERT INTO render_worker_job_runs VALUES ('74000000-0000-4000-8000-000000000001', '${worker}', '${job}', NULL, NULL, '${batch}');
@@ -82,7 +87,7 @@ test("retira tablas, columnas y función del worker y conserva los trabajos y la
 
   const columns = await jobColumns(db);
   for (const dropped of ["worker_id", "preferred_worker_id", "render_batch_id"]) assert.equal(columns.includes(dropped), false, `${dropped} se retira`);
-  for (const kept of ["lease_expires_at", "assigned_strategy", "status"]) assert.ok(columns.includes(kept), `${kept} se conserva`);
+  for (const kept of ["lease_expires_at", "assigned_strategy", "output_checksum", "status"]) assert.ok(columns.includes(kept), `${kept} se conserva hasta la segunda migración`);
 
   const row = (await db.query("SELECT status, assigned_strategy FROM production_jobs WHERE id = $1", [job])).rows[0];
   assert.deepEqual({ ...row }, { status: "SUCCEEDED", assigned_strategy: "MANUAL" }, "el historial de trabajos queda intacto");
@@ -108,4 +113,33 @@ test("una dependencia ajena al repositorio detiene la migración en vez de borra
   assert.ok(tables.includes("render_workers"));
   assert.ok((await jobColumns(db)).includes("worker_id"), "la transacción revierte también las columnas");
   assert.equal((await db.query("SELECT count(*)::int AS n FROM pg_views WHERE viewname = 'reporte_workers'")).rows[0].n, 1);
+});
+
+const jobIndexes = async db => (await db.query("SELECT indexname FROM pg_indexes WHERE tablename = 'production_jobs'")).rows.map(row => row.indexname);
+
+test("la segunda migración quita las columnas e índices del worker y conserva output_checksum del audio", async t => {
+  const db = await fixture(t);
+  await db.exec(retirement);
+  await db.exec(columnCleanup);
+  await db.exec(columnCleanup);
+
+  const columns = await jobColumns(db);
+  for (const dropped of ["claimed_at", "worker_heartbeat_at", "logs_ref", "lease_expires_at", "assigned_strategy"]) assert.equal(columns.includes(dropped), false, `${dropped} se retira`);
+  for (const kept of ["output_checksum", "status", "job_type"]) assert.ok(columns.includes(kept), `${kept} se conserva`);
+  const indexes = await jobIndexes(db);
+  for (const dropped of ["idx_production_jobs_desktop_worker_claim", "idx_production_jobs_desktop_worker_lease"]) assert.equal(indexes.includes(dropped), false, `${dropped} se retira`);
+  const row = (await db.query("SELECT status, output_checksum FROM production_jobs WHERE id = $1", [job])).rows[0];
+  assert.deepEqual({ ...row }, { status: "SUCCEEDED", output_checksum: "sha-audio" }, "el checksum del audio y el historial quedan intactos");
+  await assert.rejects(db.query("INSERT INTO production_jobs(id, artifact_id, status, job_type, assigned_strategy) VALUES (gen_random_uuid(), $1, 'QUEUED', 'AUDIO', 'AUTO')", [course]), /assigned_strategy/);
+});
+
+test("una vista ajena sobre una columna retirada detiene la segunda migración sin cambios", async t => {
+  const db = await fixture(t);
+  await db.exec(retirement);
+  await db.exec("CREATE VIEW reporte_leases AS SELECT id, lease_expires_at FROM production_jobs");
+  await assert.rejects(db.exec(columnCleanup), /depend/i);
+  await db.exec("ROLLBACK");
+  const columns = await jobColumns(db);
+  for (const kept of ["claimed_at", "lease_expires_at", "assigned_strategy"]) assert.ok(columns.includes(kept), `${kept} sigue presente tras revertir`);
+  assert.ok((await jobIndexes(db)).includes("idx_production_jobs_desktop_worker_claim"), "el índice también se revierte");
 });

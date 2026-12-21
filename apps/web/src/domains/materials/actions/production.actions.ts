@@ -1,11 +1,9 @@
 "use server";
 
-import { APP_CONFIG } from "../../../config/app";
 import { getErrorMessage } from "@/lib/errors";
 import {
   getAccessToken,
   getAuthenticatedUser,
-  getAuthorizedArtifactAdmin,
   getAuthorizedMaterialComponentAdmin,
   getServiceRoleClient,
 } from "@/lib/server/artifact-action-auth";
@@ -1299,80 +1297,6 @@ export async function getRemotionJobStatusAction(jobId: string) {
       success: true,
       job
     };
-  });
-}
-
-export async function cancelRemotionAssemblyJobsAction(artifactId: string, jobIds: string[]) {
-  return withProductionActionBoundary("Unhandled cancel assembly jobs error", async () => {
-    const authorized = await getAuthorizedArtifactAdmin(artifactId);
-    if (!authorized?.artifact?.organization_id) {
-      return { success: false, error: "No se encontro la organizacion del artefacto" };
-    }
-
-    const validJobIds = jobIds.filter((jobId) =>
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId),
-    );
-
-    if (validJobIds.length === 0) {
-      return { success: true, cancelledCount: 0 };
-    }
-
-    const now = new Date().toISOString();
-    const { data: jobs, error: fetchError } = await authorized.admin
-      .from("production_jobs")
-      .select("id, material_component_id")
-      .eq("artifact_id", artifactId)
-      .eq("organization_id", authorized.artifact.organization_id)
-      .in("id", validJobIds)
-      .not("status", "in", "(SUCCEEDED,FAILED,CANCELLED)");
-
-    if (fetchError) {
-      return { success: false, error: fetchError.message };
-    }
-
-    const cancellableJobs = jobs || [];
-    if (cancellableJobs.length === 0) {
-      return { success: true, cancelledCount: 0 };
-    }
-
-    const cancellableIds = cancellableJobs.map((job) => job.id);
-    const { error: updateError } = await authorized.admin
-      .from("production_jobs")
-      .update({
-        status: "CANCELLED",
-        failed_at: now,
-        worker_heartbeat_at: now,
-        provider_error: {
-          code: "USER_CANCELLED",
-          message: `El ensamblado fue detenido desde ${APP_CONFIG.name}.`,
-          stage: "user_cancelled",
-        },
-      })
-      .in("id", cancellableIds);
-
-    if (updateError) {
-      return { success: false, error: updateError.message };
-    }
-
-    const componentIds = cancellableJobs
-      .map((job) => job.material_component_id)
-      .filter((componentId): componentId is string => typeof componentId === "string");
-
-    if (componentIds.length > 0) {
-      const { data: components } = await authorized.admin
-        .from("material_components")
-        .select("id, assets")
-        .in("id", componentIds);
-
-      for (const component of components || []) {
-        await authorized.admin.rpc("patch_material_component_assets", {
-          p_component_id: component.id,
-          p_assets_patch: { production_status: "PENDING", updated_at: now },
-        });
-      }
-    }
-
-    return { success: true, cancelledCount: cancellableIds.length };
   });
 }
 

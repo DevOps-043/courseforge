@@ -698,6 +698,11 @@ test("retired desktop worker stays without routes, control plane or render batch
   );
   assert.doesNotMatch(productionActions, /\/remotion\/(?:workers|render|readiness)\b/);
   assert.doesNotMatch(productionActions, /DesktopWorkerControlPlane|RenderBatchService/);
+  assert.doesNotMatch(
+    productionActions,
+    /\b(?:worker_heartbeat_at|claimed_at|logs_ref|assigned_strategy|preferred_worker_id|render_batch_id)\b/,
+    "production_jobs ya no tiene las columnas del worker",
+  );
 
   const jobStatusRoute = readFileSync(
     join(webRoot, "src", "app", "api", "v1", "production", "jobs", "[jobId]", "status", "route.ts"),
