@@ -186,12 +186,14 @@ export function ArtifactBaseStage({
           >
             {editingSection === "objetivos" ? (
               <div className="space-y-3">
+                <p className="text-sm text-[var(--engine-text-muted)]">Al guardar se quitarán las filas vacías. El temario tendrá un módulo por objetivo.</p>
                 {editedContent.objetivos.map((obj: string, idx: number) => (
                   <div key={idx} className="flex items-start gap-3">
                     <div className="w-1.5 h-1.5 rounded-full bg-[#F59E0B] mt-4 shrink-0" />
                     <textarea
                       disabled={isSavingBaseContent}
                       className="flex-1 bg-gray-50 dark:bg-[var(--engine-canvas)] border border-gray-200 dark:border-[var(--engine-muted)]/20 rounded-lg p-3 text-gray-900 dark:text-white text-sm focus:outline-none focus:border-[#F59E0B] transition-colors min-h-[60px]"
+                      aria-label={`Objetivo ${idx + 1}`}
                       value={obj}
                       onChange={(e) => {
                         const objetivos = [...editedContent.objetivos];
@@ -199,8 +201,21 @@ export function ArtifactBaseStage({
                         setEditedContent({ ...editedContent, objetivos });
                       }}
                     />
+                    <button type="button" disabled={isSavingBaseContent}
+                      aria-label={`Quitar objetivo ${idx + 1}`}
+                      onClick={() => setEditedContent(current => ({
+                        ...current, objetivos: current.objetivos.filter((_, index) => index !== idx),
+                      }))}
+                      className="p-2 text-sm text-red-600 dark:text-red-300">
+                      Quitar
+                    </button>
                   </div>
                 ))}
+                <button type="button" disabled={isSavingBaseContent || editedContent.objetivos.length >= 8}
+                  className="text-sm font-medium text-[var(--engine-info)]"
+                  onClick={() => setEditedContent(current => ({ ...current, objetivos: [...current.objetivos, ""] }))}>
+                  Añadir objetivo
+                </button>
               </div>
             ) : (
               <ul className="space-y-3">

@@ -6,3 +6,5 @@
 - [x] Alinear los criterios documentales de Temario y permitir una reescritura guiada por el auditor en ambos puntos de generación.
 
 - [x] Validar los campos del cliente y seleccionar citas de Temario mediante índices de afirmaciones y pasajes.
+
+- [x] Omitir objetivos vacíos en Base, en ambas rutas de generación y en la verificación de paridad y vigencia del temario.

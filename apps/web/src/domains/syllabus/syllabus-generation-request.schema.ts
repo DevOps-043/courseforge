@@ -1,14 +1,15 @@
+import { normalizeBaseObjectives } from "../artifacts/lib/artifact-base-validation";
 import { z } from "zod";
 import { syllabusSourceDocumentsSchema } from "./syllabus-source-documents";
 
-const objectiveSchema = z.string().trim().min(1).max(1_000);
+const objectiveSchema = z.string().trim().max(1_000);
 
 export const syllabusGenerationRequestSchema = z.object({
   artifactId: z.string().uuid(),
   ideaCentral: z.string().trim().min(1).max(20_000),
   iterationInstructions: z.string().trim().min(1).max(10_000).optional(),
   promptOverride: z.string().trim().min(1).max(40_000).optional(),
-  objetivos: z.array(objectiveSchema).min(1).max(20),
+  objetivos: z.array(objectiveSchema).max(20).transform(normalizeBaseObjectives).pipe(z.array(z.string()).min(1)),
   route: z.enum(["A_WITH_SOURCE", "B_NO_SOURCE"]),
   sourceDocuments: syllabusSourceDocumentsSchema.optional(),
 }).strict().superRefine((request, context) => {

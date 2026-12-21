@@ -22,3 +22,8 @@ export function validateArtifactBase(content: { nombres: unknown; objetivos: unk
   ];
   return { results, all_passed: results.every(item => item.passed) };
 }
+
+/** Una fila vacía representa un objetivo eliminado, incluso en cursos históricos. */
+export function normalizeBaseObjectives(values: string[]): string[] {
+  return values.map(value => value.trim()).filter(Boolean);
+}

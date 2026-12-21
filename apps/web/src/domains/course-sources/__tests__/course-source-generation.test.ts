@@ -1,3 +1,4 @@
+import * as baseValidation from "../../artifacts/lib/artifact-base-validation";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { load } from "../../../app/login/__tests__/source-test-loader";
@@ -262,6 +263,7 @@ function fixture(policy: string | null = "DOCUMENTS_ONLY", approved = true, long
           throw error;
         },
       },
+      "../artifacts/lib/artifact-base-validation": baseValidation,
       "./course-source-generation": generation,
       "./course-source-material-set": materialSet,
       "./course-source-base-batches": baseBatches,
@@ -321,7 +323,7 @@ function fixture(policy: string | null = "DOCUMENTS_ONLY", approved = true, long
                 ? {
                     modules: [{ id: "current" }],
                     plans: [],
-                    base: { objetivos: ["Aplicar"] },
+                    base: { objetivos: ["Aplicar", "  "] },
                     syllabusVersion: 7,
                   }
                 : id(3),
@@ -675,4 +677,12 @@ test("Temario vincula un objetivo a su pasaje original", async () => {
   const receipt = current.effects.find(item => item.name === "attest_course_source_generation");
   assert.deepEqual(receipt?.payload.p_citations, grounding.citations);
   assert.equal(current.calls(), 1);
+});
+
+test("Temario ignora filas históricas vacías al comparar la Base pero detecta cambios de texto", async () => {
+  const current = fixture("DOCUMENTS_ONLY");
+  const prepare = (objectives: string[]) => current.service.prepareCourseGeneration(
+    current.database, id(4), "SYLLABUS", null, undefined, "prueba", { objectives });
+  await assert.rejects(prepare(["Crear"]), /entradas curriculares cambiaron/);
+  assert.ok(await prepare(["Aplicar"]));
 });

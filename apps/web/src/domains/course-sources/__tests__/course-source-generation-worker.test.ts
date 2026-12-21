@@ -106,6 +106,7 @@ async function runDocumentaryBase(outcome: "citation" | "rewrite" | "twice" | "e
       "../../shared/ai/usage-telemetry": { recordAiSdkUsage: async () => {}, recordAiFailure: async () => {} },
       "./course-source-review.service": { readCourseSourcePolicy: async () => ({ organization_id: "organization" }) },
       "./course-source-error": sourceErrors,
+      "../artifacts/lib/artifact-base-validation": baseValidation,
       "./course-source-generation": generation,
       "./course-source-material-set": {},
       "./course-source-base-batches": { BASE_BATCH_LIMITS },
