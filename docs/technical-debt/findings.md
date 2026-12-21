@@ -46,7 +46,7 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 | TD-10 | Deuda estructural | P2 | 2/2/2/3/2 | Orquestador UI de 4.195 líneas reúne guardado/preview/edición/render | 5–12 d / baja |
 | TD-15 | Deuda operativa | P2 | 2/1/2/3/2 | Log y error crudos en job BASE, logger seguro de adopción parcial | 2–5 d / media |
 | TD-20 | Deuda documental | P2 | 2/1/3/3/2 | Contexto contradice rutas reales; métricas históricas divergentes | 1–3 d / alta |
-| TD-32 | Defensa en profundidad multi-tenant | P3 | 2/2/1/3/3 | Lecturas secundarias de impartición sin organización; corregido localmente, pendiente de verificación desplegada | 0,5–1 d / alta |
+| TD-32 | Defensa en profundidad multi-tenant | P3 | 2/2/1/3/3 | Verificado en ambiente: 404 cruzados, 200 propios y logs de rechazo sin contenido ajeno (2026-12-21) | 0,5–1 d / alta |
 | TD-33 | Riesgo operativo de proveedor | P3 | 2/2/2/2/2 | Prompt medido y acotado antes del proveedor; presupuesto provisional sin calibrar | 1–3 d / media |
 | TD-34 | Deuda de rendimiento | P3 | 2/2/1/1/2 | Validación de B-roll por streaming a disco; corregido localmente, sin medición desplegada | 1–2 d / media |
 
@@ -452,8 +452,11 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 
 ## TD-32 — Lecturas secundarias de impartición sin filtro de organización
 
-- **Origen:** H-10 de la auditoría del flujo híbrido (2026-12-19). Estado: **resuelto pendiente
-  de verificación**: corrección local con pruebas; sin verificación en un entorno desplegado.
+- **Origen:** H-10 de la auditoría del flujo híbrido (2026-12-19). Estado: **verificado en ambiente**
+  (2026-12-21): commit desplegado `5d306333`, contexto Pulsehub frente a curso de Soflia;
+  GET completo y progreso devuelven 404 cruzado y 200 propio. Los logs observados de
+  rechazo no contienen datos del curso ajeno. Alcance y evidencia:
+  [verificación TD-32](../../openspec/changes/tenant-authorization-authority/reports/hybrid-context-environment-2026-12-21.md).
 - **Estándar:** security-and-tenancy: cada consulta privilegiada se acota por organización.
 - **Hecho:** `readDeliveryContext` (`course-delivery/services/delivery-repository.ts`)
   filtra `artifacts` por artefacto y organización, pero `syllabus`, `instructional_plans`,
@@ -496,6 +499,10 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 - **Pendiente para cerrar:** el valor es provisional; no se conoce el contexto admitido por los
   modelos configurados ni el tamaño real de los prompts. Fijar el presupuesto por modelo con
   las mediciones de `prompt_medido`. No se recortan fuentes automáticamente.
+- **Ambiente (2026-12-21):** un evento real de MATERIALS con 149078 caracteres y
+  sección dominante `context.sources` (100886). AGENDA/PLAN y la ventana de 1–2 semanas
+  siguen pendientes; no se cambia el estado a «verificado en ambiente» ni el límite.
+  [Muestra y percentiles](../../openspec/changes/audit-technical-debt-2026-11/reports/hybrid-prompt-environment-2026-12-21.md).
 - **Aceptación original:** medir caracteres o tokens por operación con fixtures,
   fijar un presupuesto por modelo, recortar fuentes con criterio explícito y rechazar
   con mensaje accionable antes de llamar al proveedor; registrar el tamaño en el log
@@ -519,6 +526,10 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
   acredita mismos bytes, hash, limpieza y corte de un flujo sin fin.
 - **Riesgo residual:** usa hasta 100 MiB de disco temporal por validación concurrente y un
   archivo de 100 MiB debe descargarse en 45 s; no se midió el rendimiento de Storage.
+- **Ambiente (2026-12-21):** cargas **no ejecutadas**: Producción deshabilitada en
+  el curso autorizado, materiales síncronos en pausa por TIMEOUT y sin inspección
+  remota del temporal. Se conserva el estado pendiente.
+  [Precondiciones observadas](../../openspec/changes/optional-session-brolls/reports/environment-2026-12-21.md).
 - **Aceptación original:** leer desde una URL firmada con streaming para hash e
   inspección, garantizando que ambos lean los mismos bytes (por ejemplo, comprobando
   ETag o tamaño antes y después). Prueba con fixture que acredite memoria acotada.

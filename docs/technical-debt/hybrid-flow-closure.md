@@ -25,8 +25,11 @@ La deuda no queda **aceptada en ambiente**. Faltan:
 - los pendientes de integración con Academy y Hub de la sección 4, que no son
   deuda de este repositorio.
 
-Hasta completar la sección 3, el estado correcto de TD-32, TD-33 y TD-34 en el
-[registro](findings.md) es «resuelto pendiente de verificación».
+La verificación parcial del 2026-12-21 acredita H-09 y TD-32 en los escenarios
+registrados. TD-32 pasa a «verificado en ambiente» en el [registro](findings.md).
+TD-33 conserva presupuesto provisional y TD-34 sigue pendiente; no hay aceptación
+global del flujo. Véase el
+[corte de evidencia desplegada](../../openspec/changes/audit-technical-debt-2026-11/reports/hybrid-environment-2026-12-21.md).
 
 ## 1. Qué quedó corregido
 
@@ -84,9 +87,10 @@ huella.
 
 ## 3. Guía de verificación en ambiente
 
-Requiere autorización para desplegar y acceso de solo lectura al ambiente. No
-la ejecutó nadie desde este checkout. Registra cada resultado en el informe
-OpenSpec correspondiente y actualiza el [registro](findings.md).
+Requiere autorización para desplegar y acceso de solo lectura al ambiente.
+El [corte parcial del 2026-12-21](../../openspec/changes/audit-technical-debt-2026-11/reports/hybrid-environment-2026-12-21.md)
+registra lo ejecutado y los bloqueos, sin aceptación global. Registra cada
+resultado en el informe OpenSpec correspondiente y actualiza el [registro](findings.md).
 
 ### 3.1 Antes de desplegar
 
