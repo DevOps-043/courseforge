@@ -444,6 +444,12 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
   se presenta como avance actual sin criterio verificable. docs:check no acredita
   semántica. Rollback documental por Git sin restaurar afirmaciones invalidadas.
 
+> **Flujo híbrido (2026-12-21):** la deuda local de TD-32, TD-33 y TD-34, junto
+> con los seguimientos de impartición de TD-12 y TD-31, quedó cerrada en código.
+> Su aceptación en ambiente sigue la guía del
+> [acta de cierre del flujo híbrido](hybrid-flow-closure.md). Esa acta también
+> registra el riesgo aceptado de la carrera de `delivery_route_hash`.
+
 ## TD-32 — Lecturas secundarias de impartición sin filtro de organización
 
 - **Origen:** H-10 de la auditoría del flujo híbrido (2026-12-19). Estado: **resuelto pendiente

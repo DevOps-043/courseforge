@@ -43,6 +43,8 @@ de errores y 503, cancelación de ejecuciones terminadas, sondeo ligero, sandbox
 presentación, división del worker y liberación de instantáneas terminadas (migración
 `20261219120000`, aplicada según la persona usuaria). Los pendientes se registran como
 TD-32–34 y como seguimientos de TD-12 y TD-31 en el [registro](docs/technical-debt/findings.md).
+El 2026-12-21 la deuda local de ese flujo quedó cerrada, con un riesgo aceptado y una
+guía de verificación en ambiente: [acta de cierre del flujo híbrido](docs/technical-debt/hybrid-flow-closure.md).
 No altera los conteos de la línea base de noviembre.
 
 - [Inventario, cobertura por módulo/flujo y pendientes](docs/technical-debt/coverage.md)
