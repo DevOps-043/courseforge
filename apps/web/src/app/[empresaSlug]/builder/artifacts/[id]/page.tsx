@@ -31,7 +31,6 @@ export default async function TenantConstructorArtifactPage({
   const detail = await loadArtifactDetailPageData({
     artifactId: id,
     activeOrganizationId: tenant.organizationId,
-    fallbackRole: "CONSTRUCTOR",
     fallbackName: "Constructor",
   });
 

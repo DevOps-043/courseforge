@@ -28,7 +28,6 @@ export default async function ArchitectArtifactPage({
 
   const detail = await loadArtifactDetailPageData({
     artifactId: id,
-    fallbackRole: "ARQUITECTO",
     fallbackName: "Arquitecto",
   });
 

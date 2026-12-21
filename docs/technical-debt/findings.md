@@ -74,6 +74,11 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
   de esas acciones, incluida la recuperación por solicitud repetida, el
   despacho y el registro de fallos usan la organización verificada en servidor.
   [Evidencia local](../../openspec/changes/tenant-authorization-authority/reports/context-artifact-edit-authority.md).
+- **Seguimiento del detalle (2026-12-21):** el cargador compartido por los tres
+  portales comprueba membresía y rol antes de abrir el cliente privilegiado.
+  La consulta del curso exige la organización verificada antes de leer sus
+  materiales y su publicación. El perfil de pantalla usa el rol vigente.
+  [Evidencia local](../../openspec/changes/tenant-authorization-authority/reports/context-artifact-detail-authority.md).
 - **Seguimiento posterior al corte:** en curso. F1.1 definió el contrato y F1.2
   corrigió el resolver con aceptación local; los helpers privilegiados (F1.3),
   permisos SQL y aceptación de ambiente permanecen pendientes. El tablero vigente

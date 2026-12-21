@@ -1,5 +1,22 @@
 ## ADDED Requirements
 
+### Requirement: Autoridad del detalle de artefactos
+
+El detalle de un artefacto SHALL resolver el rol y la membresía vigentes antes
+de abrir el cliente privilegiado. SHALL limitar la consulta del artefacto por
+identificador y organización, y consultar sus recursos derivados solo después
+de verificar esa pertenencia. El perfil mostrado SHALL usar el rol vigente.
+
+#### Scenario: Contexto insuficiente para consultar el detalle
+
+- **WHEN** no existe una membresía vigente para la organización seleccionada o falta el rol
+- **THEN** se conserva la respuesta de detalle no disponible antes de construir el cliente privilegiado
+
+#### Scenario: Identificador sin artefacto de la organización
+
+- **WHEN** la consulta de detalle no devuelve un curso de la organización vigente
+- **THEN** se conserva la respuesta de detalle no disponible y no se consultan recursos derivados
+
 ### Requirement: Autoridad de edición de artefactos
 
 La creación de cursos, la regeneración de su base y el marcado de activos

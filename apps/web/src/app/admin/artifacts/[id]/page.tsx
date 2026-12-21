@@ -1,4 +1,3 @@
-import { getActiveOrganizationId } from "@/utils/auth/session";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
@@ -14,11 +13,8 @@ export default async function ArtifactDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const activeOrgId = await getActiveOrganizationId();
   const detail = await loadArtifactDetailPageData({
     artifactId: id,
-    activeOrganizationId: activeOrgId,
-    fallbackRole: "ADMIN",
     fallbackName: "Admin",
   });
 

@@ -1,6 +1,4 @@
-import { createClient as createServiceRoleClient } from "@supabase/supabase-js";
-import { createClient } from "@/utils/supabase/server";
-import { getAuthBridgeUser } from "@/utils/auth/session";
+import { normalizePlatformRole } from "@/utils/auth/platform-role";
 import type {
   ArtifactStageRelation,
   ArtifactDisplayProfile,
@@ -20,15 +18,12 @@ import type {
   PublicationVideoLesson,
 } from "@/domains/publication/types/publication.types";
 import type { SyllabusModule } from "@/domains/syllabus/types/syllabus.types";
-import { getSupabaseServiceRoleKey, getSupabaseUrl } from "@/lib/server/env";
-import { getOrganizationPlatformRole } from "@/lib/server/tenant-context";
-
-type PlatformRole = "ADMIN" | "CONSTRUCTOR" | "ARQUITECTO";
+import { getServiceRoleClient } from "@/lib/server/artifact-action-auth";
+import { resolveActiveTenantContext, resolveTenantContextByOrganizationId } from "@/lib/server/tenant-context";
 
 interface ArtifactDetailLoadOptions {
   artifactId: string;
   activeOrganizationId?: string | null;
-  fallbackRole: PlatformRole;
   fallbackName: string;
 }
 
@@ -62,13 +57,15 @@ interface SyllabusRelationRecord extends ArtifactTemarioRelation {
 }
 
 interface ArtifactRawRecord extends ArtifactViewRecord {
+  organization_id: string;
   instructional_plans?: ArtifactRelationRecord | ArtifactRelationRecord[] | null;
   syllabus?: SyllabusRelationRecord | SyllabusRelationRecord[] | null;
 }
 
-const PROFILE_SELECT = "id, username, first_name, email, platform_role";
+const PROFILE_SELECT = "username, first_name, email";
 const ARTIFACT_DETAIL_SELECT = `
   id,
+  organization_id,
   course_id,
   created_at,
   descripcion,
@@ -138,82 +135,17 @@ function normalizeSingleRelation<T>(value: T | T[] | null | undefined): T | null
   return value ?? null;
 }
 
-function getServiceRoleClient() {
-  return createServiceRoleClient(
-    getSupabaseUrl(),
-    getSupabaseServiceRoleKey(),
-  );
-}
-
 async function loadDisplayProfile(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  options: Pick<
-    ArtifactDetailLoadOptions,
-    "activeOrganizationId" | "fallbackRole" | "fallbackName"
-  >,
+  admin: ReturnType<typeof getServiceRoleClient>,
+  tenant: { userId: string; userEmail?: string | null; platformRole: string },
+  fallbackName: string,
 ): Promise<ArtifactDisplayProfile> {
-  const admin = getServiceRoleClient();
-
-  // Auth Bridge es el método de autenticación primario de esta app.
-  // Se consulta primero para evitar que una sesión GoTrue residual
-  // (con un rol distinto, ej. CONSTRUCTOR) enmascare el perfil real del usuario.
-  const bridgeUser = await getAuthBridgeUser();
-  if (bridgeUser?.id) {
-    const { data: profile } = await admin
-      .from("profiles")
-      .select(PROFILE_SELECT)
-      .eq("id", bridgeUser.id)
-      .maybeSingle();
-
-    if (profile) {
-      const typedProfile = profile as ProfileRow;
-      const organizationRole = options.activeOrganizationId
-        ? await getOrganizationPlatformRole(bridgeUser.id, options.activeOrganizationId)
-        : null;
-      return {
-        first_name: typedProfile.first_name || typedProfile.username || null,
-        email: typedProfile.email || bridgeUser.email,
-        platform_role: organizationRole || typedProfile.platform_role || options.fallbackRole,
-      };
-    }
-
-    // Bridge user válido pero sin perfil en DB aún
-    return {
-      first_name: bridgeUser.first_name || bridgeUser.email?.split("@")[0] || options.fallbackName,
-      email: bridgeUser.email,
-      platform_role: options.fallbackRole,
-    };
-  }
-
-  // Fallback: sesión GoTrue (usuarios que no usan Auth Bridge)
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (user?.id) {
-    const { data: profile } = await admin
-      .from("profiles")
-      .select(PROFILE_SELECT)
-      .eq("id", user.id)
-      .maybeSingle();
-
-    if (profile) {
-      const typedProfile = profile as ProfileRow;
-      const organizationRole = options.activeOrganizationId
-        ? await getOrganizationPlatformRole(user.id, options.activeOrganizationId)
-        : null;
-      return {
-        first_name: typedProfile.first_name || typedProfile.username || null,
-        email: typedProfile.email || user.email,
-        platform_role: organizationRole || typedProfile.platform_role || options.fallbackRole,
-      };
-    }
-  }
-
+  const { data } = await admin.from("profiles").select(PROFILE_SELECT).eq("id", tenant.userId).maybeSingle();
+  const profile = data as ProfileRow | null;
   return {
-    first_name: user?.email?.split("@")[0] || options.fallbackName,
-    email: user?.email,
-    platform_role: options.fallbackRole,
+    first_name: profile?.first_name || profile?.username || tenant.userEmail?.split("@")[0] || fallbackName,
+    email: profile?.email || tenant.userEmail,
+    platform_role: tenant.platformRole,
   };
 }
 
@@ -297,35 +229,26 @@ async function loadPublicationLessons(
 export async function loadArtifactDetailPageData(
   options: ArtifactDetailLoadOptions,
 ): Promise<ArtifactDetailPageData | null> {
-  const supabase = await createClient();
+  const tenant = options.activeOrganizationId
+    ? await resolveTenantContextByOrganizationId(options.activeOrganizationId)
+    : await resolveActiveTenantContext();
+  const rol = normalizePlatformRole(tenant?.platformRole);
+  if (!tenant || !rol) return null;
 
-  // Usar service role client para las consultas de datos del artefacto.
-  // El usuario puede estar autenticado via Auth Bridge (JWT custom),
-  // cuyo token no es reconocido por las políticas RLS de Supabase.
-  // La autorización se controla por el filtro organization_id.
   const admin = getServiceRoleClient();
-
-  let artifactQuery = admin
+  const { data: artifactRaw, error } = await admin
     .from("artifacts")
     .select(ARTIFACT_DETAIL_SELECT)
-    .eq("id", options.artifactId);
-
-  if (options.activeOrganizationId) {
-    artifactQuery = artifactQuery.eq(
-      "organization_id",
-      options.activeOrganizationId,
-    );
-  }
-
-  const { data: artifactRaw, error } = await artifactQuery.single();
-  if (error || !artifactRaw) {
-    return null;
-  }
-  const typedArtifactRaw = artifactRaw as ArtifactRawRecord;
+    .eq("id", options.artifactId)
+    .eq("organization_id", tenant.organizationId)
+    .single();
+  if (error || !artifactRaw) return null;
+  const { organization_id: organizacionDelCurso, ...typedArtifactRaw } = artifactRaw as ArtifactRawRecord;
+  if (organizacionDelCurso !== tenant.organizationId) return null;
 
   const [displayProfile, curationResult, materialsResult, publicationResult] =
     await Promise.all([
-      loadDisplayProfile(supabase, options),
+      loadDisplayProfile(admin, { ...tenant, platformRole: rol }, options.fallbackName),
       admin
         .from("curation")
         .select(CURATION_DETAIL_SELECT)

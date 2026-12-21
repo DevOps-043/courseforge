@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { load } from "./source-test-loader";
 import type { TenantContext } from "../../../lib/server/tenant-context";
+import { normalizePlatformRole } from "../../../utils/auth/platform-role";
 
 function fixture() {
   const state = {
@@ -68,6 +69,80 @@ describe("frontera privilegiada de artefactos", () => {
     f.state.tenant = null;
     assert.equal(await f.auth.canReviewContent("actor"), false);
     assert.equal(f.queries.length, 0);
+  });
+});
+
+describe("autoridad del detalle de artefactos", () => {
+  function detalleFixture() {
+    const tenant: TenantContext = {
+      userId: "actor", organizationId: "propia", organizationSlug: "empresa",
+      organizationRole: "member", platformRole: "CONSTRUCTOR",
+    };
+    const estado = { tenant: tenant as TenantContext | null, organizacionDevuelta: "propia" as string | null };
+    const tablas: string[] = [];
+    const filtros: Array<[string, string, unknown]> = [];
+    let clientes = 0;
+    const detalle = load<typeof import("../../../lib/artifact-detail")>("src/lib/artifact-detail.ts", {
+      "@/utils/auth/platform-role": { normalizePlatformRole },
+      "@/lib/server/tenant-context": {
+        resolveActiveTenantContext: async () => estado.tenant,
+        resolveTenantContextByOrganizationId: async (organizacion: string) =>
+          estado.tenant?.organizationId === organizacion ? estado.tenant : null,
+      },
+      "@/lib/server/artifact-action-auth": { getServiceRoleClient() {
+        clientes++;
+        return { from(tabla: string) {
+          tablas.push(tabla);
+          return {
+            select() { return this; },
+            eq(campo: string, valor: unknown) { filtros.push([tabla, campo, valor]); return this; },
+            async single() { return { data: { id: "curso", organization_id: estado.organizacionDevuelta }, error: null }; },
+            async maybeSingle() { return { data: tabla === "profiles" ? { username: "Autor", platform_role: "ADMIN" } : null }; },
+          };
+        } };
+      } },
+      "@/domains/publication/lib/publication-payload-builders": {},
+      "@/domains/materials/lib/material-component-versions": {},
+      "@/domains/publication/publication-outbox": { hybridOutboxEnabled: () => true },
+      "@/domains/publication/lib/hybrid-publication-transport.server": { hybridReceiptSchema: { safeParse: () => ({ success: false }) } },
+    });
+    return {
+      estado, tablas, filtros, clientes: () => clientes,
+      cargar: (activeOrganizationId?: string) => detalle.loadArtifactDetailPageData({
+        artifactId: "curso", fallbackName: "Autor", activeOrganizationId,
+      }),
+    };
+  }
+
+  it("requiere organización vigente y rol antes de abrir el cliente privilegiado", async () => {
+    const f = detalleFixture();
+    assert.equal(await f.cargar("ajena"), null);
+    f.estado.tenant!.platformRole = null;
+    assert.equal(await f.cargar(), null);
+    f.estado.tenant = null;
+    assert.equal(await f.cargar(), null);
+    assert.equal(f.clientes(), 0);
+  });
+
+  it("carga detalle y dependencias con un artefacto de la organización vigente", async () => {
+    const f = detalleFixture();
+    const detalle = await f.cargar();
+    assert.equal(detalle?.artifact.id, "curso");
+    assert.equal(detalle?.displayProfile.platform_role, "CONSTRUCTOR");
+    assert.equal(detalle?.displayProfile.first_name, "Autor");
+    assert.deepEqual(f.tablas, ["artifacts", "profiles", "curation", "materials", "publication_requests"]);
+    assert.deepEqual(f.filtros, [
+      ["artifacts", "id", "curso"], ["artifacts", "organization_id", "propia"],
+      ["profiles", "id", "actor"], ["curation", "artifact_id", "curso"],
+      ["materials", "artifact_id", "curso"], ["publication_requests", "artifact_id", "curso"],
+    ]);
+  });
+
+  it("un artefacto sin organización corta el flujo antes de las lecturas derivadas", async () => {
+    const f = detalleFixture();
+    f.estado.organizacionDevuelta = null;
+    assert.equal(await f.cargar("propia"), null);
+    assert.deepEqual(f.tablas, ["artifacts"]);
   });
 });
 
