@@ -51,8 +51,8 @@ test("el respaldo de Plan comprueba hechos y citas sin exigir una fuente para el
   assert.throws(() => generation.validateSourceGrounding(plan, output, { ...grounding, citations: [] }), { groundingReason: "MISSING_CITATIONS" });
 });
 
-test("Plan recupera una cita parafraseada usando el texto exacto del campo seleccionado", async () => {
-  const plan = { ...context, stage: "PLAN" as const };
+for (const stage of ["BASE", "PLAN"] as const) test(stage + " recupera una cita parafraseada usando el texto exacto del campo seleccionado", async () => {
+  const plan = { ...context, stage };
   const original = { activities: [{ details: `Práctica guiada.\n${output.text}` }] };
   for (const claimIndex of [1, 2]) {
     const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number, prompt: string) => {
@@ -77,6 +77,9 @@ test("Plan recupera una cita parafraseada usando el texto exacto del campo selec
 
 test("Base documental alinea redacción y auditoría para evitar promesas externas sin relajar el respaldo", () => {
   const base = { ...context, stage: "BASE" as const };
+  assert.throws(() => generation.validateSourceGrounding(base, output, {
+    supported: false, explanation: "[OBJETIVOS] dato privado", citations: [],
+  }), { baseSection: "OBJETIVOS", groundingReason: "UNSUPPORTED_OUTPUT", message: /^La revisión detectó contenido sin respaldo suficiente en las fuentes\.$/ });
   const drafting = generation.courseSourcePrompt(base);
   const audit = generation.groundingPrompt(base, output);
   for (const prompt of [drafting, audit]) {

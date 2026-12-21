@@ -95,7 +95,7 @@ function fixture(documentary = false, authorized = true, reject = false, stale =
       prepareCourseGeneration: async () => ({ snapshotId: course }),
       attestCourseGeneration: async (_admin: unknown, _context: unknown, candidate: unknown) => {
         reviews.push(candidate);
-        if (reject) throw new CourseSourceError(409, "La edición no está respaldada por el manual.", "UNSUPPORTED_OUTPUT");
+        if (reject) throw new CourseSourceError(409, "La edición no está respaldada por el manual.", "UNSUPPORTED_OUTPUT", undefined, "OBJETIVOS");
         return "10000000-0000-4000-8000-000000000002";
       },
     },
@@ -158,7 +158,7 @@ test("la edición directa rechaza contenido sin respaldo, versiones obsoletas y 
     objetivos: ["Aplicar una política sin comprobar", ...currentBase.objetivos.slice(1)],
   });
   assert.equal(result.success, false);
-  assert.match(result.error!, /no está respaldada/);
+  assert.match(result.error!, /Revisa los objetivos/);
   assert.equal(current.writes.length, 0);
   assert.equal(current.dirty(), 0);
   const changed = fixture(true);
@@ -177,4 +177,12 @@ test("la edición directa rechaza contenido sin respaldo, versiones obsoletas y 
     false,
   );
   assert.equal(denied.writes.length, 0);
+});
+
+test("la edición señala el objetivo inválido antes de solicitar revisión", async () => {
+  const current = fixture(true);
+  const result = await current.action.updateArtifactContentAction(course, { objetivos: [...currentBase.objetivos, "Saber el manual"] });
+  assert.match(result.error!, /objetivos 4.*aplicar/);
+  assert.equal(current.reviews.length, 0);
+  assert.equal(current.writes.length, 0);
 });

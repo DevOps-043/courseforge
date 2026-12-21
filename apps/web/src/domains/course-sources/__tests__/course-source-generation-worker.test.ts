@@ -298,7 +298,7 @@ test("Base registra el motivo de verificación sin guardar la salida rechazada n
       results: [{
         code: "GENERATION_FAILED",
         passed: false,
-        message: "La salida no superó la revisión de respaldo y citas. Revisa las fuentes o reduce el alcance antes de reintentar.",
+        message: "Una cita de la revisión no coincide literalmente con la fuente. Reintenta la revisión con las mismas fuentes para volver a comprobar las citas.",
       }],
       diagnostics: {
         stage: "verification",

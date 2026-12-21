@@ -45,3 +45,9 @@ Netlify publicó el commit `a30e3426` (despliegue `6b256d9e1360276b114a2e52`). S
 Se creó el curso híbrido documental «QA H17 — Edición de Base documental» (`835828b0-f3eb-4e31-89ba-08a2911b1230`) con el mismo manual ficticio de H1. La generación de Base se aprobó, pero reformular el primer objetivo no persistía. Se confirmó que la acción de servidor rechazaba cualquier edición documental y recomendaba regenerar incluso cuando la Base ya estaba aprobada.
 
 La edición utiliza una nueva revisión completa de las fuentes, validación estructural compartida con la generación, recibo de contenido exacto y escritura condicionada a la versión leída. La interfaz conserva la edición y muestra el error cuando la revisión falla. Se ejecutaron 106 pruebas de fuentes, incluidas las de respaldo aceptado, rechazado y conflicto de versión. La prueba real posterior al despliegue sigue pendiente.
+
+## H1 y H17 · Revisión local de generación y navegación
+
+Se aplicó la selección por índice al único reintento por afirmación ausente de Base. La sección del rechazo procede de una etiqueta restringida y el mensaje público es fijo. La navegación aprobada se separó de las acciones de revisión y sigue bloqueada mientras se edita o guarda.
+
+Pasaron 112 pruebas web de fuentes, 35 pruebas de migraciones en PGlite, docs:audit y verify:pr. La primera ejecución de verify:pr falló en tres pruebas de inicialización por una importación nueva en la acción. Se trasladó el diagnóstico al error de dominio y la repetición completa pasó, incluidas 170 pruebas de entrega. No se usaron servicios de IA reales ni se desplegó. Pendiente comprobar con el material original la generación, la edición y el paso a Estructura.

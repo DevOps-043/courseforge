@@ -26,3 +26,12 @@ El sistema SHALL mantener la validación literal y el plazo al recuperar Base.
 - **WHEN** el autor modifica nombres, objetivos o descripción de una Base generada
 - **THEN** se valida la Base completa con las reglas estructurales y las fuentes vigentes, se guarda el texto editado con un nuevo recibo vinculado al contenido exacto y se permite avanzar si la Base está aprobada
 - **AND** una revisión inválida, un cambio concurrente o una fuente desactualizada conserva el contenido anterior y comunica el motivo
+
+#### Scenario: Cita parafraseada y edición rechazada
+- **WHEN** la revisión de Base cita una frase ausente
+- **THEN** el único reintento puede seleccionar una frase literal por índice y se comprueba otra vez toda la salida
+- **AND** ante falta de respaldo se comunica la sección reconocida sin revelar el texto del auditor, y ante objetivos inválidos se indican las posiciones y verbos permitidos
+
+#### Scenario: Navegación de autor
+- **WHEN** la Base ya está aprobada y el autor no tiene edición ni guardado pendientes
+- **THEN** puede continuar a Estructura sin recibir controles de aprobación

@@ -20,12 +20,13 @@ export async function markArtifactGenerationFailed(
       results: [{
         code: "GENERATION_FAILED",
         passed: false,
-        message: sourceError?.message ?? generationFailureMessage(error),
+        message: sourceError?.baseMessage ?? generationFailureMessage(error),
       }],
       ...(diagnostics ? {
         diagnostics: {
           ...diagnostics,
           ...(groundingReason ? { groundingReason } : {}),
+          ...(sourceError?.baseSection ? { baseSection: sourceError.baseSection } : {}),
         },
       } : {}),
     },

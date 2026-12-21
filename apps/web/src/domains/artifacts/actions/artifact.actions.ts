@@ -371,7 +371,7 @@ export async function updateArtifactContentAction(
     await markDownstreamDirtyAction(artifactId, 1, "Idea Central");
     return { success: true };
   } catch (error) {
-    return { success: false, error: error instanceof CourseSourceError ? error.message : "No se pudo guardar el contenido de forma segura. Actualiza antes de reintentar." };
+    return { success: false, error: error instanceof CourseSourceError ? error.baseMessage : "No se pudo guardar el contenido de forma segura. Actualiza antes de reintentar." };
   }
 }
 

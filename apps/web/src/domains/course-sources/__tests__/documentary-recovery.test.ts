@@ -40,3 +40,22 @@ test("Base fallida muestra el motivo seguro y recupera el editor y el propósito
     assert.ok(html.includes(label), label);
   }
 });
+
+test("un autor puede continuar con Base aprobada al cerrar la edición sin recibir controles de aprobación", () => {
+  const { ArtifactBaseStage } = load<{ ArtifactBaseStage: ComponentType<Record<string, unknown>> }>(
+    "src/app/admin/artifacts/[id]/ArtifactBaseStage.tsx", {
+      "@/lib/pipeline-constants": { REVIEWER_ROLE_SET: new Set() },
+      "@/lib/pipeline-generation-policy": {},
+      "@/lib/grounding-rejection-diagnostic": diagnostics,
+      "@/domains/course-sources/DocumentaryDraftEditor": {},
+    });
+  const artifact = { id: "1", course_id: "DOC-1", state: "APPROVED", nombres: ["Manual"],
+    objetivos: ["Aplicar el procedimiento"], descripcion: { texto: "Descripción del manual" } };
+  const render = (editingSection: string | null, reviewState = "approved") => renderToStaticMarkup(createElement(ArtifactBaseStage, {
+    artifact, editedContent: artifact, validation: { results: [] }, activeTab: "content", editingSection, reviewState,
+  }));
+  assert.match(render("objetivos"), /Guarda los cambios o cancela/);
+  assert.match(render("objetivos"), /<button disabled=""[^>]*>Continuar a Estructura/);
+  assert.match(render(null), /<button class="[^"]*">Continuar a Estructura/);
+  assert.doesNotMatch(render(null, "pending"), /Continuar a Estructura|Aprobar Fase 1/);
+});
