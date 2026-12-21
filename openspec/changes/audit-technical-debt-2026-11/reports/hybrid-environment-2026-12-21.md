@@ -1,5 +1,9 @@
 # Corte de QA del flujo híbrido en ambiente
 
+Este informe conserva el corte inicial. La
+[continuación tras las migraciones manuales](hybrid-postflight-continuation-2026-12-21.md)
+actualiza el catálogo, acepta H-04 y registra las acciones posteriores autorizadas.
+
 Fecha: 2026-12-21. Checkout principal `main`, inicialmente limpio.
 Commit publicado comprobado en Netlify:
 `5d3063334bd538cba56c9b388c1eb5c91169d5c1`, deploy

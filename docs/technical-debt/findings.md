@@ -499,9 +499,10 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
 - **Pendiente para cerrar:** el valor es provisional; no se conoce el contexto admitido por los
   modelos configurados ni el tamaño real de los prompts. Fijar el presupuesto por modelo con
   las mediciones de `prompt_medido`. No se recortan fuentes automáticamente.
-- **Ambiente (2026-12-21):** un evento real de MATERIALS con 149078 caracteres y
-  sección dominante `context.sources` (100886). AGENDA/PLAN y la ventana de 1–2 semanas
-  siguen pendientes; no se cambia el estado a «verificado en ambiente» ni el límite.
+- **Ambiente (2026-12-21):** un evento capturado de MATERIALS con 149078 caracteres
+  y uno de PLAN con 93109. Domina `context.sources` (100886 y 63096 respectivamente).
+  AGENDA y la ventana sistemática de 1–2 semanas siguen pendientes; no se cambia
+  el estado a «verificado en ambiente» ni el límite.
   [Muestra y percentiles](../../openspec/changes/audit-technical-debt-2026-11/reports/hybrid-prompt-environment-2026-12-21.md).
 - **Aceptación original:** medir caracteres o tokens por operación con fixtures,
   fijar un presupuesto por modelo, recortar fuentes con criterio explícito y rechazar
@@ -528,7 +529,9 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
   archivo de 100 MiB debe descargarse en 45 s; no se midió el rendimiento de Storage.
 - **Ambiente (2026-12-21):** cargas **no ejecutadas**: Producción deshabilitada en
   el curso autorizado, materiales síncronos en pausa por TIMEOUT y sin inspección
-  remota del temporal. Se conserva el estado pendiente.
+  remota del temporal. Tras el postflight se contrastaron otros tres candidatos
+  con aprobación persistida: todos mantienen Producción deshabilitada en UI.
+  Se conserva el estado pendiente.
   [Precondiciones observadas](../../openspec/changes/optional-session-brolls/reports/environment-2026-12-21.md).
 - **Aceptación original:** leer desde una URL firmada con streaming para hash e
   inspección, garantizando que ambos lean los mismos bytes (por ejemplo, comprobando

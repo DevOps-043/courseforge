@@ -25,11 +25,14 @@ La deuda no queda **aceptada en ambiente**. Faltan:
 - los pendientes de integración con Academy y Hub de la sección 4, que no son
   deuda de este repositorio.
 
-La verificación parcial del 2026-12-21 acredita H-09 y TD-32 en los escenarios
+La verificación parcial del 2026-12-21 acredita H-09, TD-32 y H-04 en los escenarios
 registrados. TD-32 pasa a «verificado en ambiente» en el [registro](findings.md).
 TD-33 conserva presupuesto provisional y TD-34 sigue pendiente; no hay aceptación
 global del flujo. Véase el
 [corte de evidencia desplegada](../../openspec/changes/audit-technical-debt-2026-11/reports/hybrid-environment-2026-12-21.md).
+La [continuación tras las migraciones manuales](../../openspec/changes/audit-technical-debt-2026-11/reports/hybrid-postflight-continuation-2026-12-21.md)
+acepta catálogo/permisos y H-04, y registra el envío NEXUS QA autorizado sin
+presentarlo como aceptación completa de TD-28.
 
 ## 1. Qué quedó corregido
 
@@ -101,9 +104,12 @@ resultado en el informe OpenSpec correspondiente y actualiza el [registro](findi
 
    | Migración | Estado |
    |---|---|
-   | `20261219120000_release_finished_delivery_run_snapshots.sql` | Aplicada según la persona usuaria; falta confirmar el ambiente |
-   | `20261221010000_protect_organization_role_writes.sql` | TD-26; acompaña el despliegue |
-   | `20261221020000_guard_publication_draft_reservation.sql` | TD-28; requerida por las rutas de publicación nuevas |
+   | `20261219120000_release_finished_delivery_run_snapshots.sql` | H-09 aceptado por SELECT de catálogo, conteo y privilegio el 2026-12-21 |
+   | `20261221010000_protect_organization_role_writes.sql` | Aplicación manual confirmada por el usuario; catálogo y permisos aceptados el 2026-12-21 |
+   | `20261221020000_guard_publication_draft_reservation.sql` | Aplicada después de la anterior según el usuario; catálogo y permisos aceptados el 2026-12-21; concurrencia obsoleta aún pendiente |
+
+   [Postflight ejecutado con SELECT](../../openspec/changes/atomic-publication-reservation/reports/postflight-2026-12-21.md).
+   El orden de aplicación es declarado por el usuario; no se infiere del catálogo.
 
    No despliegues el código de publicación sin la migración `20261221020000`.
 
