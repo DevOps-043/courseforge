@@ -1,3 +1,4 @@
+import * as baseValidation from "../../artifacts/lib/artifact-base-validation";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement, type ComponentType } from "react";
@@ -22,6 +23,7 @@ test("Base fallida muestra el motivo seguro y recupera el editor y el propósito
   });
   const { ArtifactBaseStage } = load<{ ArtifactBaseStage: ComponentType<Record<string, unknown>> }>(
     "src/app/admin/artifacts/[id]/ArtifactBaseStage.tsx", {
+      "@/domains/artifacts/lib/artifact-base-validation": baseValidation,
       "@/lib/pipeline-constants": { REVIEWER_ROLE_SET: new Set() },
       "@/lib/pipeline-generation-policy": {},
       "@/lib/grounding-rejection-diagnostic": diagnostics,
@@ -44,6 +46,7 @@ test("Base fallida muestra el motivo seguro y recupera el editor y el propósito
 test("un autor puede continuar con Base aprobada al cerrar la edición sin recibir controles de aprobación", () => {
   const { ArtifactBaseStage } = load<{ ArtifactBaseStage: ComponentType<Record<string, unknown>> }>(
     "src/app/admin/artifacts/[id]/ArtifactBaseStage.tsx", {
+      "@/domains/artifacts/lib/artifact-base-validation": baseValidation,
       "@/lib/pipeline-constants": { REVIEWER_ROLE_SET: new Set() },
       "@/lib/pipeline-generation-policy": {},
       "@/lib/grounding-rejection-diagnostic": diagnostics,
@@ -55,6 +58,14 @@ test("un autor puede continuar con Base aprobada al cerrar la edición sin recib
     artifact, editedContent: artifact, validation: { results: [] }, activeTab: "content", editingSection, reviewState,
   }));
   assert.match(render("objetivos"), /Guarda los cambios o cancela/);
+  assert.match(render("objetivos"), /disabled="" aria-label="Guardar cambios de Base"/);
+  artifact.objetivos = ["Aplicar", "Crear", "Diseñar"];
+  assert.match(render("objetivos"), /disabled="" aria-label="Quitar objetivo 1"/);
+  artifact.objetivos = ["Aplicar", "Crear", "Diseñar", "Analizar", " "];
+  assert.match(render("objetivos"), /4 de 8 objetivos con texto/);
+  assert.doesNotMatch(render("objetivos"), /disabled="" aria-label="Guardar cambios de Base"/);
+  artifact.objetivos = Array(8).fill("Aplicar");
+  assert.match(render("objetivos"), /<button type="button" disabled=""[^>]*>Añadir objetivo/);
   assert.match(render("objetivos"), /<button disabled=""[^>]*>Continuar a Estructura/);
   assert.match(render(null), /<button class="[^"]*">Continuar a Estructura/);
   assert.doesNotMatch(render(null, "pending"), /Continuar a Estructura|Aprobar Fase 1/);

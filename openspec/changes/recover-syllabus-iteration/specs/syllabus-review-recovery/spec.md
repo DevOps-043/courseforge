@@ -29,3 +29,12 @@ La interfaz MUST conservar la ejecución aceptada y mostrar el resultado de la r
 - **WHEN** una solicitud válida genera módulos con fuentes documentales
 - **THEN** el auditor selecciona afirmaciones y pasajes numerados y se verifican contra los módulos y fuentes originales antes de guardar
 - **AND** el cliente identifica los campos inválidos antes de solicitar la generación sin sustituir la validación del servidor
+
+#### Scenario: El autor vacía el último objetivo
+- **WHEN** se guarda una Base o se abre una Base histórica con cuatro objetivos y una fila vacía
+- **THEN** ambas rutas generan y validan contra cuatro objetivos, sin alterar el orden ni aceptar cambios concurrentes de contenido
+- **AND** se impide guardar una lista vacía y se conserva el mínimo documental
+
+#### Scenario: Rango de edición de objetivos
+- **WHEN** el autor edita los objetivos de cualquier Base
+- **THEN** puede añadir o quitar filas entre 3 y 8, y solo se guardan listas con 3 a 8 objetivos no vacíos de hasta 1000 caracteres

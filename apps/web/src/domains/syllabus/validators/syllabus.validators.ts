@@ -1,4 +1,5 @@
 import { SyllabusModule, ValidationCheck } from "../types/syllabus.types";
+import { normalizeBaseObjectives } from "../../artifacts/lib/artifact-base-validation";
 import { COURSE_CONFIG } from "../config/syllabus.config";
 
 export interface ValidationResult {
@@ -9,7 +10,7 @@ export interface ValidationResult {
 // V01: Paridad Módulos vs Objetivos
 export function validateModulesParity(modules: SyllabusModule[], objetivos: string[]): ValidationCheck {
   const modCount = modules.length;
-  const objCount = objetivos?.length || 0;
+  const objCount = normalizeBaseObjectives(objetivos ?? []).length;
   // Regla laxa aceptable: Igualdad o al menos cubrir el mínimo.
   // Según captura usuario: "5 modulos pero 4 objetivos generales" es ERROR.
   // Asumimos igualdad estricta esperada por ahora.

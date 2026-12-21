@@ -173,8 +173,21 @@ test("syllabus management accepts bounded server-side mutations", () => {
   );
 });
 
-test("el cliente acepta cinco objetivos e identifica por posición un objetivo vacío", () => {
+test("el cliente acepta cinco objetivos e identifica por posición un objetivo demasiado largo", () => {
   const input = { ...validRequest, ideaCentral: "Ventas 101", objetivos: Array(5).fill("Aplicar el proceso de ventas") };
   assert.deepEqual(prepareSyllabusRequest(input), input);
-  assert.throws(() => prepareSyllabusRequest({ ...input, objetivos: ["Aplicar", " "] }), /objetivo 2 en Base/);
+  assert.throws(() => prepareSyllabusRequest({ ...input, objetivos: ["Aplicar", "x".repeat(1001)] }), /objetivo 2 en Base/);
 });
+
+for (const route of ["B_NO_SOURCE", "A_WITH_SOURCE"] as const) {
+  test(route + " genera cuatro módulos al vaciar el quinto objetivo", () => {
+    const kept = ["Analizar necesidades", "Aplicar criterios", "Diseñar acuerdos", "Implementar prácticas"];
+    const input = { ...validRequest, route, objetivos: [...kept, "  "],
+      sourceDocuments: route === "A_WITH_SOURCE" ? [sourceDocument] : undefined };
+    const request = prepareSyllabusRequest(input);
+    assert.deepEqual(request.objetivos, kept);
+    assert.deepEqual(syllabusGenerationBackgroundRequestSchema.parse({ ...input, iterationNumber: 1 }).objetivos, kept);
+    assert.match(buildSyllabusGenerationPrompt({ ...request, promptTemplate: "Crear temario" }), /exactamente 4 módulos/);
+    assert.throws(() => prepareSyllabusRequest({ ...input, objetivos: [" ", ""] }), /entre 1 y 20 objetivos/);
+  });
+}

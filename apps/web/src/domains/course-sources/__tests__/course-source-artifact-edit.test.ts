@@ -5,7 +5,7 @@ import * as videoPolicy from "../../video-duration/video-duration-policy";
 import { CourseSourceError } from "../course-source-error";
 import { canRetryUnclaimedDocumentaryBase } from "../course-source-base-progress";
 import { SOURCE_GENERATION_LIMITS } from "../course-source-generation";
-import { validateArtifactBase } from "../../artifacts/lib/artifact-base-validation";
+import { BASE_OBJECTIVE_LIMITS, normalizeBaseObjectives, validateArtifactBase } from "../../artifacts/lib/artifact-base-validation";
 const course = "10000000-0000-4000-8000-000000000001";
 const updatedAt = "2026-01-01T00:00:00.000Z";
 const currentBase = { nombres: ["Curso inicial", "Curso alternativo", "Curso práctico"], objetivos: ["Aplicar el manual", "Analizar los criterios", "Describir el proceso"], descripcion: { texto: "Descripción suficientemente extensa para el curso documental.", resumen: null } };
@@ -100,7 +100,7 @@ function fixture(documentary = false, authorized = true, reject = false, stale =
       },
     },
     "@/lib/server/model-settings": { getPipelineModelSettings: async () => ({ model_name: "principal", fallback_model: "respaldo" }) },
-    "../lib/artifact-base-validation": { validateArtifactBase },
+    "../lib/artifact-base-validation": { BASE_OBJECTIVE_LIMITS, normalizeBaseObjectives, validateArtifactBase },
   });
   return { action, writes, reviews, filters, dirty: () => dirty, selection: () => selection };
 }
@@ -186,3 +186,34 @@ test("la edición señala el objetivo inválido antes de solicitar revisión", a
   assert.equal(current.reviews.length, 0);
   assert.equal(current.writes.length, 0);
 });
+
+test("vaciar una fila elimina el objetivo en Base web y documental antes de revisar y guardar", async () => {
+  const kept = [...currentBase.objetivos, "Diseñar acuerdos"];
+  for (const documentary of [false, true]) {
+    const current = fixture(documentary);
+    const result = await current.action.updateArtifactContentAction(course, { objetivos: [...kept, "  "] }, updatedAt);
+    assert.equal(result.success, true);
+    assert.deepEqual(current.writes[0].objetivos, kept);
+    if (documentary) assert.deepEqual(JSON.parse(JSON.stringify(current.reviews)), [{ ...currentBase, objetivos: kept }]);
+    const empty = fixture(documentary);
+    assert.equal((await empty.action.updateArtifactContentAction(course, { objetivos: ["", " "] })).success, false);
+    assert.equal(empty.writes.length, 0);
+  }
+  const tooFew = fixture(true);
+  assert.equal((await tooFew.action.updateArtifactContentAction(course, { objetivos: ["Aplicar", "Identificar", " "] })).success, false);
+  assert.equal(tooFew.reviews.length, 0);
+});
+
+for (const documentary of [false, true]) {
+  test("la edición admite de tres a ocho objetivos con texto, documental=" + documentary, async () => {
+    for (const size of [2, 3, 8, 9]) {
+      const current = fixture(documentary);
+      const objetivos = Array.from({ length: size }, (_, i) => "Aplicar criterio " + i);
+      const result = await current.action.updateArtifactContentAction(course, { objetivos: [...objetivos, "  "] }, updatedAt);
+      const valid = size === 3 || size === 8;
+      assert.equal(result.success, valid);
+      assert.equal(current.writes.length, valid ? 1 : 0);
+      assert.equal(current.reviews.length, valid && documentary ? 1 : 0);
+    }
+  });
+}

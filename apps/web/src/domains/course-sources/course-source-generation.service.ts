@@ -41,6 +41,7 @@ import {
   type CourseGenerationContext,
   type GenerationSource,
 } from "./course-source-generation";
+import { normalizeBaseObjectives } from "../artifacts/lib/artifact-base-validation";
 import { allMaterialSnapshotSchema, materialSourceSetAvailability } from "./course-source-material-set";
 
 function baseBatchPersistenceFailure(error: { code?: string; message: string }, durable: boolean): never {
@@ -84,13 +85,16 @@ export async function prepareCourseGeneration(
       p_artifact: artifactId,
     });
     if (current.error) sourcePersistenceError(current.error);
+    const objectives = (value: unknown) =>
+      stage === "SYLLABUS" && Array.isArray(value) && value.every(item => typeof item === "string")
+        ? normalizeBaseObjectives(value) : value;
     const matches = (expected: unknown, actual: unknown) =>
       expected === undefined ||
       JSON.stringify(expected) === JSON.stringify(actual);
     if (
       !matches(expectedInputs.modules, current.data.modules) ||
       !matches(expectedInputs.plans, current.data.plans) ||
-      !matches(expectedInputs.objectives, current.data.base?.objetivos)
+      !matches(objectives(expectedInputs.objectives), objectives(current.data.base?.objetivos))
     ) {
       throw new CourseSourceError(
         409,

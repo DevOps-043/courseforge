@@ -1,3 +1,5 @@
+export const BASE_OBJECTIVE_LIMITS = { min: 3, max: 8, characters: 1000 } as const;
+
 export const BASE_BLOOM_VERBS = [
   "comprender", "aplicar", "analizar", "evaluar", "crear", "desarrollar",
   "identificar", "describir", "diseñar", "implementar", "demostrar", "explicar",
@@ -12,7 +14,7 @@ export function validateArtifactBase(content: { nombres: unknown; objetivos: unk
     typeof objective === "string" && BASE_BLOOM_VERBS.some(verb => objective.trim().toLowerCase().startsWith(verb)) ? [] : [index + 1]);
   const checkBloom = invalidObjectives.length === 0;
   const checkNames = names.length === 3 && names.every(name => typeof name === "string" && name.trim().length > 0);
-  const checkObjectives = objectives.length >= 3 && objectives.length <= 8;
+  const checkObjectives = objectives.length >= BASE_OBJECTIVE_LIMITS.min && objectives.length <= BASE_OBJECTIVE_LIMITS.max;
   const checkDescription = typeof text === "string" && text.trim().length > 30;
   const results = [
     { code: "V01", passed: checkBloom, message: checkBloom ? "Objetivos cumplen Taxonomía de Bloom" : "Revisa los objetivos " + invalidObjectives.join(", ") + ". Empieza cada uno con uno de estos verbos de acción (Bloom): " + BASE_BLOOM_VERBS.join(", ") + "." },
@@ -21,4 +23,9 @@ export function validateArtifactBase(content: { nombres: unknown; objetivos: unk
     { code: "V04", passed: checkDescription, message: checkDescription ? "Descripción cumple longitud mínima" : "La descripción debe tener al menos 31 caracteres" },
   ];
   return { results, all_passed: results.every(item => item.passed) };
+}
+
+/** Una fila vacía representa un objetivo eliminado, incluso en cursos históricos. */
+export function normalizeBaseObjectives(values: string[]): string[] {
+  return values.map(value => value.trim()).filter(Boolean);
 }

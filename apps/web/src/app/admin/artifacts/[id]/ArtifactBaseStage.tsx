@@ -1,5 +1,6 @@
 "use client";
 
+import { BASE_OBJECTIVE_LIMITS, normalizeBaseObjectives } from "@/domains/artifacts/lib/artifact-base-validation";
 import { DocumentaryDraftEditor } from "@/domains/course-sources/DocumentaryDraftEditor";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import {
@@ -74,6 +75,11 @@ export function ArtifactBaseStage({
   onRegenerate,
   onContinue,
 }: ArtifactBaseStageProps) {
+  const objectives = editingSection === "objetivos" ? normalizeBaseObjectives(editedContent.objetivos) : [];
+  const count = objectives.length;
+  const outOfRange = count < BASE_OBJECTIVE_LIMITS.min || count > BASE_OBJECTIVE_LIMITS.max;
+  const tooLong = editingSection === "objetivos"
+    ? editedContent.objetivos.findIndex(value => value.trim().length > BASE_OBJECTIVE_LIMITS.characters) : -1;
   const hasReviewableContent = Boolean(
     artifact.nombres?.length && artifact.objetivos?.length && artifact.descripcion?.texto?.trim(),
   );
@@ -171,7 +177,7 @@ export function ArtifactBaseStage({
             icon={<Target size={18} className="text-[#F59E0B]" />}
             action={
               editingSection === "objetivos" ? (
-                <EditActions onSave={onSaveContent} onCancel={onCancelEdit} saving={isSavingBaseContent} error={baseEditError} />
+                <EditActions invalid={outOfRange || tooLong !== -1} onSave={onSaveContent} onCancel={onCancelEdit} saving={isSavingBaseContent} error={baseEditError} />
               ) : (
                 <button
                   onClick={() => setEditingSection("objetivos")}
@@ -186,12 +192,18 @@ export function ArtifactBaseStage({
           >
             {editingSection === "objetivos" ? (
               <div className="space-y-3">
+                <div aria-live="polite" className="text-sm text-[var(--engine-text-muted)]">
+                  <p>{count} de 8 objetivos con texto. Al guardar se quitarán las filas vacías.</p>
+                  {outOfRange && <p className="text-red-700 dark:text-red-300">Para guardar, completa entre 3 y 8 objetivos.</p>}
+                  {tooLong !== -1 && <p className="text-red-700 dark:text-red-300">Acorta el objetivo {tooLong + 1} a 1000 caracteres como máximo.</p>}
+                </div>
                 {editedContent.objetivos.map((obj: string, idx: number) => (
                   <div key={idx} className="flex items-start gap-3">
                     <div className="w-1.5 h-1.5 rounded-full bg-[#F59E0B] mt-4 shrink-0" />
                     <textarea
                       disabled={isSavingBaseContent}
                       className="flex-1 bg-gray-50 dark:bg-[var(--engine-canvas)] border border-gray-200 dark:border-[var(--engine-muted)]/20 rounded-lg p-3 text-gray-900 dark:text-white text-sm focus:outline-none focus:border-[#F59E0B] transition-colors min-h-[60px]"
+                      aria-label={`Objetivo ${idx + 1}`}
                       value={obj}
                       onChange={(e) => {
                         const objetivos = [...editedContent.objetivos];
@@ -199,8 +211,21 @@ export function ArtifactBaseStage({
                         setEditedContent({ ...editedContent, objetivos });
                       }}
                     />
+                    <button type="button" disabled={isSavingBaseContent || editedContent.objetivos.length <= BASE_OBJECTIVE_LIMITS.min}
+                      aria-label={`Quitar objetivo ${idx + 1}`}
+                      onClick={() => setEditedContent(current => ({
+                        ...current, objetivos: current.objetivos.filter((_, index) => index !== idx),
+                      }))}
+                      className="p-2 text-sm text-red-600 dark:text-red-300 disabled:cursor-not-allowed disabled:opacity-50">
+                      Quitar
+                    </button>
                   </div>
                 ))}
+                <button type="button" disabled={isSavingBaseContent || editedContent.objetivos.length >= BASE_OBJECTIVE_LIMITS.max}
+                  className="text-sm font-medium text-[var(--engine-info)] disabled:cursor-not-allowed disabled:opacity-50"
+                  onClick={() => setEditedContent(current => ({ ...current, objetivos: [...current.objetivos, ""] }))}>
+                  Añadir objetivo
+                </button>
               </div>
             ) : (
               <ul className="space-y-3">
@@ -382,11 +407,13 @@ function EditActions({
   onSave,
   onCancel,
   saving,
+  invalid = false,
   error,
 }: {
   onSave: () => Promise<void>;
   onCancel: () => void;
   saving: boolean;
+  invalid?: boolean;
   error?: string | null;
 }) {
   return (
@@ -394,9 +421,9 @@ function EditActions({
       {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
       <button
         onClick={onSave}
-        disabled={saving}
+        disabled={saving || invalid}
         aria-label="Guardar cambios de Base"
-        className="inline-flex items-center gap-1 p-1.5 bg-green-500/10 hover:bg-green-500/20 text-green-500 rounded-lg transition-colors"
+        className="inline-flex items-center gap-1 p-1.5 disabled:opacity-50 disabled:cursor-not-allowed bg-green-500/10 hover:bg-green-500/20 text-green-500 rounded-lg transition-colors"
       >
         {saving ? <span role="status">Comprobando y guardando…</span> : <><Check size={16} /> Guardar</>}
       </button>

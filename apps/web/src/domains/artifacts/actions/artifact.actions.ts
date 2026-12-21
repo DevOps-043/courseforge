@@ -9,7 +9,7 @@ import { canRetryUnclaimedDocumentaryBase } from "@/domains/course-sources/cours
 import { SOURCE_GENERATION_LIMITS } from "@/domains/course-sources/course-source-generation";
 import { prepareCourseGeneration, attestCourseGeneration } from "@/domains/course-sources/course-source-generation.service";
 import { getPipelineModelSettings } from "@/lib/server/model-settings";
-import { validateArtifactBase } from "../lib/artifact-base-validation";
+import { BASE_OBJECTIVE_LIMITS, normalizeBaseObjectives, validateArtifactBase } from "../lib/artifact-base-validation";
 import { markArtifactGenerationFailed } from "../lib/artifact-generation-failure";
 import { configureCreatedArtifactDeliveryAction } from "../../course-delivery/actions/delivery-initialization.actions";
 import { validateInitialDeliveryConfig } from "../../course-delivery/lib/delivery-initialization-policy";
@@ -340,11 +340,18 @@ export async function updateArtifactContentAction(
   if (!authUser) return { success: false, error: "Unauthorized" };
   const parsed = z.object({
     nombres: z.array(z.string().max(500)).max(20).optional(),
-    objetivos: z.array(z.string().max(2000)).max(30).optional(),
+    objetivos: z.array(z.string().max(2000)).max(30).transform(normalizeBaseObjectives).optional(),
     descripcion: z.record(z.string(), z.unknown()).optional(),
   }).strict().safeParse(updates);
   if (!z.uuid().safeParse(artifactId).success || !parsed.success) return { success: false, error: "Los campos de edición no cumplen el contrato permitido." };
   try {
+    const objectives = parsed.data.objetivos;
+    if (objectives && (objectives.length < BASE_OBJECTIVE_LIMITS.min || objectives.length > BASE_OBJECTIVE_LIMITS.max)) {
+      return { success: false, error: "Conserva entre 3 y 8 objetivos con texto antes de guardar la Base." };
+    }
+    if (objectives?.some(value => value.length > BASE_OBJECTIVE_LIMITS.characters)) {
+      return { success: false, error: "Cada objetivo debe tener como máximo 1000 caracteres para generar el temario." };
+    }
     if (JSON.stringify(parsed.data).length > SOURCE_GENERATION_LIMITS.outputCharacters) return { success: false, error: "El contenido editado supera el límite permitido." };
     const authorized = await getAuthorizedArtifactAdmin(artifactId);
     if (!authorized) return { success: false, error: "Curso no encontrado o sin permiso de edición." };
@@ -356,7 +363,7 @@ export async function updateArtifactContentAction(
         .eq("id", artifactId).eq("organization_id", artifact.organization_id).maybeSingle();
       if (error || !current || !current.source_evidence_id || current.state === "GENERATING") return { success: false, error: "Genera una Base documental antes de editarla." };
       if (expectedUpdatedAt && expectedUpdatedAt !== current.updated_at) return { success: false, error: "La Base cambió. Recarga antes de editarla." };
-      const candidate = { nombres: parsed.data.nombres ?? current.nombres, objetivos: parsed.data.objetivos ?? current.objetivos,
+      const candidate = { nombres: parsed.data.nombres ?? current.nombres, objetivos: parsed.data.objetivos ?? normalizeBaseObjectives(current.objetivos ?? []),
         descripcion: parsed.data.descripcion ? { ...current.descripcion, ...parsed.data.descripcion } : current.descripcion };
       if (JSON.stringify(candidate).length > SOURCE_GENERATION_LIMITS.outputCharacters) return { success: false, error: "El contenido editado supera el límite permitido." };
       const validation = validateArtifactBase(candidate);

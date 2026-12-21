@@ -2,7 +2,8 @@
 
 import { confirmCourseNavigation } from "@/hooks/useUnsavedWarning";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { normalizeBaseObjectives } from "@/domains/artifacts/lib/artifact-base-validation";
 import { useCourseDelivery } from "@/domains/course-delivery/hooks/useCourseDelivery";
 import { retryUnclaimedDocumentaryBaseAction } from "@/domains/course-sources/course-source-base.action";
 import {
@@ -78,7 +79,11 @@ export default function ArtifactClientView({
   profile?: PublicationProfile;
   basePath?: string;
 }) {
-  const [artifact, setArtifact] = useState(initialArtifact);
+  const [storedArtifact, setArtifact] = useState(initialArtifact);
+  const artifact = useMemo<ArtifactViewRecord>(() => ({
+    ...storedArtifact,
+    objetivos: normalizeBaseObjectives(storedArtifact.objetivos ?? []),
+  }), [storedArtifact]);
   const [activeTab, setActiveTab] = useState<"content" | "validation">(
     "content",
   );
