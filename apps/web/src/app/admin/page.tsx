@@ -1,8 +1,9 @@
 import { APP_CONFIG } from "../../config/app";
-import { createClient } from '@/utils/supabase/server';
-import { getActiveOrganizationId } from '@/utils/auth/session';
+import { redirect } from 'next/navigation';
 import { ClipboardCheck, Code, Rocket, Users } from 'lucide-react';
-import { getAdminDashboardData } from '@/domains/admin-dashboard/dashboard-data';
+import { TenantContextLookupError } from '@/lib/server/tenant-context';
+import { TenantLookupUnavailable } from '@/app/_components/TenantLookupUnavailable';
+import { loadLegacyAdminDashboard } from './admin-dashboard-page-data';
 import { DashboardStatCard } from '@/domains/admin-dashboard/components/DashboardStatCard';
 import { CreationTrendChart, PipelineDistributionBars } from '@/domains/admin-dashboard/components/PipelineCharts';
 import { RecentArtifactsFeed } from '@/domains/admin-dashboard/components/RecentArtifactsFeed';
@@ -10,22 +11,15 @@ import { AttentionQueue } from '@/domains/admin-dashboard/components/AttentionQu
 import { QuickCreateCard } from '@/domains/admin-dashboard/components/QuickCreateCard';
 
 export default async function AdminPage() {
-  const supabase = await createClient();
-  const activeOrgId = await getActiveOrganizationId();
-
-  let usersQuery = supabase.from('profiles').select('id', { count: 'exact', head: true });
-  if (activeOrgId) {
-    usersQuery = usersQuery.eq('organization_id', activeOrgId);
-  }
-  const { count: totalUsers } = await usersQuery;
-
   const basePath = '/admin';
-  const dashboard = await getAdminDashboardData({
-    supabase,
-    organizationId: activeOrgId,
-    basePath,
-    activeUsers: totalUsers ?? 0,
-  });
+  let dashboard;
+  try {
+    dashboard = await loadLegacyAdminDashboard(basePath);
+  } catch (error) {
+    if (error instanceof TenantContextLookupError) return <TenantLookupUnavailable />;
+    throw error;
+  }
+  if (!dashboard) redirect('/login?error=unauthorized');
 
   const { stats } = dashboard;
 
@@ -43,7 +37,7 @@ export default async function AdminPage() {
         <DashboardStatCard
           title="Usuarios"
           value={stats.activeUsers.toLocaleString()}
-          hint={activeOrgId ? 'De esta organización' : 'En toda la plataforma'}
+          hint="De esta organización"
           icon={Users}
         />
         <DashboardStatCard

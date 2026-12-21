@@ -88,3 +88,5 @@ commits locales. La aceptación desplegada continúa pendiente de autorización.
 - [x] Seguimiento F1.3 de autoría. Vincular creación, regeneración y marcado de activos a la organización y el rol del actor autenticado (aceptación local).
 - [x] Seguimiento F1.3 del detalle. Resolver membresía y rol vigentes antes del cliente privilegiado y acotar el detalle y sus recursos derivados a la organización verificada (aceptación local).
 - [x] Seguimiento F1.3 del listado. Resolver membresía y rol vigentes antes de consultar, tomar el actor del contexto y filtrar siempre por la organización verificada (aceptación local).
+- [x] Seguimiento F1.3 del portal heredado. Acotar el panel `/admin` y el conteo del perfil a una organización vigente del mismo actor; retirar los últimos usos de `getActiveOrganizationId()` (aceptación local).
+- [ ] Seguimiento F1.3 del layout `/admin`: validar membresía vigente además del rol global del perfil.

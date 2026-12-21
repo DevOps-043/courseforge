@@ -84,6 +84,13 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
   Resuelve membresía y rol vigentes antes de crear el cliente, toma el actor del
   mismo contexto y filtra siempre por la organización verificada.
   [Evidencia local](../../openspec/changes/tenant-authorization-authority/reports/context-artifact-list-authority.md).
+- **Seguimiento del portal heredado (2026-12-21):** el panel `/admin` ya no agrega
+  métricas de toda la plataforma sin organización: exige membresía y rol
+  vigentes y acota todo a la organización verificada. El perfil solo cuenta
+  cursos propios en una organización vigente del mismo actor. No quedan usos de
+  `getActiveOrganizationId()` en `apps/web/src`. Pendiente: el layout de `/admin`
+  valida el rol global del perfil y no la membresía.
+  [Evidencia local](../../openspec/changes/tenant-authorization-authority/reports/context-legacy-admin-authority.md).
 - **Seguimiento posterior al corte:** en curso. F1.1 definió el contrato y F1.2
   corrigió el resolver con aceptación local; los helpers privilegiados (F1.3),
   permisos SQL y aceptación de ambiente permanecen pendientes. El tablero vigente

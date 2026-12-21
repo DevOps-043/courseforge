@@ -220,6 +220,80 @@ describe("autoridad del listado de artefactos", () => {
   });
 });
 
+describe("autoridad del panel y del perfil heredados", () => {
+  function contexto() {
+    const tenant: TenantContext = {
+      userId: "actor", organizationId: "propia", organizationSlug: "empresa",
+      organizationRole: "member", platformRole: "ARQUITECTO",
+    };
+    const estado = { tenant: tenant as TenantContext | null };
+    const consultas: Array<{ tabla: string; filtros: Array<[string, unknown]> }> = [];
+    const cliente = { from(tabla: string) {
+      const consulta = { tabla, filtros: [] as Array<[string, unknown]> };
+      consultas.push(consulta);
+      const query = {
+        select: () => query,
+        eq: (campo: string, valor: unknown) => { consulta.filtros.push([campo, valor]); return query; },
+        then: (resolver: (valor: unknown) => unknown) => Promise.resolve({ count: 7, error: null }).then(resolver),
+      };
+      return query;
+    } };
+    const resolutor = {
+      resolveActiveTenantContext: async () => estado.tenant,
+      resolveTenantContextByOrganizationId: async (organizacion: string) =>
+        estado.tenant?.organizationId === organizacion ? estado.tenant : null,
+    };
+    return { estado, consultas, cliente, resolutor };
+  }
+
+  it("el panel heredado no consulta sin membresía y rol, y acota métricas a la organización vigente", async () => {
+    const c = contexto();
+    const paneles: Array<Record<string, unknown>> = [];
+    let clientes = 0;
+    const panel = load<typeof import("../../admin/admin-dashboard-page-data")>("src/app/admin/admin-dashboard-page-data.ts", {
+      "@/utils/supabase/server": { createClient: async () => { clientes++; return c.cliente; } },
+      "@/utils/auth/platform-role": { normalizePlatformRole },
+      "@/lib/server/tenant-context": c.resolutor,
+      "@/domains/admin-dashboard/dashboard-data": { getAdminDashboardData: async (params: Record<string, unknown>) => {
+        paneles.push(params); return { stats: {} };
+      } },
+    });
+    c.estado.tenant!.platformRole = null;
+    assert.equal(await panel.loadLegacyAdminDashboard("/admin"), null);
+    c.estado.tenant = null;
+    assert.equal(await panel.loadLegacyAdminDashboard("/admin"), null);
+    assert.equal(clientes, 0);
+    assert.equal(paneles.length, 0);
+
+    c.estado.tenant = { userId: "actor", organizationId: "propia", organizationSlug: "empresa", organizationRole: "member", platformRole: "ARQUITECTO" };
+    assert.ok(await panel.loadLegacyAdminDashboard("/admin"));
+    assert.deepEqual(JSON.parse(JSON.stringify(c.consultas)), [{ tabla: "profiles", filtros: [["organization_id", "propia"]] }]);
+    assert.equal(paneles[0].organizationId, "propia");
+    assert.equal(paneles[0].activeUsers, 7);
+  });
+
+  it("el perfil cuenta cursos propios solo en una organización vigente del mismo actor", async () => {
+    const c = contexto();
+    const perfil = load<typeof import("../../admin/profile/profile-page-data")>("src/app/admin/profile/profile-page-data.ts", {
+      "@/lib/server/tenant-context": c.resolutor,
+    });
+    const supabase = c.cliente as unknown as import("@supabase/supabase-js").SupabaseClient;
+    assert.equal(await perfil.countOwnArtifactsInVerifiedOrganization(supabase, "actor", "ajena"), 0);
+    assert.equal(await perfil.countOwnArtifactsInVerifiedOrganization(supabase, "otro-actor"), 0);
+    c.estado.tenant = null;
+    assert.equal(await perfil.countOwnArtifactsInVerifiedOrganization(supabase, "actor"), 0);
+    assert.equal(c.consultas.length, 0);
+
+    c.estado.tenant = { userId: "actor", organizationId: "propia", organizationSlug: "empresa", organizationRole: "member", platformRole: "CONSTRUCTOR" };
+    assert.equal(await perfil.countOwnArtifactsInVerifiedOrganization(supabase, "actor", "propia"), 7);
+    assert.equal(await perfil.countOwnArtifactsInVerifiedOrganization(supabase, "actor"), 7);
+    assert.deepEqual(JSON.parse(JSON.stringify(c.consultas)), [
+      { tabla: "artifacts", filtros: [["created_by", "actor"], ["organization_id", "propia"]] },
+      { tabla: "artifacts", filtros: [["created_by", "actor"], ["organization_id", "propia"]] },
+    ]);
+  });
+});
+
 describe("eliminación de artefactos", () => {
   const artifactId = "40000000-0000-4000-8000-000000000001";
   const organizationId = "50000000-0000-4000-8000-000000000001";

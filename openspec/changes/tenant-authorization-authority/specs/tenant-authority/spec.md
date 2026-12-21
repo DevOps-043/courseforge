@@ -1,5 +1,23 @@
 ## ADDED Requirements
 
+### Requirement: Autoridad del panel y del perfil heredados
+
+El panel del portal heredado SHALL resolver la membresía y el rol vigentes de la
+organización activa antes de consultar y SHALL acotar todas sus métricas a esa
+organización, sin agregar datos de toda la plataforma. El perfil SHALL contar
+cursos propios solo dentro de una organización cuya membresía vigente pertenece
+al mismo actor autenticado.
+
+#### Scenario: Panel sin organización vigente
+
+- **WHEN** no existe membresía vigente o falta el rol en la organización activa
+- **THEN** no se crea cliente ni se consultan métricas y se responde como no autorizado
+
+#### Scenario: Perfil con organización ajena o de otro actor
+
+- **WHEN** la organización solicitada no tiene membresía vigente del actor autenticado
+- **THEN** el conteo de cursos propios es cero y no se consulta
+
 ### Requirement: Autoridad del listado de artefactos
 
 El listado de artefactos SHALL resolver la membresía y el rol vigentes del actor

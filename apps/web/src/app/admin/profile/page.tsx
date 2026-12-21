@@ -1,10 +1,10 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/utils/supabase/server';
-import { getActiveOrganizationId } from '@/utils/auth/session';
 import { getAuthenticatedUser } from '@/lib/server/artifact-action-auth';
 import ProfileForm from './ProfileForm';
 import { getSofliaMemberSinceDate } from './profile-member-since.server';
 import { resolveMemberSinceDate } from './profile-member-since';
+import { countOwnArtifactsInVerifiedOrganization } from './profile-page-data';
 
 export default async function ProfilePage({
   organizationId,
@@ -19,21 +19,13 @@ export default async function ProfilePage({
     redirect('/login');
   }
 
-  const activeOrgId = organizationId ?? (await getActiveOrganizationId());
-
-  let artifactCountQuery = supabase
-    .from('artifacts')
-    .select('id', { count: 'exact', head: true })
-    .eq('created_by', authUser.userId);
-  if (activeOrgId) artifactCountQuery = artifactCountQuery.eq('organization_id', activeOrgId);
-
-  const [{ data: profile }, { count: artifactCount }, sofliaCreatedAt] = await Promise.all([
+  const [{ data: profile }, artifactCount, sofliaCreatedAt] = await Promise.all([
     supabase
       .from('profiles')
       .select('avatar_url, first_name, last_name_father, last_name_mother, username, platform_role, created_at')
       .eq('id', authUser.userId)
       .single(),
-    artifactCountQuery,
+    countOwnArtifactsInVerifiedOrganization(supabase, authUser.userId, organizationId),
     getSofliaMemberSinceDate(authUser.userId),
   ]);
 
