@@ -1,3 +1,4 @@
+import { resolveHeygenFfmpeg } from "./heygen-ffmpeg.server";
 import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -43,9 +44,7 @@ export async function hasVisibleWebmTransparency(buffer: Uint8Array): Promise<bo
     await writeFile(path, buffer);
     const executable = process.platform === "win32"
       ? "ffmpeg"
-      : (await import("@remotion/renderer")).RenderInternals.getExecutablePath({
-          binariesDirectory: null, indent: false, logLevel: "error", type: "ffmpeg",
-        });
+      : resolveHeygenFfmpeg();
     const timestamps = track.duration > 0.1 ? [0, track.duration / 2, track.duration * 0.8] : [0];
     for (const timestamp of timestamps) {
       const { stdout } = await runFile(executable, [

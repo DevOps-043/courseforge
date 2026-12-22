@@ -103,7 +103,7 @@ export async function GET(request: Request) {
         latestJob: {
           createdAt: latestJob.created_at || null,
           jobId: latestJob.id,
-          outputSnapshot: latestJob.output_snapshot || {},
+          outputSnapshot: { ...latestJob.output_snapshot, speech_checkpoint: undefined },
           providerJobId: latestJob.provider_job_id
             || (typeof latestJob.output_snapshot?.provider_request_id === "string"
               ? latestJob.output_snapshot.provider_request_id

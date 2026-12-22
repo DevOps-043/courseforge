@@ -24,6 +24,12 @@
     # Las variables sensibles se cargan desde .env.local automáticamente
     # pero las funciones background a veces no las leen correctamente
 
+[functions.heygen-avatar-video-background]
+  included_files = ["node_modules/@remotion/compositor-linux-*/**"]
+
+[functions.production-automation-background]
+  included_files = ["node_modules/@remotion/compositor-linux-*/**"]
+
 [functions.production-automation-reconcile]
   included_files = ["node_modules/@remotion/compositor-linux-*/**"]
 

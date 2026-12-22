@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { isAbsolute } from "node:path";
+import { resolveHeygenFfmpeg } from "../heygen-ffmpeg.server";
 import { describe, it } from "node:test";
 import {
   assertSceneGenerationContract,
@@ -16,9 +18,11 @@ import {
 } from "../heygen-scenes.service";
 import { resetGeneratedSceneAssets } from "../heygen-scene-assets";
 import { getHeygenTransparencyError } from "../heygen-transparency";
-import { buildSceneGenerateAllPlan } from "../heygen-scene-generation-policy";
+import { splitHeygenNarration, joinHeygenSpeech } from "../heygen-long-speech.server";
+import { configurePendingScenes, buildSceneGenerateAllPlan } from "../heygen-scene-generation-policy";
 import { estimateHeygenGenerationQuote, estimateHeygenSceneGenerationQuote } from "../heygen-cost.service";
 import {
+  checkFullVideoBalance,
   estimateHeygenAvatarGenerationBudget,
   readHeygenAvailableBalance,
 } from "../heygen-billing";
@@ -753,6 +757,22 @@ describe("HeyGen avatar billing preflight", () => {
     }), { available: 0, unit: "usd" });
   });
 
+  it("valida el video completo antes de la voz y con la duración real sin volver a cobrar la voz", () => {
+    const check = (available: number, duration: number | null) => checkFullVideoBalance({
+      account: {
+        billingType: "wallet", email: null, firstName: null, lastName: null, raw: {},
+        subscription: null, usageBased: null, username: "QA",
+        wallet: { currency: "usd", remaining_balance: available },
+      },
+      engine: "avatar_iv", avatarType: "photo_avatar", speed: 1,
+      script: "palabra ".repeat(145), voice: duration ? { durationSeconds: duration } : null,
+    });
+    assert.match(check(2.60, null) || "", /No se solicitó voz/);
+    assert.equal(check(2.60, 60), null);
+    assert.match(check(4.05, 449.802) || "", /19.05 USD.*voz está guardada/);
+    assert.equal(check(19.05, 449.802), null);
+  });
+
   it("estimates the complete avatar batch before generating provisional audio", () => {
     const budget = estimateHeygenAvatarGenerationBudget({
       account: {
@@ -920,5 +940,63 @@ describe("HeyGen scene generation contract", () => {
     });
 
     assert.equal(readiness.complete, true);
+  });
+});
+
+describe("Generación de lecciones largas", () => {
+  it("configura y selecciona las 18 pendientes sin repetir medios ni reactivar eliminadas", () => {
+    const scenes = [
+      { id: "1", expected_media_mode: "voice_only" as const },
+      { id: "2", expected_media_mode: "avatar" as const },
+      ...Array.from({ length: 18 }, (_, index) => ({ id: String(index + 3) })),
+      { id: "21", deleted: true },
+      { id: "22", expected_media_mode: "none" as const },
+    ];
+    const { clips, ids } = configurePendingScenes(scenes, "avatar");
+    assert.equal(ids.length, 18);
+    assert.deepEqual(buildSceneGenerateAllPlan(clips, ids), { avatarClipIds: ids, voiceOnlyClipIds: [] });
+    assert.deepEqual(clips.slice(0, 2), scenes.slice(0, 2));
+    assert.deepEqual(clips.slice(-2), scenes.slice(-2));
+  });
+
+  it("conserva la narración de 6137 caracteres y acota cada solicitud", () => {
+    const text = "a".repeat(3400) + ". " + "b".repeat(2735);
+    const parts = splitHeygenNarration(text);
+    assert.ok(parts.length > 2);
+    assert.ok(parts.every((part) => part.length <= 750));
+    assert.equal(parts.join("").replaceAll(" ", ""), text.replaceAll(" ", ""));
+    const legacy = splitHeygenNarration(text, { parts: [{}] });
+    assert.equal(legacy[0], "a".repeat(3400) + ".");
+    assert.ok(legacy.slice(1).every((part) => part.length <= 750));
+    assert.deepEqual(splitHeygenNarration(text, { legacy_count: 1, parts: [{}, {}] }), legacy);
+    assert.deepEqual(splitHeygenNarration(text, { legacy_count: 0, parts: [{}] }), parts);
+    assert.deepEqual(splitHeygenNarration("a".repeat(900), { audio_url: "guardado" }), ["a".repeat(900)]);
+  });
+
+  it("localiza el ejecutable del compositor mediante una ruta absoluta en CommonJS", () => {
+    const binary = resolveHeygenFfmpeg();
+    assert.ok(isAbsolute(binary));
+    assert.match(binary, /[\\/]@remotion[\\/]compositor-[^\\/]+[\\/]ffmpeg(?:\.exe)?$/);
+  });
+
+  it("concatena con FFmpeg dos pistas PCM en orden en un único WAV", async () => {
+    const wav = Buffer.alloc(44 + 4800);
+    wav.write("RIFF");
+    wav.writeUInt32LE(wav.length - 8, 4);
+    wav.write("WAVEfmt ", 8);
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(24000, 24);
+    wav.writeUInt32LE(48000, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write("data", 36);
+    wav.writeUInt32LE(4800, 40);
+    const joined = await joinHeygenSpeech(2, async (index) => ({
+      extension: "wav", buffer: Buffer.from(wav).fill(index + 1, 44),
+    }));
+    const start = joined.indexOf("data", 12) + 8;
+    assert.deepEqual(joined.subarray(start), Buffer.concat([Buffer.alloc(4800, 1), Buffer.alloc(4800, 2)]));
   });
 });

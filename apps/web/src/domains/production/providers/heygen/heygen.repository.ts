@@ -788,6 +788,7 @@ export class HeygenRepository {
     jobId: string;
     outputSnapshot?: Record<string, unknown> | null;
     speech: HeygenGeneratedSpeech;
+    parts?: HeygenGeneratedSpeech[];
   }) {
     const now = new Date().toISOString();
     const { data, error } = await this.supabase
@@ -795,7 +796,15 @@ export class HeygenRepository {
       .update({
         output_snapshot: {
           ...(params.outputSnapshot || {}),
-          speech_checkpoint: {
+          speech_checkpoint: params.parts ? {
+            legacy_count: legacySpeechPartCount(params.outputSnapshot?.speech_checkpoint),
+            parts: params.parts.map((part) => ({
+              audio_url: part.audioUrl,
+              duration_seconds: part.durationSeconds,
+              provider_request_id: part.requestId,
+              word_timestamps: part.wordTimestamps,
+            })),
+          } : {
             audio_url: params.speech.audioUrl,
             duration_seconds: params.speech.durationSeconds,
             generated_at: now,
@@ -1229,4 +1238,10 @@ async function countCatalogRows(
   const { count, error } = await query;
   if (error) throw error;
   return count || 0;
+}
+
+function legacySpeechPartCount(checkpoint: unknown) {
+  if (!checkpoint || typeof checkpoint !== "object") return 0;
+  if ("legacy_count" in checkpoint) return checkpoint.legacy_count;
+  return "parts" in checkpoint && Array.isArray(checkpoint.parts) ? checkpoint.parts.length : 0;
 }

@@ -45,6 +45,29 @@ export function estimateHeygenAvatarGenerationBudget(params: {
   };
 }
 
+export function checkFullVideoBalance(params: {
+  account: HeygenAccountSummary;
+  avatarType?: string | null;
+  engine: HeygenAvatarVideoEngine;
+  script: string;
+  speed: number;
+  voice: { durationSeconds: number | null } | null;
+}): string | null {
+  const { available, unit } = readHeygenAvailableBalance(params.account);
+  if (available === null) {
+    if (params.account.billingType === "usage_based" && params.account.usageBased?.spending_cap_usd === null) return null;
+    return "No se pudo verificar el saldo API de HeyGen. Revisa la cuenta antes de reintentar.";
+  }
+  const duration = params.voice?.durationSeconds || estimateHeygenSpokenSeconds(params.script, params.speed);
+  const rate = getHeygenAvatarApiRate(params.engine, params.avatarType)[unit];
+  const speech = params.voice ? 0 : HEYGEN_STARFISH_API_RATE[unit];
+  const required = roundMoney(duration * (rate + speech) / 60 * ESTIMATE_SAFETY_FACTOR);
+  if (available >= required) return null;
+  const label = unit === "usd" ? "USD" : "créditos";
+  const detail = params.voice ? "La voz está guardada. No se envió el video." : "No se solicitó voz ni video.";
+  return `Saldo API insuficiente en HeyGen. Hay ${available.toFixed(2)} ${label} y se estiman ${required.toFixed(2)} ${label} con un margen del 10 %. ${detail}`;
+}
+
 export function readHeygenAvailableBalance(account: HeygenAccountSummary) {
   if (account.billingType === "subscription") {
     const premium = readNestedNumber(account.subscription, ["credits", "premium_credits", "remaining"]);

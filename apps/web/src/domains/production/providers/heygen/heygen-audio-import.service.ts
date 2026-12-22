@@ -1,3 +1,5 @@
+import { HeygenApiError } from "./heygen.client";
+import { joinHeygenSpeech } from "./heygen-long-speech.server";
 import { createHash } from "node:crypto";
 import { resolveImportedAudioFormat } from "../../audio-processing/audio-source-format";
 import { PRODUCTION_MEDIA_CACHE_CONTROL_SECONDS } from "../../media-storage.config";
@@ -60,14 +62,19 @@ export class HeygenAudioImportService {
     createdBy?: string | null;
     job: HeygenProductionJobRow;
     scriptHash: string;
+    combinedAudio?: Buffer;
     speech: HeygenGeneratedSpeech;
     voiceProviderId: string;
   }): Promise<HeygenImportedVoiceAsset> {
     const existing = await this.findImportedVoice(params.job.id);
     if (existing) return existing;
 
-    assertSafeHeygenAudioUrl(params.speech.audioUrl);
-    const downloaded = await downloadHeygenAudioWithLimits({
+    const downloaded = params.combinedAudio ? {
+      buffer: params.combinedAudio,
+      extension: "wav",
+      contentType: "audio/wav",
+      checksum: createHash("sha256").update(params.combinedAudio).digest("hex"),
+    } : await downloadHeygenAudioWithLimits({
       fetchImpl: this.fetchImpl,
       url: params.speech.audioUrl,
     });
@@ -99,7 +106,7 @@ export class HeygenAudioImportService {
       context,
       createdBy: params.createdBy || null,
       durationSeconds: params.speech.durationSeconds,
-      externalUrl: params.speech.audioUrl,
+      externalUrl: params.combinedAudio ? null : params.speech.audioUrl,
       fileSizeBytes: downloaded.buffer.byteLength,
       jobId: params.job.id,
       metadata: {
@@ -184,6 +191,51 @@ export class HeygenAudioImportService {
       scriptHash: params.scriptHash,
       speech,
       voiceProviderId: params.voiceProviderId,
+    });
+  }
+
+  async resolveLongVoice(params: {
+    createdBy?: string | null;
+    generateSpeech: (text: string) => Promise<HeygenGeneratedSpeech>;
+    job: HeygenProductionJobRow;
+    texts: string[];
+    scriptHash: string;
+    voiceProviderId: string;
+  }) {
+    const checkpoint = params.job.output_snapshot?.speech_checkpoint;
+    const saved = isRecord(checkpoint) && Array.isArray(checkpoint.parts) ? checkpoint.parts : [];
+    const parts: HeygenGeneratedSpeech[] = [];
+    const wordTimestamps: HeygenGeneratedSpeech["wordTimestamps"] = [];
+    let durationSeconds = 0;
+    for (const [index, text] of params.texts.entries()) {
+      const previous = parseHeygenSpeechCheckpoint({ speech_checkpoint: saved[index] });
+      const speech = previous ?? await params.generateSpeech(text).catch((error: unknown) => {
+        if (error instanceof HeygenApiError && error.status === 408) {
+          throw new HeygenApiError({
+            status: 408,
+            message: `HeyGen agotó el tiempo de espera en la parte ${index + 1} de ${params.texts.length} de la voz. El video aún no se ha enviado. Se conservaron ${index} partes para reanudar.`,
+          });
+        }
+        throw error;
+      });
+      parts.push(speech);
+      if (!previous) {
+        await this.repository.checkpointGeneratedSpeech({
+          jobId: params.job.id, outputSnapshot: params.job.output_snapshot, speech, parts,
+        });
+      }
+      for (const stamp of speech.wordTimestamps) {
+        wordTimestamps.push({ ...stamp, start: stamp.start + durationSeconds, end: stamp.end + durationSeconds });
+      }
+      durationSeconds += speech.durationSeconds;
+      if (durationSeconds > 600) throw new Error("La locución supera los 10 minutos. Divide el video en escenas.");
+    }
+    const combinedAudio = await joinHeygenSpeech(parts.length, (index) =>
+      downloadHeygenAudioWithLimits({ fetchImpl: this.fetchImpl, url: parts[index].audioUrl }),
+    );
+    return this.importGeneratedSpeech({
+      ...params, combinedAudio,
+      speech: { ...parts[0], durationSeconds, wordTimestamps },
     });
   }
 

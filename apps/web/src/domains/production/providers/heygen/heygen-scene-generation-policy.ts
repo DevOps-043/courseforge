@@ -43,3 +43,16 @@ export function buildSceneGenerateAllPlan<
       .map((clip) => clip.id),
   };
 }
+
+export function configurePendingScenes<T extends Pick<AvatarClip, "deleted" | "expected_media_mode" | "id">>(
+  scenes: T[],
+  mode: HeygenSceneGenerationTarget,
+) {
+  const ids: string[] = [];
+  const clips = scenes.map((scene) => {
+    if (scene.deleted || scene.expected_media_mode) return scene;
+    ids.push(scene.id);
+    return { ...scene, expected_media_mode: mode };
+  });
+  return { clips, ids };
+}

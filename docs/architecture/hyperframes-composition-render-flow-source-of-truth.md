@@ -7,6 +7,25 @@ Alcance: editor nativo, documento versionado, previews, snapshots ZIP, entrega d
 
 ## 1. Regla de mantenimiento
 
+### Generación de lecciones largas con HeyGen (2026-12-22)
+
+En HeyGen Studio, elegir una modalidad para las pendientes selecciona únicamente
+las escenas visibles sin configurar. El botón de generación muestra la cantidad
+que se enviará y conserva la confirmación con la cotización.
+
+En video completo de curso se divide la narración en partes de hasta 750
+caracteres. Las respuestas de Starfish se guardan progresivamente en el trabajo.
+El worker descarga desde los hosts permitidos, concatena con FFmpeg de Remotion
+y desplaza los tiempos de palabras. El worker resuelve FFmpeg desde el paquete
+del compositor de la plataforma, sin cargar el renderer ESM en CommonJS. Un solo WAV alimenta el video de avatar.
+El límite de entrada de audio es de 600 segundos. Los trabajos anteriores
+conservan el prefijo sintetizado con la partición original de 5000 caracteres.
+Un timeout de voz marca el trabajo fallido y termina el worker sin reenvío
+automático. Studio consulta el trabajo mientras se prepara el envío. Los trabajos fallidos pueden
+recuperar las partes mientras las URL del proveedor sean válidas.
+[Diseño y pruebas](../../openspec/changes/repair-heygen-lesson-generation/reports/verification.md).
+
+
 ### Motores de avatar y cotización de HeyGen (2026-12-22)
 
 Producción, HeyGen Studio y automatización permiten elegir Avatar IV, Avatar V,
@@ -1211,3 +1230,11 @@ inspector, selección y transiciones. La capacidad de crear grupos anidados se
 negocia por separado; limpiar la selección del timeline conserva el grupo en
 edición. La proyección local y sus confirmaciones usan el mismo reducer de
 grupos, sin sustituir movimientos pendientes por respuestas anteriores.
+
+### Seguimiento del video completo de curso en HeyGen
+
+Con la ventana abierta en video completo, el monitor consulta el trabajo
+cada 30 segundos en WAITING_PROVIDER hasta 120 veces por ciclo de espera.
+Se detiene ante el resultado terminal. La consulta manual sigue disponible.
+El worker verifica el saldo API antes de pedir voz y antes del avatar con
+la duración de la pista importada, sin volver a presupuestar esa voz.

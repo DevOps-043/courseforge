@@ -24,6 +24,12 @@ forma legible al artefacto distribuido.
 
 ## Hechos de implementación verificados
 
+- El video completo con narración larga utiliza FFmpeg de Remotion en las
+  funciones de video y automatización. Cada solicitud nueva de voz para video
+  completo se limita a 750 caracteres. El estado parcial de locución queda
+  fuera de la respuesta del último trabajo. [Alcance y verificación](../../openspec/changes/repair-heygen-lesson-generation/reports/verification.md).
+
+
 - Avatar 6 y Avatar 6 Turbo se solicitan mediante el contrato existente de
   HeyGen v3. El cambio usa el catálogo y la conexión de cada organización.
   La disponibilidad efectiva y los cargos se verifican con la cuenta de
@@ -74,3 +80,10 @@ watermark ni crédito dentro de los videos por Apache-2.0.
 
 Para cambios posteriores, seguir
 [`protocolo-actualizacion-heygen-hyperframes.md`](protocolo-actualizacion-heygen-hyperframes.md).
+
+### Saldo de video completo de curso
+
+El servidor consulta la cuenta API de la organización antes de generar voz y
+antes de enviar el avatar. Aplica las tarifas de motor y tipo de avatar con
+10 % de margen. La voz reutilizada se excluye del importe. El saldo disponible
+es una lectura puntual y no constituye una reserva ni un comprobante de pago.
