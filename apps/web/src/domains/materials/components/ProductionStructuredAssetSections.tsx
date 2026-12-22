@@ -1,4 +1,4 @@
-import { HEYGEN_AVATAR_ENGINE_OPTIONS, getHeygenAvatarResolutionOptions, isHeygenAvatar6, type HeygenAvatarVideoEngine } from "@/domains/production/providers/heygen/heygen.types";
+import { HEYGEN_AVATAR_ENGINE_OPTIONS, getHeygenAvatarResolutionOptions, isHeygenAvatar6, type HeygenAvatarVideoEngine, type HeygenAvatarVideoOutputFormat } from "@/domains/production/providers/heygen/heygen.types";
 import { APP_CONFIG } from "../../../config/app";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -1199,6 +1199,7 @@ interface AvatarVideoSectionProps {
   captionEnabled: boolean;
   componentId: string;
   engine: HeygenAvatarVideoEngine;
+  outputFormat: HeygenAvatarVideoOutputFormat;
   isUploading: boolean;
   isSyncing: boolean;
   isLoadingPresets: boolean;
@@ -1219,6 +1220,7 @@ interface AvatarVideoSectionProps {
   onClear: () => void;
   onDeleteClip: (clipId: string) => void;
   onEngineChange: (value: HeygenAvatarVideoEngine) => void;
+  onOutputFormatChange: (value: HeygenAvatarVideoOutputFormat) => void;
   onHeygenStatusCheck: () => void;
   onRefreshPresets: () => Promise<void>;
   onResolutionChange: (value: "720p" | "1080p" | "4k") => void;
@@ -1242,6 +1244,7 @@ export function AvatarVideoSection({
   captionEnabled,
   componentId,
   engine,
+  outputFormat,
   isUploading,
   isSyncing,
   isLoadingPresets,
@@ -1262,6 +1265,7 @@ export function AvatarVideoSection({
   onAvatarPresetChange,
   onCaptionEnabledChange,
   onEngineChange,
+  onOutputFormatChange,
   onHeygenStatusCheck,
   onRefreshPresets,
   onResolutionChange,
@@ -1291,6 +1295,7 @@ export function AvatarVideoSection({
     const query = buildHeygenCourseQuery({
       avatarPresetId: selectedAvatarPresetId,
       componentId,
+      outputFormat,
       returnTo: `${returnUrl.pathname}${returnUrl.search}${returnUrl.hash}`,
       voicePresetId: selectedVoicePresetId,
     });
@@ -1430,6 +1435,16 @@ export function AvatarVideoSection({
           </>
         )}
 
+        <label className="flex items-center gap-2 text-xs font-medium text-gray-700 dark:text-gray-300">
+          <input
+            type="checkbox"
+            checked={outputFormat === "webm"}
+            onChange={(event) => onOutputFormatChange(event.target.checked ? "webm" : "mp4")}
+            disabled={isSyncing}
+            className="accent-rose-500"
+          />
+          Fondo transparente del avatar (WebM)
+        </label>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"

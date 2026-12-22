@@ -15,6 +15,7 @@ import {
   summarizeSceneMediaReadiness,
 } from "../heygen-scenes.service";
 import { resetGeneratedSceneAssets } from "../heygen-scene-assets";
+import { getHeygenTransparencyError } from "../heygen-transparency";
 import { buildSceneGenerateAllPlan } from "../heygen-scene-generation-policy";
 import { estimateHeygenGenerationQuote, estimateHeygenSceneGenerationQuote } from "../heygen-cost.service";
 import {
@@ -226,6 +227,16 @@ describe("HeyGen script builder", () => {
 });
 
 describe("HeyGen scene clip builder", () => {
+  it("does not recover a previous avatar revision over a queued replacement", () => {
+    const clip = { id: "scene-1", order: 1, script_text: "Hola", status: "WAITING_PROVIDER" as const, generation_revision: 1 };
+    const oldJob = {
+      id: "old-mp4", artifact_id: "course", job_type: "HEYGEN_AVATAR_CLIP", status: "SUCCEEDED",
+      input_snapshot: { clip_id: clip.id, generation_revision: 0, output_format: "mp4" },
+    };
+    assert.equal(selectRecoverableHistoricalSceneJobsForClips([clip], [oldJob]).size, 0);
+    const replacementJob = { ...oldJob, id: "new-webm", input_snapshot: { ...oldJob.input_snapshot, generation_revision: 1, output_format: "webm" } };
+    assert.equal(selectRecoverableHistoricalSceneJobsForClips([clip], [oldJob, replacementJob]).get(clip.id)?.id, replacementJob.id);
+  });
   it("preserves completed generated media when the author saves a stale scene form", () => {
     const merged = mergeAuthoredSceneClip(
       {
@@ -466,7 +477,7 @@ describe("HeyGen scene clip builder", () => {
         componentId: "component-1",
         engine: "avatar_iv",
         generationTarget: "avatar",
-        outputFormat: "mp4",
+        outputFormat: "webm",
         resolution: "1080p",
         speed: 1,
       },
@@ -475,6 +486,26 @@ describe("HeyGen scene clip builder", () => {
     assert.equal(payload.audio_url, "https://files.heygen.ai/voice-scene-1.mp3");
     assert.equal(payload.script, undefined);
     assert.equal(payload.voice_id, undefined);
+    assert.equal(payload.output_format, "webm");
+    assert.equal(payload.remove_background, true);
+    assert.equal(payload.background, undefined);
+  });
+
+  it("blocks a configured background or confirmed incompatibility for WebM, preserving legacy unknowns", () => {
+    assert.match(getHeygenTransparencyError({ outputFormat: "webm", background: { value: "#ffffff" } }) ?? "", /Quita el fondo/);
+    assert.match(getHeygenTransparencyError({
+      outputFormat: "webm",
+      metadata: { supports_matting: false, synced_fields: ["matting_enabled"] },
+    }) ?? "", /no admite separación/);
+    assert.equal(getHeygenTransparencyError({
+      outputFormat: "webm",
+      metadata: { supports_matting: false, synced_fields: ["id"] },
+    }), null);
+    assert.equal(getHeygenTransparencyError({
+      outputFormat: "mp4",
+      metadata: { supports_matting: false },
+      background: { value: "#ffffff" },
+    }), null);
   });
 
   it("marks a voice clip stale when its scene script changes", () => {

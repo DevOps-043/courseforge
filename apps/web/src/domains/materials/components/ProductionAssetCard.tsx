@@ -143,6 +143,8 @@ export function ProductionAssetCard({
     heygenAvatarPresets,
     heygenCaptionEnabled,
     heygenEngine,
+    heygenOutputFormat,
+    setHeygenOutputFormat,
     heygenJobId,
     heygenJobStatus,
     heygenProviderJobId,
@@ -421,6 +423,7 @@ export function ProductionAssetCard({
                   avatarPresets={heygenAvatarPresets}
                   captionEnabled={heygenCaptionEnabled}
                   engine={heygenEngine}
+                  outputFormat={heygenOutputFormat}
                   jobId={heygenJobId}
                   jobStatus={heygenJobStatus}
                   providerJobId={heygenProviderJobId}
@@ -443,6 +446,7 @@ export function ProductionAssetCard({
                   onAvatarPresetChange={setSelectedHeygenAvatarPresetId}
                   onCaptionEnabledChange={setHeygenCaptionEnabled}
                   onEngineChange={setHeygenEngine}
+                  onOutputFormatChange={setHeygenOutputFormat}
                   onResolutionChange={setHeygenResolution}
                   onVoicePresetChange={setSelectedHeygenVoicePresetId}
                   isSearchingDrive={isSearchingGoogleDrive}

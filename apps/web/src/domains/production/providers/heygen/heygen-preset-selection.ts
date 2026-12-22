@@ -1,3 +1,5 @@
+import type { HeygenAvatarVideoOutputFormat } from "./heygen.types";
+
 interface PresetOption {
   id: string;
   is_default?: boolean;
@@ -20,7 +22,7 @@ export function resolveHeygenInitialPresetId(
 }
 
 export function buildHeygenCourseQuery(
-  context: PresetSelection & { componentId: string; returnTo: string },
+  context: PresetSelection & { componentId: string; returnTo: string; outputFormat?: HeygenAvatarVideoOutputFormat },
 ): URLSearchParams {
   const query = new URLSearchParams({
     componentId: context.componentId,
@@ -29,6 +31,7 @@ export function buildHeygenCourseQuery(
   });
   if (context.avatarPresetId) query.set("avatarPresetId", context.avatarPresetId);
   if (context.voicePresetId) query.set("voicePresetId", context.voicePresetId);
+  if (context.outputFormat === "webm") query.set("outputFormat", context.outputFormat);
   return query;
 }
 

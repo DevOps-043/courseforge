@@ -1,6 +1,6 @@
 "use client";
 
-import type { HeygenAvatarVideoEngine } from "@/domains/production/providers/heygen/heygen.types";
+import type { HeygenAvatarVideoEngine, HeygenAvatarVideoOutputFormat } from "@/domains/production/providers/heygen/heygen.types";
 import { APP_CONFIG } from "../../../config/app";
 import { useEffect, useRef, useState } from "react";
 import JSZip from "jszip";
@@ -367,6 +367,7 @@ export function useProductionAssetState({
     useState<HeygenAspectRatio>("16:9");
   const [heygenCaptionEnabled, setHeygenCaptionEnabled] = useState(false);
   const [heygenEngine, setHeygenEngine] = useState<HeygenAvatarVideoEngine>("avatar_iv");
+  const [heygenOutputFormat, setHeygenOutputFormat] = useState<HeygenAvatarVideoOutputFormat>("mp4");
   const [heygenJobId, setHeygenJobId] = useState<string | null>(null);
   const [heygenJobStatus, setHeygenJobStatus] = useState<string | null>(null);
   const [heygenProviderJobId, setHeygenProviderJobId] = useState<string | null>(null);
@@ -1178,7 +1179,7 @@ export function useProductionAssetState({
           avatarPresetId: selectedHeygenAvatarPresetId || undefined,
           caption: heygenCaptionEnabled,
           engine: heygenEngine,
-          outputFormat: "mp4",
+          outputFormat: heygenOutputFormat,
           resolution: heygenResolution,
           voicePresetId: selectedHeygenVoicePresetId || undefined,
         }),
@@ -1679,6 +1680,8 @@ export function useProductionAssetState({
     heygenAvatarPresets,
     heygenCaptionEnabled,
     heygenEngine,
+    heygenOutputFormat,
+    setHeygenOutputFormat,
     heygenJobId,
     heygenJobStatus,
     heygenProviderJobId,

@@ -1,15 +1,27 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { describe, it } from "node:test";
 import {
   assertSafeHeygenVideoUrl,
+  HeygenTransparentVideoFormatError,
+  HeygenVideoImportService,
   normalizeVideoContentType,
 } from "../heygen-video-import.service";
+import type { HeygenSupabaseClient } from "../heygen.types";
+import { hasVisibleWebmTransparency } from "../heygen-webm-alpha.server";
 import {
   assertSafeHeygenAudioUrl,
   parseHeygenSpeechCheckpoint,
 } from "../heygen-audio-import.service";
 
 describe("HeyGen video import safety", () => {
+  const alphaFixture = (name: string) => readFile(resolve(
+    __dirname,
+    "../../../../../../..",
+    "src/domains/production/providers/heygen/__tests__/fixtures",
+    name,
+  ));
   it("allows HTTPS URLs from HeyGen-owned hosts", () => {
     assert.doesNotThrow(() =>
       assertSafeHeygenVideoUrl("https://files2.heygen.ai/videos/example.mp4"),
@@ -55,6 +67,52 @@ describe("HeyGen video import safety", () => {
       ),
       /MIME type no permitido/,
     );
+  });
+
+  it("fails both avatar jobs before storage if an opaque MP4 is returned as WebM", async () => {
+    const updates: Record<string, unknown>[] = [];
+    const assetsQuery = {
+      select: () => assetsQuery,
+      eq: () => assetsQuery,
+      neq: () => assetsQuery,
+      order: () => assetsQuery,
+      limit: () => assetsQuery,
+      maybeSingle: async () => ({ data: null, error: null }),
+    };
+    const supabase = {
+      from(table: string) {
+        if (table === "production_assets") return assetsQuery;
+        assert.equal(table, "production_jobs");
+        return {
+          update: (patch: Record<string, unknown>) => ({
+            eq: async () => {
+              updates.push(patch);
+              return { error: null };
+            },
+          }),
+        };
+      },
+    } as unknown as HeygenSupabaseClient;
+    let responseBytes = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]);
+    const service = new HeygenVideoImportService(supabase, async () =>
+      new Response(responseBytes, {
+        headers: { "content-type": "video/webm" },
+      }),
+    );
+    const params = {
+      job: { artifact_id: "artifact", id: "job", input_snapshot: { output_format: "webm" }, status: "WAITING_PROVIDER" },
+      video: { raw: {}, status: "completed", videoId: "video", videoUrl: "https://files2.heygen.ai/avatar.webm" },
+    };
+    await assert.rejects(service.importCompletedVideo({ ...params, autoPromote: true }), HeygenTransparentVideoFormatError);
+    await assert.rejects(service.importCompletedClipVideo(params), HeygenTransparentVideoFormatError);
+    responseBytes = new Uint8Array(await alphaFixture("opaque-vp9.webm"));
+    await assert.rejects(service.importCompletedVideo({ ...params, autoPromote: true }), /no tiene píxeles transparentes/);
+    await assert.rejects(service.importCompletedClipVideo(params), /no tiene píxeles transparentes/);
+    assert.deepEqual(updates.map((patch) => patch.status), ["FAILED", "FAILED", "FAILED", "FAILED"]);
+  });
+
+  it("accepts a VP9 WebM with decoded transparent pixels", async () => {
+    assert.equal(await hasVisibleWebmTransparency(await alphaFixture("transparent-vp9.webm")), true);
   });
 });
 

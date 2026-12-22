@@ -28,7 +28,8 @@ import {
   type HeygenVideoDetails,
   type HeygenVoiceoverGenerationOptions,
 } from "./heygen.types";
-import { HeygenVideoImportService } from "./heygen-video-import.service";
+import { HeygenTransparentVideoFormatError, HeygenVideoImportService } from "./heygen-video-import.service";
+import { getHeygenTransparencyError } from "./heygen-transparency";
 import {
   HeygenAudioImportService,
   type HeygenImportedVoiceAsset,
@@ -317,18 +318,12 @@ export class HeygenVideoService {
       );
     }
 
-    if (params.options.outputFormat === "webm" && avatar.metadata?.supports_matting !== true) {
-      throw new HeygenVideoServiceError(
-        "El avatar seleccionado no declara soporte de matting para WebM transparente.",
-        409,
-      );
-    }
-    if (params.options.outputFormat === "webm" && params.options.background) {
-      throw new HeygenVideoServiceError(
-        "WebM transparente no puede combinarse con un fondo de escena.",
-        409,
-      );
-    }
+    const transparencyError = getHeygenTransparencyError({
+      outputFormat: params.options.outputFormat,
+      background: params.options.background,
+      metadata: avatar.metadata,
+    });
+    if (transparencyError) throw new HeygenVideoServiceError(transparencyError, 409);
 
     const voice = await this.repository.getVoicePresetForGeneration({
       organizationId: params.organizationId,
@@ -626,12 +621,27 @@ export class HeygenVideoService {
     }
 
     const usesSeparatedTracks = job.input_snapshot?.separate_tracks === true;
-    const imported = await this.importService.importCompletedVideo({
-      autoPromote: Boolean(params.autoPromote) && !usesSeparatedTracks,
-      createdBy: params.createdBy || null,
-      job,
-      video,
-    });
+    let imported;
+    try {
+      imported = await this.importService.importCompletedVideo({
+        autoPromote: Boolean(params.autoPromote) && !usesSeparatedTracks,
+        createdBy: params.createdBy || null,
+        job,
+        video,
+      });
+    } catch (error) {
+      if (!(error instanceof HeygenTransparentVideoFormatError)) throw error;
+      return {
+        asset: null,
+        jobId: job.id,
+        providerJobId: job.provider_job_id,
+        providerErrorMessage: error.message,
+        providerStatus: video.status,
+        scriptHash: readNullableString(job.input_snapshot?.script_hash),
+        status: PRODUCTION_JOB_STATUSES.FAILED,
+        voiceAsset: toPublicVoiceAsset(existingVoice),
+      };
+    }
 
     await this.promoteSeparatedTracksIfRequested({
       autoPromote: Boolean(params.autoPromote),
@@ -739,7 +749,7 @@ function buildHeygenCreateVideoPayload(params: {
     folder_id: params.options.folderId,
     motion_prompt: params.options.motionPrompt,
     output_format: params.options.outputFormat,
-    remove_background: params.options.removeBackground,
+    remove_background: params.options.outputFormat === "webm" || params.options.removeBackground,
     resolution: params.options.resolution,
     title: params.title,
     type: "avatar",

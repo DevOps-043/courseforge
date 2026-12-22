@@ -22,6 +22,19 @@ cuando está disponible y sólo suma Starfish si necesita locución nueva.
 El motor de avatar se aplica al clip que luego consume la composición.
 [Diseño y evidencia](../../openspec/changes/enable-heygen-avatar-6/design.md).
 
+### Fondo transparente del avatar de HeyGen
+
+Producción manual y automatización pueden solicitar una toma completa o clips
+por escena con fondo transparente para un look compatible de Avatar 6,
+Avatar 6 Turbo u otro motor admitido. CourseForge solicita un WebM con alfa,
+a 1080p para Avatar 6. MP4 sigue como valor inicial.
+
+Al despachar un perfil transparente por escenas, la automatización vuelve a
+generar los clips completados en MP4 y conserva las locuciones sincronizadas.
+La importación verifica píxeles transparentes en fotogramas WebM decodificados
+antes de guardar el archivo para preview y render. El montaje conserva sus
+perfiles de salida. [Contrato](../../openspec/changes/heygen-transparent-avatar/design.md).
+
 ### Consumidor de integridad en Netlify (2026-12-12)
 
 La importación cloud TUS encola integridad al completar el render, pero su estado

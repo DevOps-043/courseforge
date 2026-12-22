@@ -267,7 +267,9 @@ export default function HeygenStudioClient({
   const [voiceVolume, setVoiceVolume] = useState(1);
   const [voiceLocale, setVoiceLocale] = useState("es-MX");
   const [speechInputType, setSpeechInputType] = useState<"text" | "ssml">("text");
-  const [outputFormat, setOutputFormat] = useState<OutputFormat>("mp4");
+  const [outputFormat, setOutputFormat] = useState<OutputFormat>(
+    () => source === "course" && componentId && searchParams.get("outputFormat") === "webm" ? "webm" : "mp4",
+  );
   const [removeBackground, setRemoveBackground] = useState(false);
   const [motionPrompt, setMotionPrompt] = useState("");
   const [brandGlossaryId, setBrandGlossaryId] = useState("");
@@ -2003,10 +2005,10 @@ export default function HeygenStudioClient({
                   <input type="number" min={0} max={1} step={0.05} value={voiceVolume} disabled={isGenerating} onChange={(event) => setVoiceVolume(Math.min(1, Math.max(0, Number(event.target.value))))} className="h-[38px] rounded-xl border border-gray-200 bg-white px-3 text-sm font-medium normal-case tracking-normal text-gray-800 outline-none focus:border-rose-500 dark:border-white/10 dark:bg-[var(--engine-canvas)] dark:text-white" />
                 </label></> : null}
                 {!isVoiceoverMode ? <>
-                  <SelectField disabled={isGenerating} label="Contenedor" value={outputFormat} onChange={(value) => { const next = value as OutputFormat; setOutputFormat(next); if (next === "webm") setRemoveBackground(true); }} options={[{ label: "MP4", value: "mp4" }, { label: "WebM transparente", value: "webm" }]} />
+                  <SelectField disabled={isGenerating || isGeneratingClips} label="Fondo del avatar" value={outputFormat} onChange={(value) => setOutputFormat(value as OutputFormat)} options={[{ label: "Opaco (MP4)", value: "mp4" }, { label: "Transparente (WebM)", value: "webm" }]} />
                   <label className="flex flex-col gap-1.5 text-xs font-bold uppercase tracking-wide text-gray-400">
                     Transparencia
-                    <span className="flex h-[38px] items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 text-sm font-medium normal-case tracking-normal text-gray-700 dark:border-white/10 dark:bg-[var(--engine-canvas)] dark:text-gray-300"><input type="checkbox" checked={removeBackground} disabled={isGenerating || outputFormat === "webm"} onChange={(event) => setRemoveBackground(event.target.checked)} /> Quitar fondo</span>
+                    <span className="flex h-[38px] items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 text-sm font-medium normal-case tracking-normal text-gray-700 dark:border-white/10 dark:bg-[var(--engine-canvas)] dark:text-gray-300"><input type="checkbox" checked={outputFormat === "webm" || removeBackground} disabled={isGenerating || outputFormat === "webm"} onChange={(event) => setRemoveBackground(event.target.checked)} /> Quitar fondo</span>
                   </label>
                   <label className="flex flex-col gap-1.5 text-xs font-bold uppercase tracking-wide text-gray-400 lg:col-span-2">
                     Motion prompt

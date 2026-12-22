@@ -15,12 +15,14 @@ describe("Preferencias de Producción al abrir HeyGen", () => {
       avatarPresetId: "avatar elegido",
       voicePresetId: "voz elegida",
       componentId: "componente",
+      outputFormat: "webm",
       returnTo,
     }).toString());
     assert.equal(query.get("avatarPresetId"), "avatar elegido");
     assert.equal(query.get("voicePresetId"), "voz elegida");
     assert.equal(query.get("componentId"), "componente");
     assert.equal(query.get("source"), "course");
+    assert.equal(query.get("outputFormat"), "webm");
     assert.equal(query.get("returnTo"), returnTo);
   });
 
@@ -28,6 +30,7 @@ describe("Preferencias de Producción al abrir HeyGen", () => {
     const query = buildHeygenCourseQuery({ componentId: "componente", returnTo: "/admin" });
     assert.equal(query.has("avatarPresetId"), false);
     assert.equal(query.has("voicePresetId"), false);
+    assert.equal(query.has("outputFormat"), false);
     assert.equal(resolveHeygenInitialPresetId(catalog), "default");
   });
 

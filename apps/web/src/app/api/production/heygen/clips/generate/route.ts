@@ -77,6 +77,7 @@ export async function POST(request: Request) {
         componentId: payload.componentId,
         engine: payload.engine,
         organizationId: tenant.organizationId,
+        outputFormat: payload.outputFormat,
         speed: payload.speed,
       });
     }

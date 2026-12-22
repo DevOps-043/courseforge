@@ -124,8 +124,9 @@ function buildMinimalMetadata(item: Record<string, unknown>) {
     locale: getStringField(item, ["locale", "language_code"]),
     ownership: getStringField(item, ["ownership"]),
     premium: item.premium === true || item.is_premium === true,
-    supports_matting:
-      item.supports_matting === true || item.matting_enabled === true,
+    supports_matting: item.supports_matting === true || item.matting_enabled === true
+      ? true
+      : item.supports_matting === false || item.matting_enabled === false ? false : null,
     source: "heygen_api_v3",
     synced_fields: Object.keys(item).sort(),
   };

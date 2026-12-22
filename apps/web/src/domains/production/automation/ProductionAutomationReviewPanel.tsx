@@ -344,6 +344,14 @@ function ProfileFields({ value, onChange, avatars, voices, templates, label, com
         ]}
       />
     </div>
+    <label className="flex items-center gap-2 text-xs font-medium">
+      <input
+        type="checkbox"
+        checked={value.avatar.outputFormat === "webm"}
+        onChange={(event) => updateAvatar("outputFormat", event.target.checked ? "webm" : "mp4")}
+      />
+      Fondo transparente del avatar (WebM)
+    </label>
     <div className="text-xs font-medium"><Help text="Resolución de los assets de avatar. Verifica que el plan de HeyGen soporte la resolución elegida." /> Resolución
       <EngineSelect
         aria-label="Resolución"

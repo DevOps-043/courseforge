@@ -5,6 +5,7 @@ import type { AvatarClip, MaterialAssets } from "@/domains/materials/types/mater
 import { getHeygenClientForOrganization } from "../providers/heygen/heygen-credential-resolver.service";
 import { HeygenScenesService } from "../providers/heygen/heygen-scenes.service";
 import { HeygenVideoService } from "../providers/heygen/heygen-video.service";
+import { needsTransparentAvatarReplacement } from "../providers/heygen/heygen-transparency";
 import type { ProductionAssetRequirement } from "./production-automation.types";
 import type {
   ProductionAvatarConfiguration,
@@ -19,6 +20,7 @@ type DispatchableItem = {
   id: string;
   material_component_id: string;
   requirements: ProductionAssetRequirement[] | null;
+  status: string;
 };
 
 type ComponentRow = {
@@ -53,16 +55,17 @@ export class ProductionAutomationDispatcher {
 
     const { data: items, error: itemsError } = await this.supabase
       .from("production_run_items")
-      .select("id, material_component_id, requirements, configuration, dispatch_attempts")
+      .select("id, material_component_id, requirements, configuration, dispatch_attempts, status")
       .eq("production_run_id", params.runId)
       .eq("organization_id", params.organizationId)
-      .in("status", ["PLANNED", "FAILED_RETRYABLE"])
+      .in("status", ["PLANNED", "FAILED_RETRYABLE", "READY_FOR_ASSEMBLY", "STALE"])
       .order("module_order", { ascending: true })
       .order("lesson_order", { ascending: true });
     if (itemsError) throw itemsError;
 
     let dispatched = 0;
     let skipped = 0;
+    let failed = 0;
     for (const item of (items || []) as DispatchableItem[]) {
       const requirements = Array.isArray(item.requirements) ? item.requirements : [];
       // Drafts created before the requirement-inference repair are still video
@@ -74,13 +77,16 @@ export class ProductionAutomationDispatcher {
         ...defaults,
         ...item.configuration,
       };
+      const configuredAvatar = itemConfiguration.avatar;
+      const transparentScenes = configuredAvatar?.generationMode === "scene_clips" && configuredAvatar.outputFormat === "webm";
+      const previouslyReady = item.status === "READY_FOR_ASSEMBLY" || item.status === "STALE";
+      if (previouslyReady && !(requiresAvatar && transparentScenes)) continue;
       if (!requiresAvatar && !requiresSlides) {
         await this.markUnsupported(item.id, "Este componente requiere una automatizacion de slides, B-roll o screencast que aun no ha sido conectada al despachador.");
         skipped += 1;
         continue;
       }
 
-      const configuredAvatar = itemConfiguration.avatar;
       const configuredSlides = itemConfiguration.slides;
       if (!requiresAvatar) {
         if (!configuredSlides) {
@@ -92,7 +98,10 @@ export class ProductionAutomationDispatcher {
           await this.dispatchSlides({ componentId: item.material_component_id, configuration: configuredSlides, createdBy: run.created_by || "", organizationId: params.organizationId });
           await this.markWaitingProvider(item);
           dispatched += 1;
-        } catch (error) { await this.markDispatchFailed(item, error); }
+        } catch (error) {
+          await this.markDispatchFailed(item, error);
+          failed += 1;
+        }
         continue;
       }
       if (configuredAvatar?.generationMode === "single_video" && isConfiguredAvatar(configuredAvatar)) {
@@ -110,6 +119,7 @@ export class ProductionAutomationDispatcher {
           dispatched += 1;
         } catch (error) {
           await this.markDispatchFailed(item, error);
+          failed += 1;
         }
         continue;
       }
@@ -124,27 +134,33 @@ export class ProductionAutomationDispatcher {
       }
 
       try {
-        await this.dispatchAvatarScenes({
+        const submitted = await this.dispatchAvatarScenes({
           avatar: configuredAvatar,
           componentId: item.material_component_id,
           createdBy: run.created_by || "",
           organizationId: params.organizationId,
+          previouslyReady,
         });
-        if (requiresSlides && configuredSlides) {
+        if (previouslyReady && !submitted) continue;
+        if (!previouslyReady && requiresSlides && configuredSlides) {
           await this.dispatchSlides({ componentId: item.material_component_id, configuration: configuredSlides, createdBy: run.created_by || "", organizationId: params.organizationId });
         }
         await this.markWaitingProvider(item);
         dispatched += 1;
       } catch (error) {
         await this.markDispatchFailed(item, error);
+        failed += 1;
       }
     }
 
-    await this.supabase
-      .from("production_runs")
-      .update({ status: dispatched > 0 ? "GENERATING" : "NEEDS_ATTENTION", updated_at: new Date().toISOString() })
-      .eq("id", params.runId)
-      .eq("organization_id", params.organizationId);
+    if (dispatched + skipped + failed > 0) {
+      const { error: updateError } = await this.supabase
+        .from("production_runs")
+        .update({ status: dispatched > 0 ? "GENERATING" : "NEEDS_ATTENTION", updated_at: new Date().toISOString() })
+        .eq("id", params.runId)
+        .eq("organization_id", params.organizationId);
+      if (updateError) throw updateError;
+    }
     return { dispatched, skipped };
   }
 
@@ -153,6 +169,7 @@ export class ProductionAutomationDispatcher {
     componentId: string;
     createdBy: string;
     organizationId: string;
+    previouslyReady: boolean;
   }) {
     if (!params.createdBy) throw new Error("La ejecucion no tiene un usuario creador para registrar los jobs.");
     const { data, error } = await this.supabase
@@ -163,6 +180,9 @@ export class ProductionAutomationDispatcher {
     if (error) throw error;
     if (!data) throw new Error("Componente de video no encontrado.");
     const component = data as ComponentRow;
+    if (params.previouslyReady && !component.assets?.avatar_clips?.some(needsTransparentAvatarReplacement)) {
+      return false;
+    }
     const auth = await getHeygenClientForOrganization({
       allowGlobalFallback: false,
       organizationId: params.organizationId,
@@ -173,15 +193,20 @@ export class ProductionAutomationDispatcher {
       componentContent: component.content,
       existingClips: component.assets?.avatar_clips,
     });
-    const configuredClips = clips.map((clip) => ({
-      ...clip,
-      // A reviewed clip-level correction wins over the course/lesson profile.
-      // Both values are explicit; no provider default is allowed here.
-      avatar_preset_id: clip.expected_media_mode === "avatar"
-        ? clip.avatar_preset_id || params.avatar.avatarPresetId
-        : clip.avatar_preset_id,
-      voice_preset_id: clip.voice_preset_id || params.avatar.voicePresetId,
-    }));
+    const configuredClips = clips.map((clip) => {
+      const legacyAvatar = params.avatar.outputFormat === "webm" && clip.status === "COMPLETED"
+        && Boolean(clip.storage_path || clip.public_url);
+      const expectedMediaMode = clip.expected_media_mode ?? (legacyAvatar ? "avatar" : undefined);
+      return {
+        ...clip,
+        expected_media_mode: expectedMediaMode,
+        // Preserve the scene's explicit choices before falling back to the profile.
+        avatar_preset_id: expectedMediaMode === "avatar"
+          ? clip.avatar_preset_id || params.avatar.avatarPresetId
+          : clip.avatar_preset_id,
+        voice_preset_id: clip.voice_preset_id || params.avatar.voicePresetId,
+      } satisfies AvatarClip;
+    });
     const activeClips = configuredClips.filter((clip) => !clip.deleted);
     const unconfiguredClips = activeClips.filter((clip) => !clip.expected_media_mode);
     if (unconfiguredClips.length > 0) {
@@ -199,15 +224,31 @@ export class ProductionAutomationDispatcher {
         && Boolean(voiceClip.public_url)
         && (!clip.script_hash || voiceClip.script_hash === clip.script_hash);
     };
+    const avatarClips = activeClips.filter(
+      (clip) => clip.expected_media_mode === "avatar"
+        && (clip.status !== "COMPLETED" || (params.avatar.outputFormat === "webm" && needsTransparentAvatarReplacement(clip))),
+    );
+    if (params.previouslyReady && avatarClips.length === 0) return false;
+    const avatarIds = new Set(avatarClips.map((clip) => clip.id));
     const voiceOnlyClips = activeClips.filter(
       (clip) => (
         clip.expected_media_mode === "voice_only"
-        || (clip.expected_media_mode === "avatar" && clip.status === "COMPLETED")
+        || (clip.expected_media_mode === "avatar" && !avatarIds.has(clip.id))
       ) && !hasCurrentVoice(clip),
     );
-    const avatarClips = activeClips.filter(
-      (clip) => clip.expected_media_mode === "avatar" && clip.status !== "COMPLETED",
-    );
+
+    if (params.avatar.outputFormat === "webm" && avatarClips.length > 0) {
+      await service.assertAvatarGenerationPreflight({
+        clipIds: avatarClips.map((clip) => clip.id),
+        clips: configuredClips,
+        componentId: component.id,
+        defaultPresets: params.avatar,
+        engine: params.avatar.engine,
+        organizationId: params.organizationId,
+        outputFormat: "webm",
+        speed: 1,
+      });
+    }
 
     let workingClips: AvatarClip[] = configuredClips;
     for (const batch of [
@@ -220,15 +261,18 @@ export class ProductionAutomationDispatcher {
         clipIds,
         clips: workingClips,
         componentId: component.id,
+        defaultPresets: params.avatar,
         generationTarget: batch.generationTarget,
         organizationId: params.organizationId,
+        replaceOpaqueAvatar: params.avatar.outputFormat === "webm",
       });
+      if (queued.clipIds.length === 0) continue;
       const generated = await service.generateSceneClips({
         createdBy: params.createdBy,
         options: {
           aspectRatio: params.avatar.aspectRatio,
           caption: params.avatar.caption,
-          clipIds,
+          clipIds: queued.clipIds,
           clips: queued.clips,
           componentId: component.id,
           engine: params.avatar.engine,
@@ -242,6 +286,7 @@ export class ProductionAutomationDispatcher {
       });
       workingClips = generated.clips;
     }
+    return true;
   }
 
   private async dispatchAvatarVideo(params: {

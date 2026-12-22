@@ -15,6 +15,7 @@ import {
   PRODUCTION_PROVIDERS,
 } from "../../types/production.types";
 import { resolveHeygenJobFileStem } from "./heygen-asset-naming";
+import { hasVisibleWebmTransparency } from "./heygen-webm-alpha.server";
 
 interface DownloadedVideo {
   buffer: Buffer;
@@ -22,6 +23,15 @@ interface DownloadedVideo {
   contentLength: number;
   contentType: string;
   extension: "mp4" | "webm";
+}
+
+export class HeygenTransparentVideoFormatError extends Error {
+  constructor(reason: "format" | "alpha" = "format") {
+    super(reason === "alpha"
+      ? "El WebM de HeyGen no tiene píxeles transparentes en los fotogramas comprobados. Vuelve a generar el avatar."
+      : "HeyGen devolvió un formato distinto al WebM transparente solicitado. Vuelve a generar el avatar.");
+    this.name = "HeygenTransparentVideoFormatError";
+  }
 }
 
 export interface HeygenImportedVideoAsset {
@@ -105,6 +115,21 @@ export class HeygenVideoImportService {
       fetchImpl: this.fetchImpl,
       url: params.video.videoUrl,
     });
+    const expectsTransparency = params.job.input_snapshot?.output_format === "webm";
+    if (expectsTransparency) {
+      const hasWebmFormat = params.video.outputFormat?.toLowerCase() !== "mp4"
+        && downloadedVideo.extension === "webm" && hasEbmlHeader(downloadedVideo.buffer);
+      const failure = !hasWebmFormat ? "format"
+        : await hasVisibleWebmTransparency(downloadedVideo.buffer) ? null : "alpha";
+      if (failure) {
+        const error = new HeygenTransparentVideoFormatError(failure);
+        await this.repository.markVideoJobFailed({
+          errorPayload: { error_message: error.message, stage: "video_import" },
+          jobId: params.job.id,
+        });
+        throw error;
+      }
+    }
     const context = buildContextFromJob(params.job);
     const objectPath = buildHeygenStoragePath({
       artifactId: context.artifactId,
@@ -148,6 +173,7 @@ export class HeygenVideoImportService {
         has_audio: params.job.input_snapshot?.separate_tracks === true ? false : true,
         imported_at: new Date().toISOString(),
         output_format: params.video.outputFormat || downloadedVideo.extension,
+        ...(expectsTransparency ? { alpha_verification: "decoded_pixels_v1" } : {}),
         provider: PRODUCTION_PROVIDERS.HEYGEN,
         scene_clip_id: typeof params.job.input_snapshot?.clip_id === "string"
           ? params.job.input_snapshot.clip_id
@@ -188,6 +214,10 @@ export class HeygenVideoImportService {
       materialAssets,
     };
   }
+}
+
+function hasEbmlHeader(buffer: Buffer) {
+  return buffer.length >= 4 && buffer.readUInt32BE(0) === 0x1a45dfa3;
 }
 
 export function assertSafeHeygenVideoUrl(rawUrl: string) {

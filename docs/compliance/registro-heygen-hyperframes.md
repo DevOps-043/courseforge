@@ -28,6 +28,12 @@ forma legible al artefacto distribuido.
   HeyGen v3. El cambio usa el catálogo y la conexión de cada organización.
   La disponibilidad efectiva y los cargos se verifican con la cuenta de
   destino. [Diseño del cambio](../../openspec/changes/enable-heygen-avatar-6/design.md).
+- La generación de avatar transparente usa el formato WebM documentado para
+  HeyGen v3 con la conexión existente de cada organización. Se verifica el
+  contenedor y el alfa de fotogramas decodificados antes de incorporar el medio.
+  El servidor Linux reutiliza el FFmpeg de Remotion y en Windows usa el FFmpeg
+  local.
+  [Contrato del cambio](../../openspec/changes/heygen-transparent-avatar/design.md).
 - El cliente de HyperFrames Cloud usa `https://api.heygen.com`, el encabezado
   `X-Api-Key` y una clave de idempotencia.
 - Las credenciales se obtienen del almacenamiento cifrado por organización;

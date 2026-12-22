@@ -24,6 +24,9 @@
     # Las variables sensibles se cargan desde .env.local automáticamente
     # pero las funciones background a veces no las leen correctamente
 
+[functions.production-automation-reconcile]
+  included_files = ["node_modules/@remotion/compositor-linux-*/**"]
+
 [[headers]]
   for = "/*"
   [headers.values]

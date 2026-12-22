@@ -117,7 +117,8 @@ export class ProductionAutomationRunService {
     if (runLookupError) throw runLookupError;
     if (!run) throw new ProductionAutomationRunError("Ejecucion de produccion no encontrada.", 404);
     if (run.status === "CANCELLED") return { runId, status: "CANCELLED" as const, totalItems: 0 };
-    const defaults = (run.configuration as ProductionRunConfiguration | null)?.defaults;
+    const runConfiguration = run.configuration as ProductionRunConfiguration | null;
+    const defaults = runConfiguration?.defaults;
     const { data: items, error } = await this.supabase
       .from("production_run_items")
       .select("id, material_component_id, requirements, configuration, status, readiness")
@@ -132,9 +133,9 @@ export class ProductionAutomationRunService {
     for (const item of items || []) {
       if (["SKIPPED", "FAILED", "IN_ASSEMBLY"].includes(item.status)) continue;
       const requirements = Array.isArray(item.requirements) ? item.requirements : [];
+      const configuration = item.configuration as ProductionRunItemConfiguration | null;
+      const avatar = configuration?.avatar || defaults?.avatar;
       if (item.status === "WAITING_PROVIDER" && requirements.some((requirement: { kind?: string }) => requirement.kind === "AVATAR_AND_VOICE")) {
-        const configuration = item.configuration as ProductionRunItemConfiguration | null;
-        const avatar = configuration?.avatar || defaults?.avatar;
         if (avatar?.generationMode === "single_video") {
           await this.refreshAvatarVideoStatus({ componentId: item.material_component_id, organizationId });
         } else {
@@ -145,8 +146,12 @@ export class ProductionAutomationRunService {
         }
       }
       const component = await this.loadComponentAssets(item.material_component_id, organizationId);
-      const readiness = evaluateProductionItemReadiness({ assets: component.assets, requirements });
-      const configuration = item.configuration as ProductionRunItemConfiguration | null;
+      const readiness = evaluateProductionItemReadiness({
+        assets: component.assets,
+        requirements,
+        requireTransparentSceneAvatars: runConfiguration?.approval_state === "APPROVED"
+          && avatar?.generationMode === "scene_clips" && avatar.outputFormat === "webm",
+      });
       const overwrite = command?.overwriteCaptions;
       const nativeCaptionsEnabled = nativeCaptionsEnabledForItem(run.configuration as ProductionRunConfiguration | null, configuration);
       const previous = (item.readiness as ProductionItemReadiness | null)?.nativeCaptions;

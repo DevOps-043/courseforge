@@ -1,4 +1,5 @@
 import type { MaterialAssets, StoryboardItem } from "@/domains/materials/types/materials.types";
+import { needsTransparentAvatarReplacement } from "../providers/heygen/heygen-transparency";
 import type {
   ProductionAssetRequirement,
   ProductionItemReadiness,
@@ -33,11 +34,14 @@ export function deriveProductionAssetRequirements(
 export function evaluateProductionItemReadiness(params: {
   assets: MaterialAssets | null | undefined;
   requirements: ProductionAssetRequirement[];
+  requireTransparentSceneAvatars?: boolean;
   evaluatedAt?: string;
 }): ProductionItemReadiness {
   const assets = params.assets || {};
   const requirements = params.requirements.map((requirement) => {
-    const result = evaluateRequirement(assets, requirement.kind);
+    const result = requirement.kind === "AVATAR_AND_VOICE"
+      ? evaluateAvatarAndVoice(assets, params.requireTransparentSceneAvatars)
+      : evaluateRequirement(assets, requirement.kind);
     return { ...requirement, ...result };
   });
   return {
@@ -47,8 +51,7 @@ export function evaluateProductionItemReadiness(params: {
   };
 }
 
-function evaluateRequirement(assets: MaterialAssets, kind: ProductionAssetRequirement["kind"]) {
-  if (kind === "AVATAR_AND_VOICE") return evaluateAvatarAndVoice(assets);
+function evaluateRequirement(assets: MaterialAssets, kind: Exclude<ProductionAssetRequirement["kind"], "AVATAR_AND_VOICE">) {
   if (kind === "SLIDES") {
     const animated = assets.slides?.animated_deck;
     const complete = Boolean(
@@ -65,14 +68,18 @@ function evaluateRequirement(assets: MaterialAssets, kind: ProductionAssetRequir
   return { complete, detail: complete ? undefined : "Falta la captura de pantalla." };
 }
 
-function evaluateAvatarAndVoice(assets: MaterialAssets) {
-  if (assets.avatar_generation_mode === "scene_clips") {
+function evaluateAvatarAndVoice(assets: MaterialAssets, requireTransparentSceneAvatars = false) {
+  if (assets.avatar_generation_mode === "scene_clips" || requireTransparentSceneAvatars) {
     const avatars = (assets.avatar_clips || []).filter((clip) => !clip.deleted);
     const voices = new Map(
       (assets.voice_clips || [])
         .filter((clip) => clip.status === "COMPLETED" && Boolean(clip.public_url))
         .map((clip) => [clip.clip_id, clip]),
     );
+    const opaqueClips = requireTransparentSceneAvatars ? avatars.filter(needsTransparentAvatarReplacement) : [];
+    if (opaqueClips.length > 0) {
+      return { complete: false, detail: `Faltan clips transparentes (WebM) en las escenas ${opaqueClips.map((clip) => clip.order).join(", ")}.` };
+    }
     const incomplete = avatars.filter((avatar) => {
       const voice = voices.get(avatar.id);
       const hasCurrentVoice = Boolean(voice)
