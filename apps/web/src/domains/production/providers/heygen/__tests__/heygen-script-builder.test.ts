@@ -22,6 +22,7 @@ import { splitHeygenNarration, joinHeygenSpeech } from "../heygen-long-speech.se
 import { configurePendingScenes, buildSceneGenerateAllPlan } from "../heygen-scene-generation-policy";
 import { estimateHeygenGenerationQuote, estimateHeygenSceneGenerationQuote } from "../heygen-cost.service";
 import {
+  checkFullVideoBalance,
   estimateHeygenAvatarGenerationBudget,
   readHeygenAvailableBalance,
 } from "../heygen-billing";
@@ -754,6 +755,22 @@ describe("HeyGen avatar billing preflight", () => {
       username: "QA",
       wallet: { currency: "usd", remaining_balance: 0 },
     }), { available: 0, unit: "usd" });
+  });
+
+  it("valida el video completo antes de la voz y con la duración real sin volver a cobrar la voz", () => {
+    const check = (available: number, duration: number | null) => checkFullVideoBalance({
+      account: {
+        billingType: "wallet", email: null, firstName: null, lastName: null, raw: {},
+        subscription: null, usageBased: null, username: "QA",
+        wallet: { currency: "usd", remaining_balance: available },
+      },
+      engine: "avatar_iv", avatarType: "photo_avatar", speed: 1,
+      script: "palabra ".repeat(145), voice: duration ? { durationSeconds: duration } : null,
+    });
+    assert.match(check(2.60, null) || "", /No se solicitó voz/);
+    assert.equal(check(2.60, 60), null);
+    assert.match(check(4.05, 449.802) || "", /19.05 USD.*voz está guardada/);
+    assert.equal(check(19.05, 449.802), null);
   });
 
   it("estimates the complete avatar batch before generating provisional audio", () => {

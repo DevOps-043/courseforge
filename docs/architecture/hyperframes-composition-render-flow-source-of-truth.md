@@ -1230,3 +1230,11 @@ inspector, selección y transiciones. La capacidad de crear grupos anidados se
 negocia por separado; limpiar la selección del timeline conserva el grupo en
 edición. La proyección local y sus confirmaciones usan el mismo reducer de
 grupos, sin sustituir movimientos pendientes por respuestas anteriores.
+
+### Seguimiento del video completo de curso en HeyGen
+
+Con la ventana abierta en video completo, el monitor consulta el trabajo
+cada 30 segundos en WAITING_PROVIDER hasta 120 veces por ciclo de espera.
+Se detiene ante el resultado terminal. La consulta manual sigue disponible.
+El worker verifica el saldo API antes de pedir voz y antes del avatar con
+la duración de la pista importada, sin volver a presupuestar esa voz.

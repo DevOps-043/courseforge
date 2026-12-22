@@ -685,7 +685,7 @@ export default function HeygenStudioClient({
           const latestJob = await loadLatestJob(true);
           if (latestJob && (latestJob.jobId !== currentJob?.jobId || latestJob.status !== "FAILED")) return;
         }
-        setErrorMessage("No se pudo confirmar un trabajo nuevo de video completo. Revisa el último trabajo antes de volver a enviar.");
+        setErrorMessage((previous) => previous || "No se pudo confirmar un trabajo nuevo de video completo. Revisa el último trabajo antes de volver a enviar.");
         return;
       }
 
@@ -754,15 +754,17 @@ export default function HeygenStudioClient({
   // El worker genera la voz antes de obtener un identificador de video de HeyGen.
   useEffect(() => {
     const jobId = currentJob?.jobId;
-    if (!componentId || !jobId || avatarGenerationMode !== "single_video" || isGenerating
-      || (currentJob.status !== "PENDING" && currentJob.status !== "RUNNING")) return;
+    const waiting = currentJob?.status === "WAITING_PROVIDER";
+    if (!componentId || !jobId || avatarGenerationMode !== "single_video" || isGenerating || isCheckingStatus
+      || (!waiting && currentJob.status !== "PENDING" && currentJob.status !== "RUNNING")) return;
+    const interval = waiting ? 30000 : 8000;
 
     const controller = new AbortController();
     let timer: number;
     let attempts = 0;
     async function pollSubmission() {
       try {
-        const response = await fetch(`/api/production/heygen/jobs/${jobId}?autoPromote=false`, {
+        const response = await fetch(`/api/production/heygen/jobs/${jobId}?autoPromote=${waiting}`, {
           cache: "no-store", signal: controller.signal,
         });
         if (response.status === 401 || response.status === 403 || response.status === 404) return;
@@ -772,20 +774,20 @@ export default function HeygenStudioClient({
           const next = payload.data as CurrentJob;
           setCurrentJob(next);
           if (next.status === "FAILED") setErrorMessage(formatProviderFailure(next));
-          if (next.status !== "RUNNING" && next.status !== "PENDING") return;
+          if (next.status !== currentJob?.status) return;
         }
       } catch {
         if (controller.signal.aborted) return;
       }
-      if (++attempts < 112) timer = window.setTimeout(pollSubmission, 8000);
+      if (++attempts < (waiting ? 120 : 112)) timer = window.setTimeout(pollSubmission, interval);
       else setErrorMessage("Se detuvo la consulta automática. Verifica el estado del trabajo antes de reenviar.");
     }
-    timer = window.setTimeout(pollSubmission, 8000);
+    timer = window.setTimeout(pollSubmission, interval);
     return () => {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [avatarGenerationMode, componentId, currentJob?.jobId, currentJob?.status, isGenerating]);
+  }, [avatarGenerationMode, componentId, currentJob?.jobId, currentJob?.status, isGenerating, isCheckingStatus]);
 
   const updateSceneClip = (clipId: string, patch: Partial<AvatarSceneClip>) => {
     setSceneSaveResult(null);
@@ -2163,6 +2165,7 @@ export default function HeygenStudioClient({
                   onClick={handleCreateVideo}
                   disabled={
                     isGenerating ||
+                    (isCourseContext && avatarGenerationMode === "single_video" && currentJob?.status === "WAITING_PROVIDER") ||
                     isLoadingPresets ||
                     !connection.connected ||
                     (!isCourseContext && standaloneScript.trim().length < 20)
@@ -2546,7 +2549,7 @@ function formatProviderFailure(job: {
   providerErrorMessage?: string | null;
 }) {
   if (job.providerErrorCode === "MOVIO_PAYMENT_INSUFFICIENT_CREDIT") {
-    return "HeyGen no tiene creditos API suficientes para completar este avatar. Recarga creditos API en HeyGen y vuelve a generar.";
+    return "HeyGen rechazó el video por saldo API insuficiente. Revisa el saldo de la integración antes de reintentar.";
   }
   return job.providerErrorMessage || "HeyGen reporto la generacion como fallida.";
 }

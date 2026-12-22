@@ -18,3 +18,11 @@ El sistema SHALL conservar el guion y la elección explícita de medios.
 #### Scenario: Unión de audio en el worker CommonJS
 - **WHEN** el worker empaquetado recibe varias partes de voz
 - **THEN** usa el FFmpeg del compositor instalado sin depender de import.meta.url
+
+#### Scenario: Saldo de video completo
+- **WHEN** la estimación con margen supera el saldo API
+- **THEN** se detiene el envío antes de la operación facturable y se conserva la voz existente
+
+#### Scenario: Rechazo del proveedor
+- **WHEN** HeyGen rechaza el video después de recibirlo
+- **THEN** el monitor abierto actualiza el estado y muestra la causa sin reenviar la generación

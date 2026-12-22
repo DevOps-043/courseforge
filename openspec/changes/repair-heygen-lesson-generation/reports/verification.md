@@ -48,3 +48,18 @@ En la primera lección no se encontró otro lote.
   la resolución de linux-x64-gnu con y sin binario. No se ejecutó FFmpeg
   en Linux ni se inició una generación facturable.
 - verify:pr terminó con código 0 tras quitar una marca literal del mensaje de error.
+
+## Rechazo de video por saldo API
+
+La consulta autenticada del trabajo existente devolvió FAILED y
+MOVIO_PAYMENT_INSUFFICIENT_CREDIT. Se verificó el estado persistido y la
+existencia de la pista de voz. No se consultó un recibo ni se hizo un reenvío.
+
+- typecheck, Remotion e HyperFrames finalizaron con código 0.
+- Servicio con proveedor y repositorio simulados. Se verificó el bloqueo
+  antes de la voz, después de sintetizar y con voz recuperada. Con saldo
+  suficiente y voz recuperada se solicitó únicamente el avatar.
+- Efecto del monitor con respuestas y reloj simulados. Tras dos consultas
+  pasó de WAITING_PROVIDER a FAILED, mostró el error y detuvo el temporizador.
+- La prueba local no cubre un render de pago ni la interfaz en navegador.
+- verify:pr finalizó con código 0.

@@ -80,3 +80,10 @@ watermark ni crédito dentro de los videos por Apache-2.0.
 
 Para cambios posteriores, seguir
 [`protocolo-actualizacion-heygen-hyperframes.md`](protocolo-actualizacion-heygen-hyperframes.md).
+
+### Saldo de video completo de curso
+
+El servidor consulta la cuenta API de la organización antes de generar voz y
+antes de enviar el avatar. Aplica las tarifas de motor y tipo de avatar con
+10 % de margen. La voz reutilizada se excluye del importe. El saldo disponible
+es una lectura puntual y no constituye una reserva ni un comprobante de pago.

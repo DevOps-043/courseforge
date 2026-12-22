@@ -12,6 +12,7 @@ import {
   type ProductionJobStatus,
 } from "../../types/production.types";
 import { HeygenApiError, HeygenClient } from "./heygen.client";
+import { checkFullVideoBalance } from "./heygen-billing";
 import { HeygenRepository } from "./heygen.repository";
 import { splitHeygenNarration } from "./heygen-long-speech.server";
 import { buildHeygenScriptFromComponent } from "./heygen-script-builder";
@@ -403,8 +404,25 @@ export class HeygenVideoService {
       }
     }
 
+    const checkBalance = async (voice: HeygenImportedVoiceAsset | null) => {
+      const account = await this.client.getCurrentUser().catch(() => null);
+      const message = account ? checkFullVideoBalance({
+        account, avatarType: avatar.avatar_type, engine: params.options.engine,
+        script: script.scriptText, speed: params.options.speed || 1, voice,
+      }) : "No se pudo consultar el saldo API de HeyGen. Revisa la conexión y los permisos de la integración.";
+      if (!message) return null;
+      await this.repository.markVideoJobFailed({
+        jobId: job.id, errorPayload: { stage: "balance_check", message },
+      });
+      return {
+        jobId: job.id, providerJobId: null, script: buildScriptSummary(script),
+        status: PRODUCTION_JOB_STATUSES.FAILED, voiceAsset: toPublicVoiceAsset(voice),
+      };
+    };
     let voiceAsset = await this.audioImportService.findImportedVoice(job.id);
     if (!voiceAsset) {
+      const blocked = await checkBalance(null);
+      if (blocked) return blocked;
       try {
         voiceAsset = await this.generateAndImportVoice({
           createdBy: params.createdBy,
@@ -437,6 +455,9 @@ export class HeygenVideoService {
       }
     }
 
+    // La duración real y el saldo pueden cambiar durante la síntesis.
+    const blocked = await checkBalance(voiceAsset);
+    if (blocked) return blocked;
     const requestPayload = buildHeygenCreateVideoPayload({
       avatarId: avatar.heygen_avatar_look_id,
       audioUrl: voiceAsset.publicUrl,
