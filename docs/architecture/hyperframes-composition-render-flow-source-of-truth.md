@@ -1239,6 +1239,17 @@ Se detiene ante el resultado terminal. La consulta manual sigue disponible.
 El worker verifica el saldo API antes de pedir voz y antes del avatar con
 la duración de la pista importada, sin volver a presupuestar esa voz.
 
+### Perfil del curso en producción manual
+
+En Producción visual, elige avatar y voz, configura el video y pulsa **Guardar borrador**.
+Las tarjetas usan el perfil de la revisión activa al guardar y al volver al curso.
+La excepción de cada componente tiene prioridad para avatar y diapositivas por separado.
+Abrir el módulo de avatares conserva la selección visible, el modo, el motor, la resolución,
+la relación, el formato y SRT. Los enlaces del editor sin modo consultan la revisión activa.
+Los ajustes explícitos de escena conservan prioridad. La plantilla y la apariencia se aplican
+a la siguiente generación manual de diapositivas. Guardar el perfil no modifica archivos
+existentes ni inicia la producción automática o los subtítulos nativos.
+
 ### Presets de escenas de HeyGen
 
 En Avatares, Por escenas, selecciona la escena de origen, define su medio esperado

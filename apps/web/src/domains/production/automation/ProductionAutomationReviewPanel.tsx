@@ -3,32 +3,21 @@
 import { HEYGEN_AVATAR_ENGINE_OPTIONS, getHeygenAvatarResolutionOptions, isHeygenAvatar6, type HeygenAvatarVideoEngine } from "@/domains/production/providers/heygen/heygen.types";
 import { EngineSelect } from "@/components/ui/EngineSelect";
 import { APP_CONFIG } from "../../../config/app";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronDown, CircleHelp, Loader2, Play, Settings2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import type { SlideTemplateLibraryItem } from "@/domains/production/slides/slide-template-library.actions";
 
-import type { ProductionCaptionOverwriteRequest, ProductionNativeCaptionReadiness } from "./production-automation.types";
+import { productionProfiles, readActiveProductionRun } from "./production-profile.client";
+import type {
+  ProductionAvatarConfiguration as AvatarConfiguration,
+  ProductionSlidesConfiguration as SlidesConfiguration,
+  ProductionCaptionOverwriteRequest,
+  ProductionNativeCaptionReadiness,
+} from "./production-automation.types";
 
 type AvatarPreset = { id: string; name: string; avatar_type?: string | null; supported_api_engines?: string[] | null };
 type VoicePreset = { id: string; name: string; language?: string | null };
-type AvatarConfiguration = {
-  aspectRatio: "16:9" | "9:16";
-  avatarPresetId: string;
-  caption: boolean;
-  engine: HeygenAvatarVideoEngine;
-  generationMode: "scene_clips" | "single_video";
-  outputFormat: "mp4" | "webm";
-  resolution: "720p" | "1080p" | "4k";
-  voicePresetId: string;
-};
-type SlidesConfiguration = {
-  appearance: "light" | "dark";
-  generateVisuals: boolean;
-  locale: "es" | "en";
-  slideTemplateRunId?: string;
-  template: "concept-lesson" | "course-module" | "data-explainer" | "demo-guide";
-};
 type Profile = { avatar: AvatarConfiguration; nativeCaptions: boolean; slides: SlidesConfiguration };
 type ClipDraft = { id: string; script_text: string; avatar_preset_id?: string; voice_preset_id?: string; deleted?: boolean; order: number };
 type RunItem = { id: string; material_component_id: string; module_order: number; lesson_order: number; requirements: Array<{ kind: string }>; configuration?: Partial<Profile>; readiness?: { nativeCaptions?: ProductionNativeCaptionReadiness }; status: string };
@@ -58,7 +47,7 @@ function configurationBody(run: Run, profile: Profile, overrides: Record<string,
   return JSON.stringify({ approve, defaults: serializeProfile(profile), items });
 }
 
-export function ProductionAutomationReviewPanel({ artifactId }: { artifactId: string }) {
+export function ProductionAutomationReviewPanel({ artifactId, onProfiles }: { artifactId: string; onProfiles: (profiles: ReturnType<typeof productionProfiles>) => void }) {
   const [run, setRun] = useState<Run | null>(null);
   const [profile, setProfile] = useState<Profile>(emptyProfile);
   const [overrides, setOverrides] = useState<Record<string, Profile>>({});
@@ -66,30 +55,41 @@ export function ProductionAutomationReviewPanel({ artifactId }: { artifactId: st
   const [voices, setVoices] = useState<VoicePreset[]>([]);
   const [templates, setTemplates] = useState<SlideTemplateLibraryItem[]>([]);
   const [clipDrafts, setClipDrafts] = useState<Record<string, ClipDraft[]>>({});
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [savingDraft, setSavingDraft] = useState(false);
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+
+  const restoreProfile = useCallback((nextRun: Run) => {
+    setRun(nextRun);
+    onProfiles(productionProfiles(nextRun));
+    const defaults = nextRun.configuration?.defaults;
+    const general: Profile = {
+      nativeCaptions: defaults?.nativeCaptions === true,
+      avatar: { ...emptyProfile.avatar, ...defaults?.avatar },
+      slides: { ...emptyProfile.slides, ...defaults?.slides },
+    };
+    setProfile(general);
+    const custom: Record<string, Profile> = {};
+    for (const { material_component_id, configuration } of nextRun.items) {
+      if (!configuration?.avatar && !configuration?.slides && configuration?.nativeCaptions === undefined) continue;
+      custom[material_component_id] = {
+        nativeCaptions: configuration.nativeCaptions ?? general.nativeCaptions,
+        avatar: configuration.avatar ?? general.avatar,
+        slides: configuration.slides ?? general.slides,
+      };
+    }
+    setOverrides(custom);
+  }, [onProfiles]);
 
   const loadRun = useCallback(async (runId: string, loadProfile = true) => {
     const response = await fetch(`/api/production/automation/runs/${runId}`, { cache: "no-store" });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || "No se pudo cargar la automatizacion.");
     const nextRun = payload.data as Run;
-    setRun(nextRun);
-    if (!loadProfile) return;
-    const defaults = nextRun.configuration?.defaults;
-    if (defaults) {
-      setProfile({
-        nativeCaptions: defaults.nativeCaptions === true,
-        avatar: { ...emptyProfile.avatar, ...defaults.avatar },
-        slides: { ...emptyProfile.slides, ...defaults.slides },
-      } as Profile);
-    }
-    setOverrides(Object.fromEntries(nextRun.items.flatMap((item) => item.configuration?.avatar || item.configuration?.slides || item.configuration?.nativeCaptions !== undefined
-      ? [[item.material_component_id, { ...emptyProfile, ...item.configuration, nativeCaptions: item.configuration.nativeCaptions ?? defaults?.nativeCaptions ?? false, avatar: { ...emptyProfile.avatar, ...item.configuration.avatar }, slides: { ...emptyProfile.slides, ...item.configuration.slides } } as Profile]]
-      : [])));
-  }, []);
+    if (loadProfile) restoreProfile(nextRun);
+    else setRun(nextRun);
+  }, [restoreProfile]);
 
   const refreshStatus = async (overwriteCaptions?: ProductionCaptionOverwriteRequest) => {
     if (!run) return;
@@ -125,6 +125,22 @@ export function ProductionAutomationReviewPanel({ artifactId }: { artifactId: st
     // templates remain selectable even if the custom library is unavailable.
     if (templatesResponse.ok && templateResult.success) setTemplates(templateResult.slideTemplates || []);
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    void readActiveProductionRun(artifactId, signal).then((saved) => {
+      if (signal.aborted) return;
+      if (!saved) return onProfiles(productionProfiles(null));
+      restoreProfile(saved as Run);
+      void loadCatalogs().catch(() => toast.error("No se pudieron cargar todos los catálogos."));
+    }).catch((error) => {
+      if (signal.aborted) return;
+      toast.error(error.message);
+      onProfiles(productionProfiles(null));
+    }).finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [artifactId, loadCatalogs, onProfiles, restoreProfile]);
 
   const start = async () => {
     setLoading(true);
@@ -186,7 +202,7 @@ export function ProductionAutomationReviewPanel({ artifactId }: { artifactId: st
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.message || payload.error || "No se pudo guardar el borrador.");
       await loadRun(run.id);
-      toast.success("Configuración guardada. Aún no se generó ningún asset.");
+      toast.success("Perfil aplicado a Producción. No se generaron archivos.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudo guardar el borrador.");
     } finally { setSavingDraft(false); }
@@ -226,7 +242,7 @@ export function ProductionAutomationReviewPanel({ artifactId }: { artifactId: st
     </div></section>;
 
   return <section className="font-[var(--font-system-ui)] space-y-6 rounded-2xl border border-[#E9ECEF] bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#1E2329]">
-    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E9ECEF] pb-5 dark:border-white/10"><div><div className="flex items-center gap-2"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#00D4B3]/15 text-[#0A2540] dark:text-[#00D4B3]"><Settings2 size={18} /></span><div><p className="font-[var(--font-system-label)] text-xs font-semibold uppercase tracking-[0.14em] text-[#6C757D]">Configuración previa</p><h3 className="font-[var(--font-system-display)] text-xl font-semibold tracking-tight text-[#0A2540] dark:text-white">Perfil de producción</h3></div></div><p className="mt-3 max-w-2xl text-sm leading-6 text-[#6C757D] dark:text-white/65">El perfil general se aplica a todo el curso. Usa una sobrescritura sólo cuando una lección o componente necesite una configuración distinta.</p></div><div className="flex items-center gap-2"><span className="rounded-full bg-[#F59E0B]/15 px-3 py-1 font-[var(--font-system-label)] text-xs font-semibold text-[#9A6500] dark:text-[#F8C65D]">{run.status.replaceAll("_", " ")}</span><span className="rounded-full bg-[#00D4B3]/15 px-3 py-1 font-[var(--font-system-label)] text-xs font-semibold text-[#0A8271] dark:text-[#00D4B3]">{requiredItems.length} componentes</span></div></div>
+    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E9ECEF] pb-5 dark:border-white/10"><div><div className="flex items-center gap-2"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#00D4B3]/15 text-[#0A2540] dark:text-[#00D4B3]"><Settings2 size={18} /></span><div><p className="font-[var(--font-system-label)] text-xs font-semibold uppercase tracking-[0.14em] text-[#6C757D]">Configuración previa</p><h3 className="font-[var(--font-system-display)] text-xl font-semibold tracking-tight text-[#0A2540] dark:text-white">Perfil de producción</h3></div></div><p className="mt-3 max-w-2xl text-sm leading-6 text-[#6C757D] dark:text-white/65">Pulsa «Guardar borrador» para aplicar el perfil a las lecciones sin generar archivos. Las configuraciones específicas de cada lección o escena tienen prioridad.</p></div><div className="flex items-center gap-2"><span className="rounded-full bg-[#F59E0B]/15 px-3 py-1 font-[var(--font-system-label)] text-xs font-semibold text-[#9A6500] dark:text-[#F8C65D]">{run.status.replaceAll("_", " ")}</span><span className="rounded-full bg-[#00D4B3]/15 px-3 py-1 font-[var(--font-system-label)] text-xs font-semibold text-[#0A8271] dark:text-[#00D4B3]">{requiredItems.length} componentes</span></div></div>
     <ProfileFields value={profile} onChange={setProfile} avatars={avatars} voices={voices} templates={templates} label="Perfil general del curso" />
     <details className="rounded-xl border border-[#E9ECEF] bg-[#F8FAFB] p-4 transition open:bg-white dark:border-white/10 dark:bg-black/10 dark:open:bg-[#1E2329]"><summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-[#0A2540] marker:hidden dark:text-white"><ChevronDown size={16} className="text-[#00A98F]" /> Sobrescrituras por lección o componente <Help text="Una sobrescritura cambia únicamente esta lección; el resto del curso conserva el perfil general." /></summary><p className="mt-2 pl-6 text-xs leading-5 text-[#6C757D] dark:text-white/65">Úsalo para excepciones puntuales, como una plantilla distinta, otro avatar o configuraciones específicas por clip.</p>{requiredItems.length === 0 && <div className="mt-4 rounded-lg border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-4 py-3 text-xs leading-5 text-[#805300] dark:text-[#F8C65D]">Este borrador no tiene componentes de video asociados, por eso no hay lecciones que personalizar. Puedes guardar el perfil general; prepara una nueva revisión cuando los materiales de video estén disponibles.</div>}<div className="mt-4 space-y-4">{requiredItems.map((item) => {
       const override = overrides[item.material_component_id];

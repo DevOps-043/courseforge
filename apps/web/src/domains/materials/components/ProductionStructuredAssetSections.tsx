@@ -658,6 +658,7 @@ interface SofliaHtmlSlidesSectionProps {
   isUploading: boolean;
   isPreparingAnimatedDeck: boolean;
   isLoadingSlideTemplates?: boolean;
+  profileAppearance?: "light" | "dark";
   selectedSlideTemplateRunId?: string | null;
   showSofliaGeneration?: boolean;
   slideTemplates?: SlideTemplateLibraryItem[];
@@ -693,6 +694,7 @@ export function SofliaHtmlSlidesSection({
   isUploading,
   isPreparingAnimatedDeck,
   isLoadingSlideTemplates = false,
+  profileAppearance,
   selectedSlideTemplateRunId,
   showSofliaGeneration = true,
   slideTemplates = [],
@@ -713,9 +715,9 @@ export function SofliaHtmlSlidesSection({
   clearDriveSearchResults,
 }: SofliaHtmlSlidesSectionProps) {
   const [isDriveModalOpen, setIsDriveModalOpen] = useState(false);
-  const [selectedAppearance, setSelectedAppearance] = useState<"light" | "dark">(
-    slides?.appearance || "light",
-  );
+  const appearanceDefault = profileAppearance ?? slides?.appearance ?? "light";
+  const [appearanceChoice, setAppearanceChoice] = useState<{ base: string; value: "light" | "dark" }>();
+  const selectedAppearance = appearanceChoice?.base === appearanceDefault ? appearanceChoice.value : appearanceDefault;
   const animatedDeck = slides?.animated_deck;
   const qaStatus = typeof slides?.qa_report?.status === "string"
     ? slides.qa_report.status
@@ -730,9 +732,6 @@ export function SofliaHtmlSlidesSection({
   const selectedSlideTemplate = slideTemplates.find(
     (template) => template.id === selectedSlideTemplateRunId,
   );
-  useEffect(() => {
-    setSelectedAppearance(slides?.appearance || "light");
-  }, [slides?.appearance]);
   const slideImages = useMemo(
     () => [...(slides?.images || [])].sort((left, right) => left.slide_index - right.slide_index),
     [slides?.images],
@@ -909,7 +908,7 @@ export function SofliaHtmlSlidesSection({
             </span>
             <EngineSelect
               value={selectedAppearance}
-              onValueChange={(value) => setSelectedAppearance(value as "light" | "dark")}
+              onValueChange={(value) => setAppearanceChoice({ base: appearanceDefault, value: value as "light" | "dark" })}
               disabled={isGeneratingSofliaSlides}
               options={[
                 { value: "light", label: `Claro · predeterminado ${APP_CONFIG.shortName}` },
@@ -1194,6 +1193,7 @@ interface AvatarVideoSectionProps {
   aspectRatio: "16:9" | "9:16";
   avatarClips: AvatarClip[];
   avatarGenerationMode: AvatarGenerationMode;
+  hasAvatarProfile?: boolean;
   avatarVideo: AvatarVideo | null;
   avatarPresets: { id: string; is_default?: boolean; name?: string | null }[];
   captionEnabled: boolean;
@@ -1239,6 +1239,7 @@ export function AvatarVideoSection({
   aspectRatio,
   avatarClips,
   avatarGenerationMode,
+  hasAvatarProfile,
   avatarVideo,
   avatarPresets,
   captionEnabled,
@@ -1293,6 +1294,11 @@ export function AvatarVideoSection({
     const returnUrl = new URL(window.location.href);
     returnUrl.searchParams.set("componentId", componentId);
     const query = buildHeygenCourseQuery({
+      aspectRatio,
+      caption: captionEnabled,
+      engine,
+      generationMode: hasAvatarProfile ? avatarGenerationMode : undefined,
+      resolution,
       avatarPresetId: selectedAvatarPresetId,
       componentId,
       outputFormat,

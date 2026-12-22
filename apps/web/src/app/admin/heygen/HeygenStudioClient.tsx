@@ -1,5 +1,7 @@
 "use client";
 
+import { productionProfiles, readActiveProductionRun } from "@/domains/production/automation/production-profile.client";
+import type { ProductionAvatarConfiguration } from "@/domains/production/automation/production-automation.types";
 import { ScenePresetPanel } from "./ScenePresetPanel";
 import { applyCourseDefault, applyScenePreset, emptyLibrary, type SceneRender } from "@/domains/production/providers/heygen/heygen-scene-presets";
 import { HEYGEN_AVATAR_ENGINE_OPTIONS, getHeygenAvatarResolutionOptions, isHeygenAvatar6, type HeygenAvatarVideoEngine } from "@/domains/production/providers/heygen/heygen.types";
@@ -32,6 +34,7 @@ import { EngineSelect } from "@/components/ui/EngineSelect";
 import { readApiResponse } from "@/lib/client/api-response";
 import { saveHeygenSceneEdits } from "@/domains/production/providers/heygen/heygen-scene-save.client";
 import {
+  readCourseOptions,
   resolveHeygenInitialPresetId,
   resolveHeygenScenePresets,
 } from "@/domains/production/providers/heygen/heygen-preset-selection";
@@ -236,18 +239,49 @@ const EXPECTED_MEDIA_MODE_LABELS = {
   voice_only: "Espera sólo voz",
 } as const;
 
-export default function HeygenStudioClient({
+export default function HeygenStudioClient(props: HeygenStudioClientProps) {
+  const query = useSearchParams();
+  return <CourseStudio key={query.toString()} {...props} />;
+}
+
+function CourseStudio(props: HeygenStudioClientProps) {
+  const query = useSearchParams();
+  const options = readCourseOptions(query);
+  const context = props.courseContext;
+  // Los enlaces del editor y los anteriores al perfil no incluyen el modo.
+  const lookup = !options.generationMode && context?.componentId === query.get("componentId") ? context : null;
+  const [saved, setSaved] = useState<ProductionAvatarConfiguration | null | undefined>(undefined);
+  useEffect(() => {
+    if (!lookup) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void readActiveProductionRun(lookup.artifactId, signal).then(run => {
+      if (!signal.aborted) setSaved(run ? productionProfiles(run).get(lookup.componentId)?.avatar ?? null : null);
+    }).catch(() => {
+      if (signal.aborted) return;
+      toast.error("No se pudo leer el perfil. Revisa la configuración antes de generar.");
+      setSaved(null);
+    });
+    return () => controller.abort();
+  }, [lookup]);
+  if (lookup && saved === undefined) return <p role="status">Cargando perfil de producción…</p>;
+  return <Studio {...props} initial={saved ?? options} />;
+}
+
+function Studio({
   courseContext,
   organizationLabel,
-}: HeygenStudioClientProps) {
+  initial,
+}: HeygenStudioClientProps & { initial: ReturnType<typeof readCourseOptions> }) {
   const router = useRouter();
   const params = useParams<{ empresaSlug?: string }>();
   const searchParams = useSearchParams();
   const componentId = searchParams.get("componentId");
   const source = searchParams.get("source");
   const returnTo = searchParams.get("returnTo");
-  const preferredAvatarPresetId = searchParams.get("avatarPresetId");
-  const preferredVoicePresetId = searchParams.get("voicePresetId");
+  const preferredAvatarPresetId = initial.avatarPresetId ?? searchParams.get("avatarPresetId");
+  const preferredVoicePresetId = initial.voicePresetId ?? searchParams.get("voicePresetId");
+  const preferredMode = initial.generationMode;
   const isCourseContext = Boolean(componentId);
   const safeReturnTo =
     returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//")
@@ -263,17 +297,17 @@ export default function HeygenStudioClient({
   const [unavailableCatalog, setUnavailableCatalog] = useState<UnavailableCatalog>({ assets: [], avatars: [], voices: [] });
   const [selectedAvatarPresetId, setSelectedAvatarPresetId] = useState("");
   const [selectedVoicePresetId, setSelectedVoicePresetId] = useState("");
-  const [engine, setEngine] = useState<HeygenAvatarVideoEngine>("avatar_iv");
-  const [resolution, setResolution] = useState<Resolution>("1080p");
-  const [aspectRatio, setAspectRatio] = useState<AspectRatio>("16:9");
-  const [caption, setCaption] = useState(false);
+  const [engine, setEngine] = useState<HeygenAvatarVideoEngine>(initial.engine ?? "avatar_iv");
+  const [resolution, setResolution] = useState<Resolution>(initial.resolution ?? "1080p");
+  const [aspectRatio, setAspectRatio] = useState<AspectRatio>(initial.aspectRatio ?? "16:9");
+  const [caption, setCaption] = useState(initial.caption ?? false);
   const [voiceSpeed, setVoiceSpeed] = useState(1);
   const [voicePitch, setVoicePitch] = useState(0);
   const [voiceVolume, setVoiceVolume] = useState(1);
   const [voiceLocale, setVoiceLocale] = useState("es-MX");
   const [speechInputType, setSpeechInputType] = useState<"text" | "ssml">("text");
   const [outputFormat, setOutputFormat] = useState<OutputFormat>(
-    () => source === "course" && componentId && searchParams.get("outputFormat") === "webm" ? "webm" : "mp4",
+    initial.outputFormat ?? "mp4",
   );
   const [removeBackground, setRemoveBackground] = useState(false);
   const [motionPrompt, setMotionPrompt] = useState("");
@@ -283,7 +317,7 @@ export default function HeygenStudioClient({
   const [standaloneTitle, setStandaloneTitle] = useState("Video de avatar");
   const [standaloneScript, setStandaloneScript] = useState("");
   const [avatarGenerationMode, setAvatarGenerationMode] =
-    useState<AvatarGenerationMode>(isCourseContext ? "scene_clips" : "single_video");
+    useState<AvatarGenerationMode>(preferredMode ?? (isCourseContext ? "scene_clips" : "single_video"));
   const [sceneLibrary, setSceneLibrary] = useState(emptyLibrary);
   const [sceneClips, setSceneClips] = useState<AvatarSceneClip[]>([]);
   const [visualCatalog, setVisualCatalog] = useState<SceneVisualCatalog | null>(null);
@@ -441,7 +475,7 @@ export default function HeygenStudioClient({
       const clips = (payload.data?.clips || []) as AvatarSceneClip[];
       setVisualCatalog((payload.data?.visualCatalog as SceneVisualCatalog) || null);
       setVoiceClips((payload.data?.voiceClips || []) as VoiceSceneClip[]);
-      const loadedMode = (payload.data?.avatarGenerationMode as AvatarGenerationMode) || "scene_clips";
+      const loadedMode = preferredMode ?? (payload.data?.avatarGenerationMode as AvatarGenerationMode || "scene_clips");
       setAvatarGenerationMode(loadedMode);
       const voiceAudio = payload.data?.voiceAudio as {
         duration?: number;
@@ -473,7 +507,7 @@ export default function HeygenStudioClient({
     } finally {
       setIsLoadingScenes(false);
     }
-  }, [componentId]);
+  }, [componentId, preferredMode]);
 
   const refreshSceneClipStatuses = useCallback(async (notify: boolean) => {
     if (!componentId || sceneSaveInFlight.current) return;
