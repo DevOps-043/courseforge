@@ -14,6 +14,14 @@ async function main() {
       build.onResolve({ filter: /delivery-access$/ }, () => ({ path: 'access', namespace: 'fixture' }));
       build.onResolve({ filter: /delivery-repository$/ }, () => ({ path: 'repository', namespace: 'fixture' }));
       build.onResolve({ filter: /delivery-enabled$/ }, () => ({ path: 'enabled', namespace: 'fixture' }));
+      build.onResolve({ filter: /course-deck-generation-orchestrator\.service$/ }, () => ({ path: 'orchestrator', namespace: 'generation-counter' }));
+      build.onLoad({ filter: /.*/, namespace: 'generation-counter' }, () => ({ resolveDir: process.cwd(), contents: `
+        import { generateCourseDeck as generate } from "./apps/web/src/domains/production/slides/generation/course-deck-generation-orchestrator.service.ts";
+        export function generateCourseDeck(source) {
+          global.fixture.generationCalls = (global.fixture.generationCalls ?? 0) + 1;
+          return generate(source);
+        }
+      ` }));
       build.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({ contents: path === 'access' ? `
         export class DeliveryAccessError extends Error { constructor(message,status){super(message);this.status=status} }
         export async function requireDeliveryAccess(id){
@@ -74,6 +82,7 @@ async function main() {
   next.workspace.document.materialsApproval.content=deliveryHash(next.workspace.document.materials);
   const failed=await route.POST(request('POST','',{revision:next.workspace.revision}),context());
   assert.equal(failed.status,200); assert.equal((await failed.json()).deck.status,'QA_FAILED');
+  assert.equal(next.generationCalls,1,'La creación verifica el HTML guardado usando el mismo resultado de generación');
   assert.equal((await route.GET(request('GET','?preview=1'),context())).status,422);
   assert.equal((await route.GET(request('GET','?download=1'),context())).status,422);
   console.log('PASS API: QA bloqueante conserva diagnóstico y no permite utilizar o descargar el deck');

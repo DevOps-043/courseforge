@@ -13,7 +13,7 @@ import { createOperationalLogger } from "../../../lib/server/operational-logger"
 import { DELIVERY_LIMITS, deliveryGenerationTimeout, deliveryUnitBudget } from "../config/delivery.config";
 import { providerAccessFailure, deliveryGenerationFailure, type DeliveryGenerationStage } from "../lib/delivery-generation-failure";
 import { assertDeliveryPromptBudget, measureDeliveryPrompt } from "../lib/delivery-prompt-budget";
-import { generatedAgendaSchema, sessionPlanSchema, generatedSessionMaterialsSchema, hybridPlanOutputSchema, hybridMaterialsOutputSchema, deliveryDocumentSchema, type AgendaSession, type DeliveryDocument, type DeliveryOperation, type DeliveryWorkspace } from "../types/delivery.schemas";
+import { generatedAgendaSchema, sessionPlanSchema, generatedSessionMaterialsSchema, synchronousMaterialsResponseSchema, hybridPlanOutputSchema, hybridMaterialsOutputSchema, deliveryDocumentSchema, type AgendaSession, type DeliveryDocument, type DeliveryOperation, type DeliveryWorkspace } from "../types/delivery.schemas";
 import { reviewSessionMaterials, sessionSources } from "../lib/delivery-policy";
 import { deliveryReadableNames, readableDeliveryValue } from "../lib/delivery-readable-text";
 import { buildSmartAgenda } from "../lib/smart-agenda";
@@ -38,7 +38,7 @@ interface DeliveryRun {
 function outputSchema(operation: DeliveryOperation, hybrid: boolean): z.ZodType {
   if (operation === "AGENDA") return generatedAgendaSchema;
   if (operation === "PLAN") return hybrid ? hybridPlanOutputSchema : sessionPlanSchema;
-  return hybrid ? hybridMaterialsOutputSchema : generatedSessionMaterialsSchema;
+  return hybrid ? hybridMaterialsOutputSchema : synchronousMaterialsResponseSchema;
 }
 export async function generateDeliveryUnit(admin: SupabaseClient, run: DeliveryRun, unit: DeliveryRunUnit, deadline = Infinity, correction?: string) {
   const settings = run.snapshot.settings;
@@ -72,6 +72,9 @@ export async function generateDeliveryUnit(admin: SupabaseClient, run: DeliveryR
       practiceRules: `Limita la consigna y la plantilla de cada actividad a ${PRACTICE_INSTRUCTIONS_LIMIT} caracteres en total, incluidos los dos saltos de línea entre ambas. Redacta ambas de forma concisa y conserva los campos que necesita el participante.`,
       documentRules: `Limita los títulos de conceptos, actividades y láminas y la situación de cada contingencia a ${engineDocumentSectionSchema.shape.heading.maxLength} caracteres. Se usan como encabezados en los documentos de la sesión.`,
       editorialRules: "Entrega casos completos. Describe choques de horarios como tareas simultáneas. Evita expresiones de control interno como conflicto de agenda, pendiente de aprobación, caso pendiente o requiere revisión humana.",
+      ...(!hybrid ? {
+        slideRules: `Redacta cada punto como una idea completa de hasta ${copyBudgetForSlideType("concepto").maxBodyItemCharacters} caracteres siempre que sea posible. Mantén cada cifra junto con su unidad o denominador. En conceptos y láminas devuelve blockId null cuando no haya un bloque asociado.`,
+      } : {}),
       correction,
     } : {}),
     ...(run.operation === "PLAN" && sources.length ? { sourceRules: PLAN_SOURCE_RULES } : {}),
@@ -82,7 +85,7 @@ export async function generateDeliveryUnit(admin: SupabaseClient, run: DeliveryR
       quizRules: asyncQuiz ? "Genera los quizzes para quizLessonId de Academy. Conserva blockId para trazabilidad."
         : "Usa solo los bloques con quizMinutes positivos, al menos una pregunta por bloque reservado y máximo una por minuto.",
     } : {}),
-    outputContract: z.toJSONSchema(schema),
+    outputContract: z.toJSONSchema(schema, { io: "input" }),
   };
   const prompt = JSON.stringify(payload);
   // Se mide y acota antes de llamar al proveedor; el log solo contiene tamaños.

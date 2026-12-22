@@ -24,18 +24,21 @@ export async function sessionDeckAccess(artifactId: string, sessionId: string) {
 }
 
 type Access = Awaited<ReturnType<typeof sessionDeckAccess>>;
-export async function readSessionDeck(access: Access): Promise<{ result: SessionDeckResult; html: string } | null> {
+type SessionDeckArtifact = Awaited<ReturnType<typeof buildSessionDeck>>;
+
+export async function readSessionDeck(access: Access, generated?: SessionDeckArtifact): Promise<{ result: SessionDeckResult; html: string } | null> {
   const { data, error } = await access.admin.from("production_assets").select("id,content")
     .eq("id", access.identity.id).eq("artifact_id", access.workspace.artifact_id)
     .eq("organization_id", access.tenant.organizationId).eq("asset_type", "SLIDE_DECK_HTML").maybeSingle();
   if (error) throw new SessionDeckError("No se pudo consultar la presentación guardada.", 503);
   if (!data) return null;
-  const content = data.content as ReturnType<typeof buildSessionDeck>;
+  const content = data.content as SessionDeckArtifact;
   if (!content || content.sourceHash !== access.identity.hash || !content.qa || typeof content.html !== "string")
     throw new SessionDeckError("La presentación guardada no corresponde a esta revisión.");
-  // La tabla de assets no concede confianza al HTML: vuelve a compilar y auditar
-  // el contenido aprobado antes de servirlo, incluso ante una fila manipulada.
-  const verified = buildSessionDeck(access.workspace, access.identity.session.id);
+  // Verifica el HTML guardado contra la compilación de los materiales aprobados.
+  const verified = generated?.sourceHash === access.identity.hash
+    ? generated
+    : await buildSessionDeck(access.workspace, access.identity.session.id);
   if (content.html !== verified.html) throw new SessionDeckError("La presentación guardada no supera la verificación de integridad.");
   return { result: { id: data.id, sourceHash: verified.sourceHash, status: verified.qa.status === "FAIL" ? "QA_FAILED" : "READY", qa: verified.qa }, html: verified.html };
 }
@@ -44,8 +47,8 @@ export async function produceSessionDeck(access: Access, revision: number) {
   if (access.workspace.revision !== revision) throw new SessionDeckError("El curso cambió. Actualiza antes de producir la presentación.");
   const existing = await readSessionDeck(access);
   if (existing) return existing.result;
-  let content: ReturnType<typeof buildSessionDeck>;
-  try { content = buildSessionDeck(access.workspace, access.identity.session.id); }
+  let content: SessionDeckArtifact;
+  try { content = await buildSessionDeck(access.workspace, access.identity.session.id); }
   catch { throw new SessionDeckError("El contenido excede el contrato visual de diapositivas. Revisa los títulos y puntos en Materiales.", 422); }
   // Una edición concurrente nunca se presenta como producción vigente.
   const current = await sessionDeckAccess(access.workspace.artifact_id, access.identity.session.id);
@@ -59,7 +62,7 @@ export async function produceSessionDeck(access: Access, revision: number) {
     metadata: { session_id: access.identity.session.id, source_revision: revision, source_hash: access.identity.hash, delivery: "SYNCHRONOUS" },
   }, { onConflict: "id", ignoreDuplicates: true });
   if (error) throw new SessionDeckError("No se pudo guardar la presentación. Reintenta; se conserva el mismo identificador.", 503);
-  const saved = await readSessionDeck(access);
+  const saved = await readSessionDeck(access, content);
   if (!saved) throw new SessionDeckError("No se pudo confirmar la presentación guardada.", 503);
   return saved.result;
 }

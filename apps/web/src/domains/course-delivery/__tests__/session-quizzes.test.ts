@@ -5,7 +5,8 @@ import { documentFixture } from "./delivery-documents.fixture";
 import { deliveryHash } from "../lib/delivery-hash";
 import { materialIssues, participantMaterials } from "../lib/delivery-policy";
 import { sessionQuizSchema, sessionQuizzesSchema } from "../types/session-quiz.schemas";
-import { generatedSessionMaterialsSchema, sessionMaterialsSchema } from "../types/delivery.schemas";
+import { generatedSessionMaterialsSchema, hybridMaterialsOutputSchema, sessionMaterialsSchema, synchronousMaterialsResponseSchema } from "../types/delivery.schemas";
+import { quizRepairRequest } from "../lib/session-quiz-repair";
 import { buildEnginePreparation, buildHybridSessionTemplate } from "../services/delivery-live-payload";
 import { deliveryReadiness, sessionMaterialInputHash } from "../services/delivery-readiness";
 import { renderDeliveryExport } from "../services/delivery-export";
@@ -33,6 +34,36 @@ test("la generación exige quizzes; leer materiales históricos conserva conteni
   assert.equal(deliveryReadiness(workspace.document, context).materialsReady, false);
   assert.ok(deliverySessionPreview(workspace, id, "participant").length);
   assert.match(materialIssues(workspace.document.plans[id], material, ["source"]).join(" "), /Faltan quizzes/);
+});
+
+test("el contrato estricto de OpenAI exige blockId y convierte null en ausencia al persistir", () => {
+  const { material } = documentFixture();
+  const schema = z.toJSONSchema(synchronousMaterialsResponseSchema, { io: "input", target: "draft-7" });
+  const assertRequired = (value: unknown) => {
+    if (Array.isArray(value)) {
+      value.forEach(assertRequired);
+    } else if (value && typeof value === "object") {
+      const node = value as { properties?: Record<string, unknown>; required?: string[]; additionalProperties?: boolean };
+      if (node.properties) {
+        assert.deepEqual([...(node.required ?? [])].sort(), Object.keys(node.properties).sort());
+        assert.equal(node.additionalProperties, false);
+      }
+      Object.values(node).forEach(assertRequired);
+    }
+  };
+  assertRequired(schema);
+  const response = {
+    ...material,
+    concepts: material.concepts.map(concept => ({ ...concept, blockId: null })),
+    slides: material.slides.map(slide => ({ ...slide, blockId: "block" })),
+  };
+  const decoded = synchronousMaterialsResponseSchema.parse(response);
+  assert.deepEqual(decoded.concepts, material.concepts);
+  assert.equal(decoded.slides[0].blockId, "block");
+  assert.equal(synchronousMaterialsResponseSchema.safeParse(material).success, false);
+  assert.equal(hybridMaterialsOutputSchema.safeParse(response).success, false);
+  response.quizzes = [{ ...material.quizzes![0], options: ["Sí", "No"] }];
+  assert.equal(quizRepairRequest(JSON.stringify(response), false)?.quiz.id, material.quizzes![0].id);
 });
 
 test("rechaza índice fuera de rango, opciones repetidas, límites e identidades duplicadas", () => {

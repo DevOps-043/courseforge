@@ -66,6 +66,23 @@ export const sessionMaterialsSchema = z.object({
   slides: z.array(z.object({ blockId: reference.optional(), title: text, points: z.array(text).min(1).max(6), notes: z.string().max(1800), sourceRefs: z.array(reference).min(1).max(20) }).strict()).min(1).max(40),
 }).strict();
 export const generatedSessionMaterialsSchema = sessionMaterialsSchema.extend({ documents: sessionDocumentsSchema, quizzes: completeQuizzesSchema });
+
+function omitNullBlockId<T extends { blockId: string | null }>(
+  { blockId, ...fields }: T,
+): Omit<T, "blockId"> & { blockId?: string } {
+  return blockId === null ? fields : { ...fields, blockId };
+}
+
+/** OpenAI exige declarar cada propiedad; null representa la ausencia de bloque en sesión. */
+export const synchronousMaterialsResponseSchema = generatedSessionMaterialsSchema.extend({
+  concepts: generatedSessionMaterialsSchema.shape.concepts.element.extend({
+    blockId: reference.nullable(),
+  }).transform(omitNullBlockId).array().min(1).max(30),
+  slides: generatedSessionMaterialsSchema.shape.slides.element.extend({
+    blockId: reference.nullable(),
+  }).transform(omitNullBlockId).array().min(1).max(40),
+});
+
 export const hybridPlanOutputSchema = sessionPlanSchema.required({ simulatedCase: true }).extend({
   blocks: sessionPlanSchema.shape.blocks.element.required().array().min(1).max(30),
 });

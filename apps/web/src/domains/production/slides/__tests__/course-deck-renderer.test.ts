@@ -6,8 +6,7 @@ import { buildVisibleSlideCopy } from "../agents/visible-copy-agent.service";
 import { isLikelyNarrationLeak } from "../content/slide-visible-content.service";
 import { createSlideSourceAllocator, type SlideSourcePack } from "../content/slide-source-pack.service";
 import {
-  generateCourseDeckWithCopySynthesisQualityGate,
-  generateCourseDeckWithQualityGate,
+  generateCourseDeck,
 } from "../generation/course-deck-generation-orchestrator.service";
 import { buildCourseDeckSpecFromComponent } from "../planning/course-deck-from-component.service";
 import { renderCourseDeckHtml } from "../render/html-deck-renderer.service";
@@ -325,7 +324,7 @@ describe("slide copy duplication regressions", () => {
     const deck = buildCourseDeckSpecFromComponent(params);
     const response = { slides: deck.slides.map((slide) => ({ id: slide.id, title: "Idea repetida", bullets: ["Contenido repetido"] })) };
     const prompts = mockProvider(t, [response, response, response, response]);
-    const result = await generateCourseDeckWithCopySynthesisQualityGate(params);
+    const result = await generateCourseDeck({ ...params, kind: "component" });
     assert.equal(prompts.length, 4);
     assert.equal(result.qaReport.status, "FAIL");
     assert.ok(result.qaReport.findings.some((finding) => finding.code === "duplicate_slide_copy"));
@@ -552,7 +551,8 @@ describe("SofLIA - Engine slide deck generation", () => {
   });
 
   it("records the synthesis stage while preserving explicitly supplied manual copy", async () => {
-    const result = await generateCourseDeckWithCopySynthesisQualityGate({
+    const result = await generateCourseDeck({
+      kind: "component",
       artifactId: "artifact-1",
       component: { content: {}, id: "component-1", type: "VIDEO_THEORETICAL" },
       input: {
@@ -1227,8 +1227,10 @@ describe("SofLIA - Engine slide deck generation", () => {
     assert.equal(report.findings.some((finding) => finding.code === "visible_avatar_narration"), true);
   });
 
-  it("runs generation as explicit stages and returns a QA report", () => {
-    const result = generateCourseDeckWithQualityGate({
+  it("runs generation as explicit stages and returns a QA report", async () => {
+    const result = await generateCourseDeck({
+      kind: "component",
+      synthesizeCopy: false,
       agentModels: {
         slideStrategy: {
           fallbackModel: "gemini-2.0-flash",

@@ -1,4 +1,3 @@
-import { APP_CONFIG } from "../../../../../config/app";
 import { authorizationUnavailableResponse } from "@/lib/server/authorization-unavailable-response";
 import { createHash, randomUUID } from "node:crypto";
 import { normalizeImportedSlideDesign } from "@/domains/production/slides/import/imported-slide-design.service";
@@ -32,13 +31,12 @@ import {
   PRODUCTION_PROVIDERS,
   PRODUCTION_QA_STATUSES,
 } from "@/domains/production/types/production.types";
-import { generateCourseDeckWithCopySynthesisQualityGate } from "@/domains/production/slides/generation/course-deck-generation-orchestrator.service";
+import { generateCourseDeck } from "@/domains/production/slides/generation/course-deck-generation-orchestrator.service";
 import { loadSlideSourcePack } from "@/domains/production/slides/data/slide-source-pack-loader.service";
 import {
   resolveSlideAgentModelConfig,
   resolveSlideAgentPromptConfig,
 } from "@/domains/production/slides/agents/slide-agent-prompt-resolver.service";
-import { renderCourseDeckHtml } from "@/domains/production/slides/render/html-deck-renderer.service";
 import { COURSE_DECK_EDITORIAL_VERSION } from "@/domains/production/slides/render/course-deck-editable-artifact.server";
 import { storeGeneratedCourseDeckEditorial } from "@/domains/production/slides/generation/course-deck-editorial-preparation.server";
 import {
@@ -46,7 +44,7 @@ import {
   slideDeckGenerateInputSchema,
   type CourseDeckSpec,
 } from "@/domains/production/slides/specs/course-deck.schema";
-import { summarizeCourseDeckQaErrors, validateCourseDeckQuality } from "@/domains/production/slides/validation/course-deck-qa.service";
+import type { CourseDeckQaReport } from "@/domains/production/slides/validation/course-deck-qa.service";
 import {
   planDeckVisualAssets,
   visualAssetPlanSummary,
@@ -535,8 +533,7 @@ export async function runSlideDeckGeneration(params: {
         jobType: PRODUCTION_JOB_TYPES.SLIDE_DECK_GENERATION,
         provider: PRODUCTION_PROVIDERS.SOFLIA_ENGINE_SLIDES,
       });
-  let failedQaReport: ReturnType<typeof validateCourseDeckQuality> | null = null;
-  let generationStages: unknown[] = [];
+  const diagnostics: { qaReport: CourseDeckQaReport | null; stages: unknown[] } = { qaReport: null, stages: [] };
 
   if (
     !forceRegenerate &&
@@ -589,150 +586,93 @@ export async function runSlideDeckGeneration(params: {
           organizationId: context.organizationId || "",
         })
       : null;
-    const deckGeneration = preparedDeckSpec
-      ? (() => {
-          const html = renderCourseDeckHtml(preparedDeckSpec);
-          const qaReport = validateCourseDeckQuality({
-            deckSpec: preparedDeckSpec,
-            html,
+    const { deckSpec, html, qaReport, stages, visuals: { backgroundVisuals, supportingVisuals } } = await generateCourseDeck(
+      preparedDeckSpec ? { kind: "prepared", deckSpec: preparedDeckSpec } : {
+        kind: "component",
+        importedDesign: selectedSlideTemplate?.importedDesign,
+        artifactId: authorizedComponent.artifactId,
+        agentModels,
+        agentPrompts,
+        component: {
+          ...authorizedComponent.component,
+          durationContract: context.videoDurationContract || undefined,
+          sourcePack,
+        },
+        input,
+      },
+      {
+        onQa: (report, stages) => {
+          diagnostics.qaReport = report;
+          diagnostics.stages = stages;
+        },
+        prepareSpec: async (generatedDeckSpec) => {
+          if (
+            !input.customSlides?.length &&
+            context.videoDurationContract &&
+            generatedDeckSpec.slides.length < context.videoDurationContract.minimumSlideCount
+          ) {
+            throw new Error(
+              `El deck produjo ${generatedDeckSpec.slides.length} diapositivas; el contrato requiere al menos ${context.videoDurationContract.minimumSlideCount}.`,
+            );
+          }
+          const deckSpecWithTemplateCandidate = selectedSlideTemplate
+            ? courseDeckSpecSchema.parse({
+                ...generatedDeckSpec,
+                importedDesign: selectedSlideTemplate.importedDesign,
+                slides: selectedSlideTemplate.importedDesign
+                  ? generatedDeckSpec.slides.map(slide => ({ ...slide, visualAssets: undefined })) : generatedDeckSpec.slides,
+                appearance: input.appearance,
+                designSystem: {
+                  ...generatedDeckSpec.designSystem,
+                  accent: selectedSlideTemplate.accent || generatedDeckSpec.designSystem.accent,
+                  accent2: selectedSlideTemplate.accent2 || generatedDeckSpec.designSystem.accent2,
+                  background: selectedSlideTemplate.background || generatedDeckSpec.designSystem.background,
+                  fontPairing: selectedSlideTemplate.fontPairing || generatedDeckSpec.designSystem.fontPairing,
+                  font: selectedSlideTemplate.font || generatedDeckSpec.designSystem.font,
+                  muted: selectedSlideTemplate.muted || generatedDeckSpec.designSystem.muted,
+                  surface: selectedSlideTemplate.surface || generatedDeckSpec.designSystem.surface,
+                  text: selectedSlideTemplate.text || generatedDeckSpec.designSystem.text,
+                  visualSlots: selectedSlideTemplate.visualSlots || generatedDeckSpec.designSystem.visualSlots,
+                  visualStyleGuide: selectedSlideTemplate.visualStyleGuide || generatedDeckSpec.designSystem.visualStyleGuide,
+                },
+              })
+            : courseDeckSpecSchema.parse({
+                ...generatedDeckSpec,
+                appearance: input.appearance,
+              });
+          return resolveDeckFontForRender({
+            admin: authorizedComponent.admin,
+            deckSpec: deckSpecWithTemplateCandidate,
+            organizationId: context.organizationId || "",
           });
-
-          return {
-            deckSpec: preparedDeckSpec,
-            html,
-            qaReport,
-            stages: [
-              {
-                durationMs: 0,
-                name: "deck_brief",
-                status: "success",
-                summary: "Spec preparado desde storyboard de produccion.",
-              },
-              {
-                durationMs: 0,
-                name: "slide_plan",
-                status: "success",
-                summary: `Se reutilizaron ${preparedDeckSpec.slides.length} slides preparadas.`,
-              },
-              {
-                durationMs: 0,
-                name: "chart_data",
-                status: "success",
-                summary: "Graficas resueltas desde el spec preparado.",
-              },
-              {
-                durationMs: 0,
-                name: "visual_direction",
-                status: "success",
-                summary: `Template ${preparedDeckSpec.template}.`,
-              },
-              {
-                durationMs: 0,
-                name: "html_render",
-                status: "success",
-                summary: "HTML renderizado desde spec preparado.",
-              },
-              {
-                durationMs: 0,
-                name: "quality_gate",
-                status: "success",
-                summary: `QA ${qaReport.status}.`,
-              },
-            ],
-          };
-        })()
-      : await generateCourseDeckWithCopySynthesisQualityGate({
-          importedDesign: selectedSlideTemplate?.importedDesign,
-          artifactId: authorizedComponent.artifactId,
-          agentModels,
-          agentPrompts,
-          component: {
-            ...authorizedComponent.component,
-            durationContract: context.videoDurationContract || undefined,
-            sourcePack,
-          },
-          input,
-        });
-    const { deckSpec: generatedDeckSpec, stages } = deckGeneration;
-    generationStages = stages;
-    failedQaReport = deckGeneration.qaReport;
-    if (
-      !input.customSlides?.length &&
-      context.videoDurationContract &&
-      generatedDeckSpec.slides.length < context.videoDurationContract.minimumSlideCount
-    ) {
-      throw new Error(
-        `El deck produjo ${generatedDeckSpec.slides.length} diapositivas; el contrato requiere al menos ${context.videoDurationContract.minimumSlideCount}.`,
-      );
-    }
-    const deckSpecWithTemplateCandidate = selectedSlideTemplate
-      ? courseDeckSpecSchema.parse({
-          ...generatedDeckSpec,
-          importedDesign: selectedSlideTemplate.importedDesign,
-          slides: selectedSlideTemplate.importedDesign
-            ? generatedDeckSpec.slides.map(slide => ({ ...slide, visualAssets: undefined })) : generatedDeckSpec.slides,
-          appearance: input.appearance,
-          designSystem: {
-            ...generatedDeckSpec.designSystem,
-            accent: selectedSlideTemplate.accent || generatedDeckSpec.designSystem.accent,
-            accent2: selectedSlideTemplate.accent2 || generatedDeckSpec.designSystem.accent2,
-            background: selectedSlideTemplate.background || generatedDeckSpec.designSystem.background,
-            fontPairing: selectedSlideTemplate.fontPairing || generatedDeckSpec.designSystem.fontPairing,
-            font: selectedSlideTemplate.font || generatedDeckSpec.designSystem.font,
-            muted: selectedSlideTemplate.muted || generatedDeckSpec.designSystem.muted,
-            surface: selectedSlideTemplate.surface || generatedDeckSpec.designSystem.surface,
-            text: selectedSlideTemplate.text || generatedDeckSpec.designSystem.text,
-            visualSlots: selectedSlideTemplate.visualSlots || generatedDeckSpec.designSystem.visualSlots,
-            visualStyleGuide: selectedSlideTemplate.visualStyleGuide || generatedDeckSpec.designSystem.visualStyleGuide,
-          },
-        })
-      : courseDeckSpecSchema.parse({
-          ...generatedDeckSpec,
-          appearance: input.appearance,
-        });
-    const deckSpecWithTemplate = await resolveDeckFontForRender({
-      admin: authorizedComponent.admin,
-      deckSpec: deckSpecWithTemplateCandidate,
-      organizationId: context.organizationId || "",
-    });
-    const structuralHtml = renderCourseDeckHtml(deckSpecWithTemplate);
-    failedQaReport = validateCourseDeckQuality({
-      deckSpec: deckSpecWithTemplate,
-      html: structuralHtml,
-    });
-    if (failedQaReport.status === "FAIL") {
-      throw new Error(`Deck ${APP_CONFIG.name} no paso QA estructural: ${summarizeCourseDeckQaErrors(failedQaReport)}`);
-    }
-    const plannedDeckSpec = planDeckVisualAssets({
-      deckSpec: deckSpecWithTemplate,
-      forceRegenerate: forceRegenerate && !appearanceOnly,
-    });
-    const backgroundVisuals = input.generateVisuals !== false
-      ? await generateSlideVisualAssets({
-          admin: authorizedComponent.admin,
-          context,
-          createdBy: params.createdBy,
-          deckSpec: plannedDeckSpec,
-          mode: "background",
-        })
-      : { deckSpec: plannedDeckSpec, generatedCount: 0, jobId: null };
-    const supportingVisuals = input.generateVisuals !== false
-      ? await generateSlideVisualAssets({
-          admin: authorizedComponent.admin,
-          context,
-          createdBy: params.createdBy,
-          deckSpec: backgroundVisuals.deckSpec,
-          mode: "supporting",
-        })
-      : { deckSpec: backgroundVisuals.deckSpec, generatedCount: 0, jobId: null };
-    const deckSpec = supportingVisuals.deckSpec;
-    const html = renderCourseDeckHtml(deckSpec);
-    const qaReport = validateCourseDeckQuality({ deckSpec, html });
-
-    if (qaReport.status === "FAIL") {
-      failedQaReport = qaReport;
-      throw new Error(`Deck ${APP_CONFIG.name} no paso QA: ${summarizeCourseDeckQaErrors(qaReport)}`);
-    }
+        },
+        addVisuals: async (deckSpecWithTemplate) => {
+          const plannedDeckSpec = planDeckVisualAssets({
+            deckSpec: deckSpecWithTemplate,
+            forceRegenerate: forceRegenerate && !appearanceOnly,
+          });
+          const backgroundVisuals = input.generateVisuals !== false
+            ? await generateSlideVisualAssets({
+                admin: authorizedComponent.admin,
+                context,
+                createdBy: params.createdBy,
+                deckSpec: plannedDeckSpec,
+                mode: "background",
+              })
+            : { deckSpec: plannedDeckSpec, generatedCount: 0, jobId: null };
+          const supportingVisuals = input.generateVisuals !== false
+            ? await generateSlideVisualAssets({
+                admin: authorizedComponent.admin,
+                context,
+                createdBy: params.createdBy,
+                deckSpec: backgroundVisuals.deckSpec,
+                mode: "supporting",
+              })
+            : { deckSpec: backgroundVisuals.deckSpec, generatedCount: 0, jobId: null };
+          return { deckSpec: supportingVisuals.deckSpec, backgroundVisuals, supportingVisuals };
+        },
+      },
+    );
 
     const basePath = deckBasePath(componentId);
     if (!context.organizationId) throw new Error("COURSE_DECK_EDITORIAL_TENANT_REQUIRED");
@@ -931,12 +871,12 @@ export async function runSlideDeckGeneration(params: {
       error,
       jobId: job.id,
       outputSnapshot: {
-        stages: generationStages,
+        stages: diagnostics.stages,
         copy_pipeline_version: SLIDE_COPY_PIPELINE_VERSION,
-        ...(failedQaReport ? {
-          qa_report: failedQaReport,
-          qa_status: failedQaReport.status,
-          slide_count: failedQaReport.summary.slideCount,
+        ...(diagnostics.qaReport ? {
+          qa_report: diagnostics.qaReport,
+          qa_status: diagnostics.qaReport.status,
+          slide_count: diagnostics.qaReport.summary.slideCount,
         } : {}),
       },
       supabase: authorizedComponent.admin,

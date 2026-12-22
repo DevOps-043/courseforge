@@ -1,5 +1,7 @@
 import { buildCourseDeckSpecFromComponent } from "../planning/course-deck-from-component.service";
-import { renderCourseDeckHtml } from "../render/html-deck-renderer.service";
+import { buildCourseDeckSpecFromSession, type SessionCourseDeckSpec, type SessionDeckSource } from "../planning/course-deck-from-session.service";
+import { compileCourseDeck } from "./compile-course-deck.service";
+import { APP_CONFIG } from "../../../../config/app";
 import { buildDeckBrief } from "../agents/deck-brief-agent.service";
 import { buildEvidencePack } from "../agents/lesson-evidence-agent.service";
 import {
@@ -19,10 +21,7 @@ import type {
 } from "../specs/course-deck.schema";
 import type { SlideSourcePack } from "../content/slide-source-pack.service";
 import type { VideoDurationContract } from "@/domains/video-duration/video-duration-policy";
-import {
-  validateCourseDeckQuality,
-  type CourseDeckQaReport,
-} from "../validation/course-deck-qa.service";
+import { summarizeCourseDeckQaErrors, type CourseDeckQaReport } from "../validation/course-deck-qa.service";
 
 export type CourseDeckGenerationStageId =
   | "deck_brief"
@@ -41,11 +40,11 @@ export interface CourseDeckGenerationStage {
   status: "SUCCEEDED";
 }
 
-export interface CourseDeckGenerationResult {
-  deckSpec: CourseDeckSpec;
+interface CourseDeckGenerationResult<TDeck, TStage = CourseDeckGenerationStage> {
+  deckSpec: TDeck;
   html: string;
   qaReport: CourseDeckQaReport;
-  stages: CourseDeckGenerationStage[];
+  stages: TStage[];
 }
 
 interface GenerateCourseDeckParams {
@@ -63,6 +62,38 @@ interface GenerateCourseDeckParams {
   };
   input: SlideDeckGenerateInput;
 }
+
+type SessionSource = SessionDeckSource & { kind: "session" };
+type ComponentSource = GenerateCourseDeckParams & { kind: "component"; synthesizeCopy?: boolean };
+type PreparedSource = { kind: "prepared"; deckSpec: CourseDeckSpec };
+
+interface PreparedStage {
+  durationMs: number;
+  name: CourseDeckGenerationStageId;
+  status: "success";
+  summary: string;
+}
+
+interface VisualJob {
+  generatedCount: number;
+  jobId: string | null;
+}
+
+interface AcademyVisuals {
+  deckSpec: CourseDeckSpec;
+  backgroundVisuals: VisualJob;
+  supportingVisuals: VisualJob;
+}
+
+interface AcademyDeckPreparation {
+  prepareSpec: (deckSpec: CourseDeckSpec) => Promise<CourseDeckSpec>;
+  addVisuals: (deckSpec: CourseDeckSpec) => Promise<AcademyVisuals>;
+  onQa: (report: CourseDeckQaReport, stages: AcademyResult["stages"]) => void;
+}
+
+type AcademyResult = CourseDeckGenerationResult<CourseDeckSpec, CourseDeckGenerationStage | PreparedStage> & {
+  visuals: AcademyVisuals;
+};
 
 function promptStageOutput(
   agentPrompts: SlideAgentPromptConfig | undefined,
@@ -148,9 +179,31 @@ function runStage<T>(
   return result.value;
 }
 
-export function generateCourseDeckWithQualityGate(
+function compilationStages(
   params: GenerateCourseDeckParams,
-): CourseDeckGenerationResult {
+  { html, qaReport, renderDurationMs, qaDurationMs }: ReturnType<typeof compileCourseDeck>,
+): CourseDeckGenerationStage[] {
+  return [{
+    durationMs: renderDurationMs,
+    id: "html_render",
+    output: {
+      htmlBytes: new TextEncoder().encode(html).length,
+      renderer: "soflia-engine-slides-v1",
+    },
+    status: "SUCCEEDED",
+  }, {
+    durationMs: qaDurationMs,
+    id: "quality_gate",
+    output: {
+      findingCount: qaReport.findings.length,
+      ...agentStageOutput(params, "qa"),
+      status: qaReport.status,
+    },
+    status: "SUCCEEDED",
+  }];
+}
+
+function planCourseDeckFromComponent(params: GenerateCourseDeckParams) {
   const stages: CourseDeckGenerationStage[] = [];
 
   const brief = runStage(stages, "deck_brief", () => {
@@ -253,47 +306,14 @@ export function generateCourseDeckWithQualityGate(
     };
   });
 
-  const html = runStage(stages, "html_render", () => {
-    const renderedHtml = renderCourseDeckHtml(deckSpec);
-
-    return {
-      output: {
-        htmlBytes: new TextEncoder().encode(renderedHtml).length,
-        renderer: "soflia-engine-slides-v1",
-      },
-      value: renderedHtml,
-    };
-  });
-
-  const qaReport = runStage(stages, "quality_gate", () => {
-    const report = validateCourseDeckQuality({ deckSpec, html });
-
-    return {
-      output: {
-        findingCount: report.findings.length,
-        ...agentStageOutput(params, "qa"),
-        status: report.status,
-      },
-      value: report,
-    };
-  });
-
-  return {
-    deckSpec,
-    html,
-    qaReport,
-    stages,
-  };
+  return { deckSpec, stages };
 }
 
-/**
- * Production path: build the auditable deterministic draft first, then let the
- * configured visible-copy agent synthesize compact, source-backed copy.
- */
-export async function generateCourseDeckWithCopySynthesisQualityGate(
+/** Aplica la síntesis de texto al plan de Academy y conserva su trazabilidad. */
+async function synthesizeCourseDeckCopy(
   params: GenerateCourseDeckParams,
-): Promise<CourseDeckGenerationResult> {
-  const draft = generateCourseDeckWithQualityGate(params);
+  draft: ReturnType<typeof planCourseDeckFromComponent>,
+) {
   const startedAt = Date.now();
   const synthesis = params.input.customSlides?.length
     ? {
@@ -337,52 +357,86 @@ export async function generateCourseDeckWithCopySynthesisQualityGate(
     usedFallback: deterministicFallback,
     warningPresent: Boolean(synthesis.trace.warning),
   });
-  const html = renderCourseDeckHtml(synthesis.deckSpec);
-  const qaReport = validateCourseDeckQuality({ deckSpec: synthesis.deckSpec, html });
-  const retainedStages = draft.stages.filter((stage) =>
-    stage.id !== "html_render" && stage.id !== "quality_gate",
-  );
+  draft.stages.push({
+    durationMs: Date.now() - startedAt,
+    id: "visible_copy_synthesis",
+    output: {
+      ...agentStageOutput(params, "visibleCopy"),
+      appliedSlideCount: synthesis.trace.appliedSlideCount,
+      batches: synthesis.trace.batches,
+      executionMode: manualCopy ? "MANUAL" : deterministicFallback ? "DETERMINISTIC_FALLBACK" : "MODEL",
+      model: synthesis.trace.model,
+      modelExecuted,
+      provider: synthesis.trace.provider,
+      warning: synthesis.trace.warning,
+    },
+    status: "SUCCEEDED",
+  });
+  return { deckSpec: synthesis.deckSpec, stages: draft.stages };
+}
 
+function preparedStages(deckSpec: CourseDeckSpec, qaReport: CourseDeckQaReport): PreparedStage[] {
+  const stages: Array<[CourseDeckGenerationStageId, string]> = [
+    ["deck_brief", "Spec preparado desde storyboard de produccion."],
+    ["slide_plan", `Se reutilizaron ${deckSpec.slides.length} slides preparadas.`],
+    ["chart_data", "Graficas resueltas desde el spec preparado."],
+    ["visual_direction", `Template ${deckSpec.template}.`],
+    ["html_render", "HTML renderizado desde spec preparado."],
+    ["quality_gate", `QA ${qaReport.status}.`],
+  ];
+  return stages.map(([name, summary]) => ({ durationMs: 0, name, status: "success", summary }));
+}
+
+async function planCourseDeck(source: SessionSource | ComponentSource | PreparedSource) {
+  switch (source.kind) {
+    case "session":
+      return { deckSpec: buildCourseDeckSpecFromSession(source), stages: [] };
+    case "prepared":
+      return { deckSpec: source.deckSpec, stages: [] };
+    case "component": {
+      const draft = planCourseDeckFromComponent(source);
+      return source.synthesizeCopy === false ? draft : synthesizeCourseDeckCopy(source, draft);
+    }
+  }
+}
+
+/** Crea el deck desde el origen autorizado que entrega cada consumidor. */
+export function generateCourseDeck(source: SessionSource): Promise<CourseDeckGenerationResult<SessionCourseDeckSpec, never>>;
+export function generateCourseDeck(source: ComponentSource): Promise<CourseDeckGenerationResult<CourseDeckSpec>>;
+export function generateCourseDeck(source: ComponentSource | PreparedSource, academy: AcademyDeckPreparation): Promise<AcademyResult>;
+export async function generateCourseDeck(
+  source: SessionSource | ComponentSource | PreparedSource,
+  academy?: AcademyDeckPreparation,
+): Promise<CourseDeckGenerationResult<SessionCourseDeckSpec | CourseDeckSpec, CourseDeckGenerationStage | PreparedStage> & {
+  visuals?: AcademyVisuals;
+}> {
+  const { deckSpec, stages: planningStages } = await planCourseDeck(source);
+  const initial = compileCourseDeck(deckSpec);
+  const stages = source.kind === "component"
+    ? [...planningStages, ...compilationStages(source, initial)]
+    : source.kind === "prepared" ? preparedStages(source.deckSpec, initial.qaReport) : [];
+  if (!academy || !("materialComponentId" in deckSpec)) {
+    return { deckSpec, html: initial.html, qaReport: initial.qaReport, stages };
+  }
+
+  academy.onQa(initial.qaReport, stages);
+  const prepared = await academy.prepareSpec(deckSpec);
+  const structural = compileCourseDeck(prepared);
+  academy.onQa(structural.qaReport, stages);
+  if (structural.qaReport.status === "FAIL") {
+    throw new Error(`Deck ${APP_CONFIG.name} no paso QA estructural: ${summarizeCourseDeckQaErrors(structural.qaReport)}`);
+  }
+  const visuals = await academy.addVisuals(prepared);
+  const result = compileCourseDeck(visuals.deckSpec);
+  if (result.qaReport.status === "FAIL") {
+    academy.onQa(result.qaReport, stages);
+    throw new Error(`Deck ${APP_CONFIG.name} no paso QA: ${summarizeCourseDeckQaErrors(result.qaReport)}`);
+  }
   return {
-    deckSpec: synthesis.deckSpec,
-    html,
-    qaReport,
-    stages: [
-      ...retainedStages,
-      {
-        durationMs: Date.now() - startedAt,
-        id: "visible_copy_synthesis",
-        output: {
-          ...agentStageOutput(params, "visibleCopy"),
-          appliedSlideCount: synthesis.trace.appliedSlideCount,
-          batches: synthesis.trace.batches,
-          executionMode: manualCopy ? "MANUAL" : deterministicFallback ? "DETERMINISTIC_FALLBACK" : "MODEL",
-          model: synthesis.trace.model,
-          modelExecuted,
-          provider: synthesis.trace.provider,
-          warning: synthesis.trace.warning,
-        },
-        status: "SUCCEEDED",
-      },
-      {
-        durationMs: 0,
-        id: "html_render",
-        output: {
-          htmlBytes: new TextEncoder().encode(html).length,
-          renderer: "soflia-engine-slides-v1",
-        },
-        status: "SUCCEEDED",
-      },
-      {
-        durationMs: 0,
-        id: "quality_gate",
-        output: {
-          findingCount: qaReport.findings.length,
-          ...agentStageOutput(params, "qa"),
-          status: qaReport.status,
-        },
-        status: "SUCCEEDED",
-      },
-    ],
+    deckSpec: visuals.deckSpec,
+    html: result.html,
+    qaReport: result.qaReport,
+    stages,
+    visuals,
   };
 }

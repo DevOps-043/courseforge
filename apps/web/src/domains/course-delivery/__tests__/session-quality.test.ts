@@ -38,7 +38,7 @@ test("agenda de 60 minutos limita fragmentación, logística, tareas y cierre", 
   assert.match(check(), /tres o cuatro/);
 });
 
-test("los defectos se muestran al editor y bloquean Hub sin modificar el borrador", () => {
+test("los defectos se muestran al editor y bloquean Hub sin modificar el borrador", async () => {
   const { workspace, material, session, plan, id, context } = hybridDocumentFixture();
   const check = () => sessionReviewIssues(workspace.document, session, material).join(" ");
   assert.equal(check(), "");
@@ -55,7 +55,7 @@ test("los defectos se muestran al editor y bloquean Hub sin modificar el borrado
   assert.ok(!("qa_metadata" in review.content_payload));
   assert.doesNotMatch(JSON.stringify(review.qa_metadata), /Áurea|s3-conexion/);
   assert.throws(() => buildHybridSessionTemplate(workspace, id, context), /identificadores/);
-  assert.throws(() => buildSessionDeck(workspace, id), /avisos internos/);
+  await assert.rejects(() => buildSessionDeck(workspace, id), /avisos internos/);
   for (const audience of ["participant", "facilitator", "presentation"] as const) {
     const preview = JSON.stringify(deliverySessionPreview(workspace, id, audience));
     assert.doesNotMatch(preview, /s3-conexion|adelantar el bloque|Requiere revisión|facilitator_only|Pendiente/);

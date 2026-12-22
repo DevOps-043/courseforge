@@ -221,7 +221,13 @@ function validateTextDensity(
         slideId: slide.id,
       });
     }
-    if (bodyItems.some((item) => item.length > budget.maxBodyItemCharacters)) {
+    const session = Boolean(deckSpec.sessionId);
+    const longBodyItem = slide.bodyBlocks.some((block) => {
+      if (block.kind === "bullets") return block.items?.some(item => item.length > budget.maxBodyItemCharacters);
+      const limit = session && block.kind === "paragraph" ? budget.maxBodyCharacters : budget.maxBodyItemCharacters;
+      return (block.text?.length ?? 0) > limit;
+    });
+    if (longBodyItem) {
       pushFinding(findings, {
         code: "long_slide_point",
         message: "Un punto visible excede el presupuesto de lectura rapida.",
@@ -230,7 +236,8 @@ function validateTextDensity(
       });
     }
 
-    if (slideTextLength > MAX_BLOCKING_SLIDE_TEXT_CHARS) {
+    if (slideTextLength > MAX_BLOCKING_SLIDE_TEXT_CHARS ||
+        (session && bodyItems.join(" ").length > budget.maxBodyCharacters)) {
       pushFinding(findings, {
         code: "excessive_slide_text",
         message: "La slide concentra demasiado texto para una presentacion visual.",
