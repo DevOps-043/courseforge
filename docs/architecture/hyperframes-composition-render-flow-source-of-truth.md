@@ -7,6 +7,21 @@ Alcance: editor nativo, documento versionado, previews, snapshots ZIP, entrega d
 
 ## 1. Regla de mantenimiento
 
+### Generación de lecciones largas con HeyGen (2026-12-22)
+
+En HeyGen Studio, elegir una modalidad para las pendientes selecciona únicamente
+las escenas visibles sin configurar. El botón de generación muestra la cantidad
+que se enviará y conserva la confirmación con la cotización.
+
+En video completo de curso se divide la narración en partes de hasta 5000
+caracteres. Las respuestas de Starfish se guardan progresivamente en el trabajo.
+El worker descarga desde los hosts permitidos, concatena con FFmpeg de Remotion
+y desplaza los tiempos de palabras. Un solo WAV alimenta el video de avatar.
+El límite de entrada de audio es de 600 segundos. Los trabajos fallidos pueden
+recuperar las partes mientras las URL del proveedor sean válidas.
+[Diseño y pruebas](../../openspec/changes/repair-heygen-lesson-generation/reports/verification.md).
+
+
 ### Motores de avatar y cotización de HeyGen (2026-12-22)
 
 Producción, HeyGen Studio y automatización permiten elegir Avatar IV, Avatar V,

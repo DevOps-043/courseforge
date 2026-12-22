@@ -788,6 +788,7 @@ export class HeygenRepository {
     jobId: string;
     outputSnapshot?: Record<string, unknown> | null;
     speech: HeygenGeneratedSpeech;
+    parts?: HeygenGeneratedSpeech[];
   }) {
     const now = new Date().toISOString();
     const { data, error } = await this.supabase
@@ -795,7 +796,14 @@ export class HeygenRepository {
       .update({
         output_snapshot: {
           ...(params.outputSnapshot || {}),
-          speech_checkpoint: {
+          speech_checkpoint: params.parts ? {
+            parts: params.parts.map((part) => ({
+              audio_url: part.audioUrl,
+              duration_seconds: part.durationSeconds,
+              provider_request_id: part.requestId,
+              word_timestamps: part.wordTimestamps,
+            })),
+          } : {
             audio_url: params.speech.audioUrl,
             duration_seconds: params.speech.durationSeconds,
             generated_at: now,

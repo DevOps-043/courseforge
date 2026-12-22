@@ -13,6 +13,7 @@ import {
 } from "../../types/production.types";
 import { HeygenApiError, HeygenClient } from "./heygen.client";
 import { HeygenRepository } from "./heygen.repository";
+import { splitHeygenNarration } from "./heygen-long-speech.server";
 import { buildHeygenScriptFromComponent } from "./heygen-script-builder";
 import {
   assertHeygenTextInputWithinLimits,
@@ -291,10 +292,6 @@ export class HeygenVideoService {
       componentType: params.componentType,
       fallbackTitle: params.fallbackTitle,
     });
-    assertHeygenTextInputWithinLimits({
-      label: "El guion consolidado",
-      text: script.scriptText,
-    });
     const avatar = await this.repository.getAvatarPresetForGeneration({
       organizationId: params.organizationId,
       presetId: params.options.avatarPresetId,
@@ -498,18 +495,19 @@ export class HeygenVideoService {
     speechOptions: Pick<HeygenAvatarVideoGenerationOptions, "locale" | "speed">;
     voiceProviderId: string;
   }) {
+    const texts = splitHeygenNarration(params.scriptText);
+    const generateSpeech = (text: string) => this.client.generateSpeech({
+      input_type: "text",
+      locale: params.speechOptions.locale,
+      speed: params.speechOptions.speed || 1,
+      text,
+      voice_id: params.voiceProviderId,
+    });
+    if (texts.length > 1) {
+      return this.audioImportService.resolveLongVoice({ ...params, texts, generateSpeech });
+    }
     return this.audioImportService.resolveVoiceAsset({
-      createdBy: params.createdBy,
-      generateSpeech: () => this.client.generateSpeech({
-        input_type: "text",
-        locale: params.speechOptions.locale,
-        speed: params.speechOptions.speed || 1,
-        text: params.scriptText,
-        voice_id: params.voiceProviderId,
-      }),
-      job: params.job,
-      scriptHash: params.scriptHash,
-      voiceProviderId: params.voiceProviderId,
+      ...params, generateSpeech: () => generateSpeech(params.scriptText),
     });
   }
 

@@ -16,7 +16,8 @@ import {
 } from "../heygen-scenes.service";
 import { resetGeneratedSceneAssets } from "../heygen-scene-assets";
 import { getHeygenTransparencyError } from "../heygen-transparency";
-import { buildSceneGenerateAllPlan } from "../heygen-scene-generation-policy";
+import { splitHeygenNarration, joinHeygenSpeech } from "../heygen-long-speech.server";
+import { configurePendingScenes, buildSceneGenerateAllPlan } from "../heygen-scene-generation-policy";
 import { estimateHeygenGenerationQuote, estimateHeygenSceneGenerationQuote } from "../heygen-cost.service";
 import {
   estimateHeygenAvatarGenerationBudget,
@@ -920,5 +921,51 @@ describe("HeyGen scene generation contract", () => {
     });
 
     assert.equal(readiness.complete, true);
+  });
+});
+
+describe("Generación de lecciones largas", () => {
+  it("configura y selecciona las 18 pendientes sin repetir medios ni reactivar eliminadas", () => {
+    const scenes = [
+      { id: "1", expected_media_mode: "voice_only" as const },
+      { id: "2", expected_media_mode: "avatar" as const },
+      ...Array.from({ length: 18 }, (_, index) => ({ id: String(index + 3) })),
+      { id: "21", deleted: true },
+      { id: "22", expected_media_mode: "none" as const },
+    ];
+    const { clips, ids } = configurePendingScenes(scenes, "avatar");
+    assert.equal(ids.length, 18);
+    assert.deepEqual(buildSceneGenerateAllPlan(clips, ids), { avatarClipIds: ids, voiceOnlyClipIds: [] });
+    assert.deepEqual(clips.slice(0, 2), scenes.slice(0, 2));
+    assert.deepEqual(clips.slice(-2), scenes.slice(-2));
+  });
+
+  it("conserva la narración de 6137 caracteres y acota cada solicitud", () => {
+    const text = "a".repeat(3400) + ". " + "b".repeat(2735);
+    const parts = splitHeygenNarration(text);
+    assert.equal(parts.length, 2);
+    assert.ok(parts.every((part) => part.length <= 5000));
+    assert.equal(parts.join(" "), text);
+  });
+
+  it("concatena con FFmpeg dos pistas PCM en orden en un único WAV", async () => {
+    const wav = Buffer.alloc(44 + 4800);
+    wav.write("RIFF");
+    wav.writeUInt32LE(wav.length - 8, 4);
+    wav.write("WAVEfmt ", 8);
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(24000, 24);
+    wav.writeUInt32LE(48000, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write("data", 36);
+    wav.writeUInt32LE(4800, 40);
+    const joined = await joinHeygenSpeech(2, async (index) => ({
+      extension: "wav", buffer: Buffer.from(wav).fill(index + 1, 44),
+    }));
+    const start = joined.indexOf("data", 12) + 8;
+    assert.deepEqual(joined.subarray(start), Buffer.concat([Buffer.alloc(4800, 1), Buffer.alloc(4800, 2)]));
   });
 });

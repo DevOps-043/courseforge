@@ -38,6 +38,7 @@ import {
   buildSceneGenerateAllPlan,
   sceneSupportsGenerationTarget,
   selectSceneIdsForGeneration,
+  configurePendingScenes,
 } from "@/domains/production/providers/heygen/heygen-scene-generation-policy";
 import {
   estimateHeygenGenerationQuote,
@@ -372,7 +373,7 @@ export default function HeygenStudioClient({
     }
   }, []);
 
-  const loadLatestJob = useCallback(async () => {
+  const loadLatestJob = useCallback(async (fullVideoOnly = false) => {
     if (!componentId) return;
 
     try {
@@ -389,6 +390,7 @@ export default function HeygenStudioClient({
       const latestJob = payload.data?.latestJob as LatestJob | null;
       const asset = payload.data?.asset as HeygenAsset | null;
       const voiceAsset = payload.data?.voiceAsset as CurrentJob["voiceAsset"] | null;
+      if (fullVideoOnly && latestJob?.jobType !== "HEYGEN_AVATAR_VIDEO") return;
       if (latestJob) {
         const providerFailure = readProviderFailure(latestJob.providerError);
         setCurrentJob({
@@ -677,11 +679,12 @@ export default function HeygenStudioClient({
       if (response.status === 202 && payload.data?.submissionStatus === "QUEUED") {
         setCurrentJob({ jobId: "", providerJobId: null, status: "QUEUED" });
         toast.info("Generacion en cola. El envio a HeyGen continuara en segundo plano.");
-        for (let attempt = 0; attempt < 5; attempt += 1) {
-          await wait(1_000);
-          const latestJob = await loadLatestJob();
-          if (latestJob) break;
+        for (let attempt = 0; attempt < 10; attempt += 1) {
+          await wait(1_500);
+          const latestJob = await loadLatestJob(true);
+          if (latestJob && (latestJob.jobId !== currentJob?.jobId || latestJob.status !== "FAILED")) return;
         }
+        setErrorMessage("No se pudo confirmar un trabajo nuevo de video completo. Revisa el último trabajo antes de volver a enviar.");
         return;
       }
 
@@ -1245,6 +1248,13 @@ export default function HeygenStudioClient({
   const isSceneMode = isCourseContext && avatarGenerationMode === "scene_clips";
   const isVoiceoverMode = avatarGenerationMode === "voiceover";
   const visibleSceneClips = sceneClips.filter((clip) => !clip.deleted);
+  const pendingSceneCount = visibleSceneClips.filter((clip) => !clip.expected_media_mode).length;
+  const configurePending = (mode: "avatar" | "voice_only") => {
+    const { clips, ids } = configurePendingScenes(sceneClips, mode);
+    setSceneSaveResult(null);
+    setSceneClips(clips);
+    setSelectedSceneClipIds(ids);
+  };
   const resettableSceneClipIds = visibleSceneClips.flatMap((clip) => (
     hasGeneratedSceneAssets(clip, voiceClips.find((voice) => voice.clip_id === clip.id))
       ? [clip.id]
@@ -1611,6 +1621,23 @@ export default function HeygenStudioClient({
                   </button>
                 </div>
               </div>
+
+              {pendingSceneCount > 0 && (
+                <div className="flex flex-wrap items-center gap-3 text-sm">
+                  <span>{pendingSceneCount} de {visibleSceneClips.length} escenas sin modalidad. Configurar y seleccionar las pendientes</span>
+                  {(["avatar", "voice_only"] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      disabled={isSavingSceneClips || isGeneratingClips || isLoadingScenes || isRecoveringHistoricalAssets}
+                      onClick={() => configurePending(mode)}
+                      className="rounded-xl border border-gray-300 px-3 py-2 font-semibold disabled:opacity-60 dark:border-white/20"
+                    >
+                      {mode === "avatar" ? "Avatar y voz" : "Solo voz"}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <div role={sceneSaveResult?.kind === "error" ? "alert" : "status"} aria-live="polite" className="text-sm">
                 {isSavingSceneClips ? (
@@ -2051,7 +2078,7 @@ export default function HeygenStudioClient({
                   className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-500/15 transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {sceneGenerationTarget === "all" ? <Loader2 size={16} className="animate-spin" /> : <Layers3 size={16} />}
-                  Generar todo
+                  Generar selección ({sceneGenerationQuote.plan.avatarClipIds.length + sceneGenerationQuote.plan.voiceOnlyClipIds.length})
                 </button>
                 <button
                   type="button"

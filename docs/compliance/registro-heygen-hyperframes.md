@@ -24,6 +24,11 @@ forma legible al artefacto distribuido.
 
 ## Hechos de implementación verificados
 
+- El video completo con narración larga utiliza FFmpeg de Remotion en las
+  funciones de video y automatización. El estado parcial de locución queda
+  fuera de la respuesta del último trabajo. [Alcance y verificación](../../openspec/changes/repair-heygen-lesson-generation/reports/verification.md).
+
+
 - Avatar 6 y Avatar 6 Turbo se solicitan mediante el contrato existente de
   HeyGen v3. El cambio usa el catálogo y la conexión de cada organización.
   La disponibilidad efectiva y los cargos se verifican con la cuenta de
