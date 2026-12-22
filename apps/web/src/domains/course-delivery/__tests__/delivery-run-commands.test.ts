@@ -94,7 +94,7 @@ test("reanudar vuelve a encolar pendientes, en pausa, fallidas o con lease venci
     const run = harness(row);
     assert.deepEqual(plain(await run.command("RESUME")), { runId: RUN });
     assert.deepEqual(plain(run.calls[1].update), { status: "QUEUED", lease_token: null, lease_expires_at: null, last_error: null });
-    assert.deepEqual(run.calls[1].filters, [`id=${RUN}`, `status=${status}`, "expected_revision=3"]);
+    assert.deepEqual(run.calls[1].filters, [`id=${RUN}`, `status=${status}`, "expected_revision=3", ...(status === "RUNNING" ? ["lease_expires_at=2000-01-01T00:00:00Z"] : [])]);
     assert.deepEqual(run.dispatched, [RUN]);
   }
 });

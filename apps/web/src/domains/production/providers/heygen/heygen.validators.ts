@@ -1,5 +1,19 @@
+import { HEYGEN_AVATAR_ENGINES, isHeygenAvatar6, type HeygenAvatarVideoEngine, type HeygenAvatarVideoResolution } from "./heygen.types";
 import { z } from "zod";
 import { sceneVisualPlanSchema } from "../../composition-editor/composition-narrative.types";
+
+export function validateHeygenAvatarResolution(
+  request: { engine: HeygenAvatarVideoEngine; resolution: HeygenAvatarVideoResolution },
+  context: z.RefinementCtx,
+) {
+  if (isHeygenAvatar6(request.engine) && request.resolution !== "1080p") {
+    context.addIssue({
+      code: "custom",
+      path: ["resolution"],
+      message: "Selecciona 1080p para generar con Avatar 6 o Avatar 6 Turbo.",
+    });
+  }
+}
 
 const heygenBackgroundSchema = z
   .object({
@@ -32,7 +46,7 @@ export const heygenGenerateVideoRequestSchema = z
     brandGlossaryId: z.string().trim().min(1).max(255).optional(),
     callbackUrl: z.string().url().optional(),
     componentId: z.string().uuid(),
-    engine: z.enum(["avatar_iv", "avatar_v"]).default("avatar_iv"),
+    engine: z.enum(HEYGEN_AVATAR_ENGINES).default("avatar_iv"),
     outputFormat: z.enum(["mp4", "webm"]).default("mp4"),
     folderId: z.string().trim().min(1).max(255).optional(),
     locale: z.string().trim().min(2).max(35).optional(),
@@ -45,7 +59,8 @@ export const heygenGenerateVideoRequestSchema = z
     volume: z.number().min(0).max(1).default(1),
     voicePresetId: z.string().uuid().optional(),
   })
-  .strict();
+  .strict()
+  .superRefine(validateHeygenAvatarResolution);
 
 export const heygenGenerateVoiceoverRequestSchema = z
   .object({
@@ -140,7 +155,7 @@ export const heygenGenerateClipsRequestSchema = z
     clipIds: z.array(z.string().trim().min(1)).min(1),
     clips: z.array(heygenEditableAvatarClipSchema),
     componentId: z.string().uuid(),
-    engine: z.enum(["avatar_iv", "avatar_v"]).default("avatar_iv"),
+    engine: z.enum(HEYGEN_AVATAR_ENGINES).default("avatar_iv"),
     generationTarget: z.enum(["avatar", "voice_only"]),
     folderId: z.string().trim().min(1).max(255).optional(),
     locale: z.string().trim().min(2).max(35).optional(),
@@ -156,6 +171,7 @@ export const heygenGenerateClipsRequestSchema = z
   })
   .strict()
   .superRefine((request, context) => {
+    if (request.generationTarget === "avatar") validateHeygenAvatarResolution(request, context);
     const selectedIds = new Set(request.clipIds);
     request.clips.forEach((clip, index) => {
       if (selectedIds.has(clip.id) && !clip.deleted && !clip.script_text) {

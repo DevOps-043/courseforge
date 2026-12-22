@@ -7,6 +7,21 @@ Alcance: editor nativo, documento versionado, previews, snapshots ZIP, entrega d
 
 ## 1. Regla de mantenimiento
 
+### Motores de avatar y cotización de HeyGen (2026-12-22)
+
+Producción, HeyGen Studio y automatización permiten elegir Avatar IV, Avatar V,
+Avatar 6 (Pro) y Avatar 6 Turbo. Avatar IV sigue como valor inicial. Los motores
+nuevos usan 1080p y se envían como `heygen-avatar-6` y `heygen-avatar-6-turbo`
+en `POST /v3/videos`. Si el catálogo declara motores incompatibles, el servidor
+rechaza la selección. Para registros sin lista, HeyGen decide la compatibilidad.
+
+La cotización y el control de saldo de escenas comparten las tarifas públicas
+de la API. Para Avatar IV se usa el tipo del avatar de cada escena. El control
+de saldo conserva un margen del 10 %, usa la duración de la voz reutilizable
+cuando está disponible y sólo suma Starfish si necesita locución nueva.
+El motor de avatar se aplica al clip que luego consume la composición.
+[Diseño y evidencia](../../openspec/changes/enable-heygen-avatar-6/design.md).
+
 ### Consumidor de integridad en Netlify (2026-12-12)
 
 La importación cloud TUS encola integridad al completar el render, pero su estado

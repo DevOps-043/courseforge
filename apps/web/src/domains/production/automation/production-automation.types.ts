@@ -1,3 +1,4 @@
+import type { HeygenAvatarVideoEngine } from "../providers/heygen/heygen.types";
 import type { ComponentType, MaterialAssets, StoryboardItem } from "@/domains/materials/types/materials.types";
 
 export const PRODUCTION_RUN_STATUSES = [
@@ -42,7 +43,7 @@ export interface ProductionAvatarConfiguration {
   aspectRatio: "16:9" | "9:16";
   avatarPresetId: string;
   caption: boolean;
-  engine: "avatar_iv" | "avatar_v";
+  engine: HeygenAvatarVideoEngine;
   generationMode: "scene_clips" | "single_video";
   outputFormat: "mp4" | "webm";
   resolution: "720p" | "1080p" | "4k";

@@ -1,15 +1,37 @@
+import { buildSceneGenerateAllPlan } from "./heygen-scene-generation-policy";
+import type { HeygenAvatarVideoEngine } from "./heygen.types";
+
+// Tarifas API self-serve por minuto o su equivalente en segundos.
+const AVATAR_API_RATES = {
+  avatarIvPhoto: { usd: 2.31, credits: 46 },
+  avatarIvTwinOrStudio: { usd: 4.83, credits: 97 },
+  avatar_v: { usd: 7.20, credits: 144 },
+  "heygen-avatar-6": { usd: 6, credits: 120 },
+  "heygen-avatar-6-turbo": { usd: 3, credits: 60 },
+} as const;
+export const HEYGEN_STARFISH_API_RATE = { usd: 0.12, credits: 2 } as const;
+
+export function getHeygenAvatarApiRate(engine: HeygenAvatarVideoEngine, avatarType?: string | null) {
+  if (engine === "avatar_iv") {
+    return avatarType?.toLowerCase().includes("photo")
+      ? AVATAR_API_RATES.avatarIvPhoto
+      : AVATAR_API_RATES.avatarIvTwinOrStudio;
+  }
+  return AVATAR_API_RATES[engine];
+}
+
 export const HEYGEN_PUBLIC_RATES_USD = {
   aiClippingPerClip: 0.15,
-  avatarIvDigitalTwinPerSecond: 0.0667,
-  avatarIvPhotoPerSecond: 0.05,
-  avatarVPerSecond: 0.0667,
+  avatarIvDigitalTwinPerSecond: AVATAR_API_RATES.avatarIvTwinOrStudio.usd / 60,
+  avatarIvPhotoPerSecond: AVATAR_API_RATES.avatarIvPhoto.usd / 60,
+  avatarVPerSecond: AVATAR_API_RATES.avatar_v.usd / 60,
   fillerRemovalPerSecond: 0.01,
   hyperframes1080p30PerMinute: 0.1,
   lipsyncPrecisionPerSecond: 0.0667,
   lipsyncSpeedPerSecond: 0.0333,
   translationPrecisionPerSecond: 0.0667,
   translationSpeedPerSecond: 0.0333,
-  ttsPerSecond: 0.000667,
+  ttsPerSecond: HEYGEN_STARFISH_API_RATE.usd / 60,
   videoAgentPerSecond: 0.0333,
 } as const;
 
@@ -36,6 +58,7 @@ export interface HeygenSceneGenerationQuote {
 }
 
 type HeygenQuotableScene = {
+  avatar_preset_id?: string;
   deleted?: boolean;
   expected_media_mode?: "avatar" | "voice_only" | "none";
   id: string;
@@ -48,9 +71,9 @@ type HeygenQuotableScene = {
  */
 export function estimateHeygenSceneGenerationQuote(params: {
   avatarType?: string | null;
+  avatarTypesByPreset?: ReadonlyMap<string, string | null | undefined>;
   clips: HeygenQuotableScene[];
-  engine: "avatar_iv" | "avatar_v";
-  resolution?: "720p" | "1080p" | "4k";
+  engine: HeygenAvatarVideoEngine;
   selectedClipIds: readonly string[];
   speed?: number;
 }): HeygenSceneGenerationQuote {
@@ -63,14 +86,15 @@ export function estimateHeygenSceneGenerationQuote(params: {
     .filter((clip) => !clip.script_text.trim())
     .map((clip) => clip.id);
   const ignoredClipIds = params.selectedClipIds.filter((id) => !billableIds.has(id));
-  const avatar = estimateHeygenGenerationQuote({
-    avatarType: params.avatarType,
+  const avatar = combineQuotes(...avatarClips.map((clip) => estimateHeygenGenerationQuote({
+    avatarType: clip.avatar_preset_id
+      ? params.avatarTypesByPreset?.get(clip.avatar_preset_id) ?? params.avatarType
+      : params.avatarType,
     engine: params.engine,
     includeSpeech: true,
-    resolution: params.resolution,
-    scripts: avatarClips.map((clip) => clip.script_text),
+    scripts: [clip.script_text],
     speed: params.speed,
-  });
+  })));
   const voiceOnly = estimateHeygenGenerationQuote({
     includeSpeech: true,
     scripts: voiceOnlyClips.map((clip) => clip.script_text),
@@ -94,28 +118,18 @@ export function estimateHeygenSceneGenerationQuote(params: {
  */
 export function estimateHeygenGenerationQuote(params: {
   avatarType?: string | null;
-  engine?: "avatar_iv" | "avatar_v";
+  durationSeconds?: number | null;
+  engine?: HeygenAvatarVideoEngine;
   includeSpeech: boolean;
-  resolution?: "720p" | "1080p" | "4k";
   scripts: string[];
   speed?: number;
 }): HeygenGenerationQuote {
-  const speed = Math.max(0.5, params.speed || 1);
-  const durationSeconds = Math.ceil(params.scripts.reduce((total, script) => {
-    const words = script.trim().split(/\s+/).filter(Boolean).length;
-    if (words === 0) return total;
-    return total + Math.max(1, (words / NARRATION_WORDS_PER_MINUTE) * 60 / speed);
-  }, 0));
-  const avatarType = (params.avatarType || "").toLowerCase();
-  const isPhotoAvatar = avatarType.includes("photo");
-  const is4k = params.resolution === "4k";
-  // HeyGen publishes Avatar IV API rates by look type. Avatar V does not yet
-  // expose a separate public API table, so use the conservative Studio/Digital
-  // Twin Avatar IV reference rate until the provider publishes one.
-  const avatarRate = isPhotoAvatar
-    ? (is4k ? 4 / 60 : 3 / 60)
-    : (is4k ? 5 / 60 : 4 / 60);
-  const avatarUsd = params.engine ? durationSeconds * avatarRate : 0;
+  const durationSeconds = params.durationSeconds ?? Math.ceil(params.scripts.reduce(
+    (total, script) => total + estimateHeygenSpokenSeconds(script, params.speed), 0,
+  ));
+  const avatarUsd = params.engine
+    ? durationSeconds * getHeygenAvatarApiRate(params.engine, params.avatarType).usd / 60
+    : 0;
   const speechUsd = params.includeSpeech
     ? durationSeconds * HEYGEN_PUBLIC_RATES_USD.ttsPerSecond
     : 0;
@@ -127,6 +141,11 @@ export function estimateHeygenGenerationQuote(params: {
     speechUsd: roundMoney(speechUsd),
     totalUsd: roundMoney(avatarUsd + speechUsd),
   };
+}
+
+export function estimateHeygenSpokenSeconds(script: string, speed = 1) {
+  const words = script.trim().split(/\s+/).filter(Boolean).length;
+  return words === 0 ? 0 : Math.max(1, words * 60 / NARRATION_WORDS_PER_MINUTE / Math.max(0.5, speed));
 }
 
 export function estimateHeygenCost(params: {
@@ -198,4 +217,3 @@ function combineQuotes(...quotes: HeygenGenerationQuote[]): HeygenGenerationQuot
 function isDefined<T>(value: T | undefined): value is T {
   return value !== undefined;
 }
-import { buildSceneGenerateAllPlan } from "./heygen-scene-generation-policy";

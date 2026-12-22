@@ -4,6 +4,7 @@ import { HeygenApiError, HeygenClient } from "../heygen.client";
 import { buildResolutionRejectionHint } from "../heygen-request-constraints";
 import {
   heygenGenerateClipsRequestSchema,
+  heygenGenerateVideoRequestSchema,
   heygenGenerateVoiceoverRequestSchema,
   heygenJobStatusResponseSchema,
 } from "../heygen.validators";
@@ -12,6 +13,37 @@ import { estimateHeygenCost } from "../heygen-cost.service";
 import { heygenPlatformActionSchema } from "../heygen-platform.validators";
 
 describe("HeyGen separated track client", () => {
+  it("mantiene Avatar IV por defecto y envía el motor Avatar 6 seleccionado", async () => {
+    const componentId = "550e8400-e29b-41d4-a716-446655440000";
+    assert.equal(heygenGenerateVideoRequestSchema.parse({ componentId }).engine, "avatar_iv");
+    const sent: string[] = [];
+    const client = new HeygenClient({
+      apiKey: "test-key",
+      fetchImpl: async (url, init) => {
+        assert.equal(String(url), "https://api.heygen.com/v3/videos");
+        const body = JSON.parse(String(init?.body));
+        assert.equal(body.resolution, "1080p");
+        sent.push(body.engine.type);
+        return Response.json({ data: { video_id: "test-video" } });
+      },
+    });
+    for (const engine of ["heygen-avatar-6", "heygen-avatar-6-turbo"]) {
+      const options = heygenGenerateVideoRequestSchema.parse({ componentId, engine });
+      assert.equal(heygenGenerateVideoRequestSchema.safeParse({ componentId, engine, resolution: "4k" }).success, false);
+      await client.createAvatarVideo({
+        aspect_ratio: options.aspectRatio,
+        avatar_id: "test-avatar",
+        audio_url: "https://example.com/audio.mp3",
+        engine: { type: options.engine },
+        output_format: options.outputFormat,
+        resolution: options.resolution,
+        title: "Prueba de motor",
+        type: "avatar",
+      }, options.engine);
+    }
+    assert.deepEqual(sent, ["heygen-avatar-6", "heygen-avatar-6-turbo"]);
+  });
+
   it("paginates public and private avatars and preserves ownership", async () => {
     const client = new HeygenClient({
       apiKey: "test-key",

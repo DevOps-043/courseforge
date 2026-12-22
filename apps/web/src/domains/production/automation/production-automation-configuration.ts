@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { HEYGEN_AVATAR_ENGINES } from "../providers/heygen/heygen.types";
+import { validateHeygenAvatarResolution } from "../providers/heygen/heygen.validators";
 import type { ProductionRunConfiguration, ProductionRunItemConfiguration } from "./production-automation.types";
 
 export function nativeCaptionsEnabledForItem(run: ProductionRunConfiguration | null, item: ProductionRunItemConfiguration | null) {
@@ -17,12 +19,12 @@ const avatarSchema = z.object({
   aspectRatio: z.enum(["16:9", "9:16"]),
   avatarPresetId: z.string().uuid(),
   caption: z.boolean(),
-  engine: z.enum(["avatar_iv", "avatar_v"]),
+  engine: z.enum(HEYGEN_AVATAR_ENGINES),
   generationMode: z.enum(["scene_clips", "single_video"]),
   outputFormat: z.enum(["mp4", "webm"]),
   resolution: z.enum(["720p", "1080p", "4k"]),
   voicePresetId: z.string().uuid(),
-}).strict();
+}).strict().superRefine(validateHeygenAvatarResolution);
 
 const slidesSchema = z.object({
   appearance: z.enum(["light", "dark"]).default("light"),

@@ -70,7 +70,7 @@ export function DeliveryStagePanel({ controller, stage, coordinatedReview = fals
   const settingError = setting && "configurationError" in setting ? setting.configurationError : "";
   const blockers = [
     controller.busy ? "Hay una operación en curso." : "",
-    active ? run?.status === "FAILED" ? "La ejecución terminó con errores. Revisa el diagnóstico; cancela esta ejecución si necesitas iniciar una nueva con entradas corregidas." : "Reanuda o cancela la ejecución pendiente antes de iniciar otra." : "",
+    active ? run?.status === "RUNNING" ? "La generación está en curso. El progreso se actualiza automáticamente." : run?.status === "QUEUED" ? "La generación está en cola. Si no comienza, puedes reanudarla." : run?.status === "FAILED" ? "La ejecución terminó con errores. Revisa el diagnóstico; cancela esta ejecución si necesitas iniciar una nueva con entradas corregidas." : "Reanuda o cancela la ejecución pendiente antes de iniciar otra." : "",
     stage !== 2 && !snapshot.syllabusApproved ? "Aprueba el temario y actualiza el estado antes de generar la agenda." : "",
     stage === 2 ? "" : settingError || "",
     stage === 3 && !document.agenda.length ? "Guarda primero la agenda de sesiones." : "",
@@ -102,13 +102,13 @@ export function DeliveryStagePanel({ controller, stage, coordinatedReview = fals
           <p>{RUN_LABELS[run.operation]} · {RUN_LABELS[run.status]} · {run.units.filter((unit: { ready: boolean }) => unit.ready).length}/{run.units.length} unidades guardadas.</p>
           {run.last_error && <p>{run.last_error}</p>}
           {run.status !== "RUNNING" && <button type="button" disabled={controller.busy || !canResume} className={`${styles.button} mr-2`} onClick={() => { void controller.command({ action: "RESUME", runId: run.id } as Parameters<typeof controller.command>[0]).catch(() => {}); }}><RotateCcw size={15} aria-hidden="true" />Reanudar pendientes</button>}
-          {!canResume && <p>No hay unidades que admitan reintento directo. Revisa las fuentes y el contenido señalado, o el límite de intentos, antes de iniciar otra generación.</p>}
+          {!canResume && run.status !== "RUNNING" && <p>No hay unidades que admitan reintento directo. Revisa las fuentes y el contenido señalado, o el límite de intentos, antes de iniciar otra generación.</p>}
           <button type="button" disabled={controller.busy} className={styles.button} data-variant="danger" onClick={() => { void controller.command({ action: "CANCEL", runId: run.id } as Parameters<typeof controller.command>[0]).catch(() => {}); }}><XCircle size={15} aria-hidden="true" />Cancelar ejecución</button>
         </div>}
         {stage === 5 && run?.operation === "MATERIALS" && <div className="space-y-3" aria-label="Progreso de sesiones">
           {(run.units as DeliveryRunUnit[]).map(unit => <article key={unit.id} className="space-y-2 rounded-2xl bg-[var(--engine-canvas)] p-4">
             <p className="font-semibold">{document.agenda.find(session => session.id === unit.id)?.title || "Sesión"}</p>
-            <p>{unit.ready ? "Guardado" : unit.generating && run.status === "RUNNING" ? "Generando…" : unit.error ? "Requiere atención" : "Pendiente"} · Intentos: {unit.attempts || 0}/{DELIVERY_LIMITS.unitAttempts}</p>
+            <p>{unit.ready ? "Guardado" : unit.generating && run.status === "RUNNING" ? "Generando…" : unit.error ? "Requiere atención" : "Pendiente"} · Intentos de esta unidad: {unit.attempts || 0}/{DELIVERY_LIMITS.unitAttempts}</p>
             {unit.error && <p>{unit.error}</p>}
             {unit.error && !unit.ready && <button type="button" className={styles.button} disabled={controller.busy || unit.retryable === false || (unit.attempts || 0) >= DELIVERY_LIMITS.unitAttempts || run.retry_units?.includes(unit.id) || !["RUNNING", "QUEUED", "PAUSED", "FAILED"].includes(run.status)}
               onClick={() => { void controller.command({ action: "RETRY_UNIT", runId: run.id, unitId: unit.id }).catch(() => {}); }}>

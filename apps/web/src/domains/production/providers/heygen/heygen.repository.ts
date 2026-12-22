@@ -458,6 +458,7 @@ export class HeygenRepository {
           "heygen_avatar_look_id",
           "name",
           "default_voice_id",
+          "avatar_type",
           "supported_api_engines",
           "is_default",
           "metadata",

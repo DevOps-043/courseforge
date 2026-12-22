@@ -1,5 +1,6 @@
 "use client";
 
+import type { HeygenAvatarVideoEngine } from "@/domains/production/providers/heygen/heygen.types";
 import { APP_CONFIG } from "../../../config/app";
 import { useEffect, useRef, useState } from "react";
 import JSZip from "jszip";
@@ -101,7 +102,6 @@ interface HeygenPreset {
   name?: string | null;
 }
 
-type HeygenEngine = "avatar_iv" | "avatar_v";
 type HeygenResolution = "720p" | "1080p" | "4k";
 type HeygenAspectRatio = "16:9" | "9:16";
 type VoiceUploadStatus =
@@ -366,7 +366,7 @@ export function useProductionAssetState({
   const [heygenAspectRatio, setHeygenAspectRatio] =
     useState<HeygenAspectRatio>("16:9");
   const [heygenCaptionEnabled, setHeygenCaptionEnabled] = useState(false);
-  const [heygenEngine, setHeygenEngine] = useState<HeygenEngine>("avatar_iv");
+  const [heygenEngine, setHeygenEngine] = useState<HeygenAvatarVideoEngine>("avatar_iv");
   const [heygenJobId, setHeygenJobId] = useState<string | null>(null);
   const [heygenJobStatus, setHeygenJobStatus] = useState<string | null>(null);
   const [heygenProviderJobId, setHeygenProviderJobId] = useState<string | null>(null);

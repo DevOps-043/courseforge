@@ -1,5 +1,6 @@
 "use client";
 
+import { HEYGEN_AVATAR_ENGINE_OPTIONS, getHeygenAvatarResolutionOptions, isHeygenAvatar6, type HeygenAvatarVideoEngine } from "@/domains/production/providers/heygen/heygen.types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HEYGEN_STANDALONE_VIDEO_TOKEN_HEADER } from "@/domains/production/providers/heygen/heygen-standalone-video-access.contract";
 import { SceneVisualSelector } from "@/domains/materials/components/composition-editor/SceneVisualSelector";
@@ -46,7 +47,6 @@ import {
 } from "@/domains/production/providers/heygen/heygen-cost.service";
 
 type AspectRatio = "16:9" | "9:16";
-type Engine = "avatar_iv" | "avatar_v";
 type Resolution = "720p" | "1080p" | "4k";
 type OutputFormat = "mp4" | "webm";
 type AvatarGenerationMode = "scene_clips" | "single_video" | "voiceover";
@@ -258,7 +258,7 @@ export default function HeygenStudioClient({
   const [unavailableCatalog, setUnavailableCatalog] = useState<UnavailableCatalog>({ assets: [], avatars: [], voices: [] });
   const [selectedAvatarPresetId, setSelectedAvatarPresetId] = useState("");
   const [selectedVoicePresetId, setSelectedVoicePresetId] = useState("");
-  const [engine, setEngine] = useState<Engine>("avatar_iv");
+  const [engine, setEngine] = useState<HeygenAvatarVideoEngine>("avatar_iv");
   const [resolution, setResolution] = useState<Resolution>("1080p");
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>("16:9");
   const [caption, setCaption] = useState(false);
@@ -1069,9 +1069,9 @@ export default function HeygenStudioClient({
     const selectedAvatar = avatarPresets.find((preset) => preset.id === selectedAvatarPresetId);
     const generationQuote = estimateHeygenSceneGenerationQuote({
       avatarType: selectedAvatar?.avatar_type,
+      avatarTypesByPreset: new Map(avatarPresets.map((preset) => [preset.id, preset.avatar_type])),
       clips: sceneClips,
       engine,
-      resolution,
       selectedClipIds: selectedSceneClipIds,
       speed: voiceSpeed,
     });
@@ -1253,17 +1253,16 @@ export default function HeygenStudioClient({
   const selectedAvatar = avatarPresets.find((preset) => preset.id === selectedAvatarPresetId);
   const sceneGenerationQuote = estimateHeygenSceneGenerationQuote({
     avatarType: selectedAvatar?.avatar_type,
+    avatarTypesByPreset: new Map(avatarPresets.map((preset) => [preset.id, preset.avatar_type])),
     clips: visibleSceneClips,
     engine,
-    resolution,
     selectedClipIds: selectedSceneClipIds,
     speed: voiceSpeed,
   });
   const standaloneQuote = estimateHeygenGenerationQuote({
     avatarType: selectedAvatar?.avatar_type,
     engine: isVoiceoverMode ? undefined : engine,
-    includeSpeech: true,
-    resolution,
+    includeSpeech: false,
     scripts: [standaloneScript],
     speed: voiceSpeed,
   });
@@ -1933,24 +1932,21 @@ export default function HeygenStudioClient({
           {!isVoiceoverMode ? <div className="mt-3 grid gap-3 sm:grid-cols-4">
             <SelectField
               disabled={isGenerating}
-              label="Engine"
+              label="Motor de avatar"
               value={engine}
-              onChange={(value) => setEngine(value as Engine)}
-              options={[
-                { label: "Avatar IV", value: "avatar_iv" },
-                { label: "Avatar V", value: "avatar_v" },
-              ]}
+              onChange={(value) => {
+                const next = value as HeygenAvatarVideoEngine;
+                setEngine(next);
+                if (isHeygenAvatar6(next)) setResolution("1080p");
+              }}
+              options={HEYGEN_AVATAR_ENGINE_OPTIONS}
             />
             <SelectField
               disabled={isGenerating}
               label="Resolucion"
               value={resolution}
               onChange={(value) => setResolution(value as Resolution)}
-              options={[
-                { label: "720p", value: "720p" },
-                { label: "1080p", value: "1080p" },
-                { label: "4K", value: "4k" },
-              ]}
+              options={getHeygenAvatarResolutionOptions(engine)}
             />
             <SelectField
               disabled={isGenerating}

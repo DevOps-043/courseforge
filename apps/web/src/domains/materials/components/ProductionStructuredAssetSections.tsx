@@ -1,3 +1,4 @@
+import { HEYGEN_AVATAR_ENGINE_OPTIONS, getHeygenAvatarResolutionOptions, isHeygenAvatar6, type HeygenAvatarVideoEngine } from "@/domains/production/providers/heygen/heygen.types";
 import { APP_CONFIG } from "../../../config/app";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -1197,7 +1198,7 @@ interface AvatarVideoSectionProps {
   avatarPresets: { id: string; is_default?: boolean; name?: string | null }[];
   captionEnabled: boolean;
   componentId: string;
-  engine: "avatar_iv" | "avatar_v";
+  engine: HeygenAvatarVideoEngine;
   isUploading: boolean;
   isSyncing: boolean;
   isLoadingPresets: boolean;
@@ -1217,7 +1218,7 @@ interface AvatarVideoSectionProps {
   onCaptionEnabledChange: (value: boolean) => void;
   onClear: () => void;
   onDeleteClip: (clipId: string) => void;
-  onEngineChange: (value: "avatar_iv" | "avatar_v") => void;
+  onEngineChange: (value: HeygenAvatarVideoEngine) => void;
   onHeygenStatusCheck: () => void;
   onRefreshPresets: () => Promise<void>;
   onResolutionChange: (value: "720p" | "1080p" | "4k") => void;
@@ -1387,24 +1388,22 @@ export function AvatarVideoSection({
 
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <EngineSelect
+                aria-label="Motor de avatar"
                 value={engine}
-                onValueChange={(value) => onEngineChange(value as "avatar_iv" | "avatar_v")}
+                onValueChange={(value) => {
+                  const next = value as HeygenAvatarVideoEngine;
+                  onEngineChange(next);
+                  if (isHeygenAvatar6(next)) onResolutionChange("1080p");
+                }}
                 disabled={isSyncing}
-                options={[
-                  { value: "avatar_iv", label: "Avatar IV" },
-                  { value: "avatar_v", label: "Avatar V" },
-                ]}
+                options={HEYGEN_AVATAR_ENGINE_OPTIONS}
               />
 
               <EngineSelect
                 value={resolution}
                 onValueChange={(value) => onResolutionChange(value as "720p" | "1080p" | "4k")}
                 disabled={isSyncing}
-                options={[
-                  { value: "720p", label: "720p" },
-                  { value: "1080p", label: "1080p" },
-                  { value: "4k", label: "4K" },
-                ]}
+                options={getHeygenAvatarResolutionOptions(engine)}
               />
 
               <EngineSelect

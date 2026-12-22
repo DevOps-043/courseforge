@@ -2,11 +2,9 @@ import { createHash } from "node:crypto";
 import type { AvatarClip, VoiceClip } from "@/domains/materials/types/materials.types";
 import type { HeygenAccountSummary, HeygenAvatarVideoEngine } from "./heygen.types";
 
-const NARRATION_WORDS_PER_MINUTE = 145;
-const AVATAR_USD_PER_SECOND = 0.0667;
-const AVATAR_CREDITS_PER_SECOND = 0.1;
-const TTS_USD_PER_SECOND = 0.000667;
-const TTS_CREDITS_PER_SECOND = 0.000333;
+import { estimateHeygenSpokenSeconds, getHeygenAvatarApiRate, HEYGEN_STARFISH_API_RATE } from "./heygen-cost.service";
+import { getReusableSceneVoiceAsset } from "./heygen-scene-assets";
+
 const ESTIMATE_SAFETY_FACTOR = 1.1;
 
 export interface HeygenAvatarGenerationBudget {
@@ -19,6 +17,7 @@ export interface HeygenAvatarGenerationBudget {
 /** Builds a conservative preflight from the official /v3/users/me billing shapes. */
 export function estimateHeygenAvatarGenerationBudget(params: {
   account: HeygenAccountSummary;
+  avatarTypesByPreset?: ReadonlyMap<string | undefined, string | null | undefined>;
   clips: AvatarClip[];
   engine: HeygenAvatarVideoEngine;
   speed: number;
@@ -26,30 +25,21 @@ export function estimateHeygenAvatarGenerationBudget(params: {
 }): HeygenAvatarGenerationBudget {
   const balance = readHeygenAvailableBalance(params.account);
   const voiceByClipId = new Map((params.voiceClips || []).map((clip) => [clip.clip_id, clip]));
-  const estimatedDurationSeconds = params.clips.reduce((total, clip) => {
-    const currentVoice = voiceByClipId.get(clip.id);
-    const hasCurrentVoice = currentVoice?.status === "COMPLETED"
-      && currentVoice.script_hash === hashHint(clip)
-      && typeof currentVoice.duration === "number";
-    return total + (hasCurrentVoice
-      ? currentVoice.duration!
-      : estimateSpokenDurationSeconds(clip.script_text, params.speed));
-  }, 0);
-  const avatarRate = balance.unit === "credits"
-    ? AVATAR_CREDITS_PER_SECOND
-    : AVATAR_USD_PER_SECOND;
-  const ttsRate = balance.unit === "credits"
-    ? TTS_CREDITS_PER_SECOND
-    : TTS_USD_PER_SECOND;
-  // Avatar IV and V currently share the same conservative enterprise rate;
-  // keep engine in the contract so a future rate split is explicit.
-  void params.engine;
+  let estimatedDurationSeconds = 0;
+  let estimatedCost = 0;
+  for (const clip of params.clips) {
+    const scriptHash = createHash("sha256").update(clip.script_text).digest("hex");
+    const voice = getReusableSceneVoiceAsset(voiceByClipId.get(clip.id), scriptHash);
+    const durationSeconds = voice?.durationSeconds ?? estimateHeygenSpokenSeconds(clip.script_text, params.speed);
+    const avatarRate = getHeygenAvatarApiRate(params.engine, params.avatarTypesByPreset?.get(clip.avatar_preset_id));
+    const voiceRate = voice ? 0 : HEYGEN_STARFISH_API_RATE[balance.unit];
+    estimatedDurationSeconds += durationSeconds;
+    estimatedCost += durationSeconds * (avatarRate[balance.unit] + voiceRate) / 60;
+  }
 
   return {
     available: balance.available,
-    estimatedCost: roundMoney(
-      estimatedDurationSeconds * (avatarRate + ttsRate) * ESTIMATE_SAFETY_FACTOR,
-    ),
+    estimatedCost: roundMoney(estimatedCost * ESTIMATE_SAFETY_FACTOR),
     estimatedDurationSeconds: Math.ceil(estimatedDurationSeconds),
     unit: balance.unit,
   };
@@ -81,15 +71,6 @@ export function readHeygenAvailableBalance(account: HeygenAccountSummary) {
   };
 }
 
-function estimateSpokenDurationSeconds(text: string, speed: number) {
-  const wordCount = text.trim().split(/\s+/).filter(Boolean).length;
-  return Math.max(1, (wordCount / NARRATION_WORDS_PER_MINUTE) * 60) / Math.max(0.5, speed);
-}
-
-function hashHint(clip: AvatarClip) {
-  return clip.script_hash || createHash("sha256").update(clip.script_text).digest("hex");
-}
-
 function readNestedNumber(root: Record<string, unknown> | null, path: string[]) {
   let current: unknown = root;
   for (const segment of path) {
@@ -109,5 +90,5 @@ function readNestedString(root: Record<string, unknown> | null, path: string[]) 
 }
 
 function roundMoney(value: number) {
-  return Math.ceil(value * 100) / 100;
+  return Math.ceil(Number((value * 100).toFixed(8))) / 100;
 }

@@ -25,3 +25,11 @@ La inspección del panel detectó una actualización posterior de staging hasta 
 El 2026-11-07 el merge f35fef29 pasó npm run verify:pr con las dependencias del lockfile. Lint quedó en cero diferencias de baseline. El grafo registró 2321 módulos, cero ciclos y cero referencias sin resolver. Las 25 pruebas de entrega y la suite de autorización de 657 pruebas aprobaron. En HyperFrames pasaron 328 de 329 pruebas en el intento completo. La prueba restante de revocación y revisiones vencidas, interrumpida por la espera del equipo, pasó en ejecución dirigida con el lockfile. Este commit documental activa el deploy de la revisión integrada.
 
 Netlify confirmó el deploy c88078d4 de Engine QA el 2026-11-07. Publicó 28 funciones, una función edge y las reglas de redirección y cabeceras. La entrega de una preparación con cuenta autorizada queda para el piloto. [Engine QA](https://codex-complete-synchronous-system--soflia-coursegen.netlify.app) · [Evidencia del deploy](https://app.netlify.com/projects/soflia-coursegen/deploys/6aef49cb63a3e86c72c0eceb).
+
+## Continuidad de Hub · 2026-12-21
+
+Las cinco pruebas de delivery-generation.test.ts pasaron localmente. Cubren reanudación, corrección editorial híbrida, respaldo, continuación por tiempo y pérdida de reserva al cancelar. Se simulan el proveedor y la persistencia.
+
+El conjunto de impartición pasó las 220 pruebas, incluida la exclusión de fallos previos en la continuación firmada. Typecheck y lint pasaron sin nuevas advertencias. Se verificaron enlaces y OpenSpec.
+
+La sesión siguiente quedó en cola y una reserva posterior no inició el intento. Se añadió el despacho remoto salvo en desarrollo explícito y la recuperación de reservas vencidas. Pasaron las 221 pruebas de impartición, con entornos simulados de desarrollo y sin indicadores, además de la comprobación de tipos y lint sin diferencias.

@@ -101,6 +101,20 @@ test("create: validación, tamaños, presets y payload sin autoridad", async () 
   assert.equal((await fixture("create", { missingAvatar: true }).request()).status, 400);
   assert.equal((await fixture("create", { missingVoice: true }).request()).status, 400);
 });
+test("create: valida el motor Avatar 6 con el catálogo del avatar", async () => {
+  const engine = "heygen-avatar-6-turbo";
+  const body = { title: "Vídeo", script: "Un guion de prueba con suficiente texto.", engine };
+  const supported = fixture("create", { supportedEngines: [engine] });
+  assert.equal((await supported.request({ body })).status, 200);
+  const sent = supported.effects.find(effect => effect.kind === "createVideo")?.value as {
+    input: { engine: { type: string } };
+  };
+  assert.equal(sent.input.engine.type, engine);
+
+  const incompatible = fixture("create", { supportedEngines: ["avatar_iv"] });
+  assert.equal((await incompatible.request({ body })).status, 409);
+  assert.equal(incompatible.effects.some(effect => effect.kind === "createVideo"), false);
+});
 test("media: conserva DTO, actor/componente y errores 400/404/422", async () => {
   const context = fixture("media"); const response = await context.request(); assert.equal(response.status, 200); assert.equal((await response.json()).assetId, assetId);
   const registered = context.effects.find(effect => effect.kind === "registration.input")?.value as { userId: string; input: { componentId: string } };
