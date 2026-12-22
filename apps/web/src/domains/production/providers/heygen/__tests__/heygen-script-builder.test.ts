@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { isAbsolute } from "node:path";
+import { resolveHeygenFfmpeg } from "../heygen-ffmpeg.server";
 import { describe, it } from "node:test";
 import {
   assertSceneGenerationContract,
@@ -952,6 +954,12 @@ describe("Generación de lecciones largas", () => {
     assert.deepEqual(splitHeygenNarration(text, { legacy_count: 1, parts: [{}, {}] }), legacy);
     assert.deepEqual(splitHeygenNarration(text, { legacy_count: 0, parts: [{}] }), parts);
     assert.deepEqual(splitHeygenNarration("a".repeat(900), { audio_url: "guardado" }), ["a".repeat(900)]);
+  });
+
+  it("localiza el ejecutable del compositor mediante una ruta absoluta en CommonJS", () => {
+    const binary = resolveHeygenFfmpeg();
+    assert.ok(isAbsolute(binary));
+    assert.match(binary, /[\\/]@remotion[\\/]compositor-[^\\/]+[\\/]ffmpeg(?:\.exe)?$/);
   });
 
   it("concatena con FFmpeg dos pistas PCM en orden en un único WAV", async () => {

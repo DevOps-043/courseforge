@@ -1,3 +1,4 @@
+import { resolveHeygenFfmpeg } from "./heygen-ffmpeg.server";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -46,9 +47,7 @@ export async function joinHeygenSpeech(
   count: number,
   download: (index: number) => Promise<{ buffer: Buffer; extension: string }>,
 ) {
-  const executable = (await import("@remotion/renderer")).RenderInternals.getExecutablePath({
-    binariesDirectory: null, indent: false, logLevel: "error", type: "ffmpeg",
-  });
+  const executable = resolveHeygenFfmpeg();
   const directory = await mkdtemp(join(tmpdir(), "courseforge-voice-"));
   try {
     const inputs: string[] = [];

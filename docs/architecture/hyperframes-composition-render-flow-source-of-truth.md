@@ -16,7 +16,8 @@ que se enviará y conserva la confirmación con la cotización.
 En video completo de curso se divide la narración en partes de hasta 750
 caracteres. Las respuestas de Starfish se guardan progresivamente en el trabajo.
 El worker descarga desde los hosts permitidos, concatena con FFmpeg de Remotion
-y desplaza los tiempos de palabras. Un solo WAV alimenta el video de avatar.
+y desplaza los tiempos de palabras. El worker resuelve FFmpeg desde el paquete
+del compositor de la plataforma, sin cargar el renderer ESM en CommonJS. Un solo WAV alimenta el video de avatar.
 El límite de entrada de audio es de 600 segundos. Los trabajos anteriores
 conservan el prefijo sintetizado con la partición original de 5000 caracteres.
 Un timeout de voz marca el trabajo fallido y termina el worker sin reenvío

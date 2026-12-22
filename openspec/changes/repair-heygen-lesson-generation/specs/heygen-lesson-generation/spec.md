@@ -14,3 +14,7 @@ El sistema SHALL conservar el guion y la elección explícita de medios.
 #### Scenario: Escenas pendientes
 - **WHEN** se aplica una modalidad a las pendientes
 - **THEN** las escenas previamente configuradas y eliminadas se conservan
+
+#### Scenario: Unión de audio en el worker CommonJS
+- **WHEN** el worker empaquetado recibe varias partes de voz
+- **THEN** usa el FFmpeg del compositor instalado sin depender de import.meta.url

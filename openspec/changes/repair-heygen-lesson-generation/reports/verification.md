@@ -35,3 +35,16 @@ En la primera lección no se encontró otro lote.
   los WAV de prueba sin perder muestras (409 s a 24 kHz, mono de 16 bits).
 - No se realizaron llamadas facturables. Falta confirmar los tiempos de
   respuesta de Starfish con una generación real.
+
+## Seguimiento del error de filename en 2de33907
+
+- Al empaquetar heygen-long-speech.server.ts con esbuild para Node en
+  CommonJS se reprodujo ERR_INVALID_ARG_VALUE en createRequire del renderer
+  ESM. Tras la corrección se repitió la prueba con dos WAV de 4800 bytes
+  de PCM cada uno y se verificaron los 9600 bytes en orden.
+- El inventario del paquete CommonJS de heygen-avatar-video-background
+  incluye el nuevo resolvedor y excluye @remotion/renderer.
+- Remotion e HyperFrames terminaron con código 0 en Windows. Se simuló
+  la resolución de linux-x64-gnu con y sin binario. No se ejecutó FFmpeg
+  en Linux ni se inició una generación facturable.
+- verify:pr terminó con código 0 tras quitar una marca literal del mensaje de error.
