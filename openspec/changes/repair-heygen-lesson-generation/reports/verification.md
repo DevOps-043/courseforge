@@ -20,3 +20,18 @@ encolado y el cliente podía mostrar un trabajo anterior de otro tipo.
 [Límites de HeyGen](https://developers.heygen.com/docs/usage-limits).
 
 La compuerta verify:pr, typecheck, docs:check y openspec:validate finalizaron con código 0.
+
+## Seguimiento tras el despliegue de 709a67b8
+
+En la segunda lección hubo dos intentos fallidos en voice_generation. El
+último agotó el tiempo de espera en 120,174 s sin guardar la primera parte
+ni obtener un identificador de video. No se verificó el cobro de voz.
+En la primera lección no se encontró otro lote.
+
+- verify:pr, typecheck y las pruebas de Remotion terminaron con código 0.
+- Con un fallo simulado en la tercera petición se conservaron dos partes
+  y no se solicitaron las siguientes.
+- Un guion sintético de 6137 caracteres produjo nueve partes. FFmpeg unió
+  los WAV de prueba sin perder muestras (409 s a 24 kHz, mono de 16 bits).
+- No se realizaron llamadas facturables. Falta confirmar los tiempos de
+  respuesta de Starfish con una generación real.

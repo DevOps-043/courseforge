@@ -422,6 +422,17 @@ export class HeygenVideoService {
           },
           jobId: job.id,
         });
+        // Netlify reintenta el worker si se propaga la excepción. Una voz sin respuesta
+        // puede haber consumido saldo aunque el proveedor no haya devuelto el audio.
+        if (error instanceof HeygenApiError && error.status === 408) {
+          return {
+            jobId: job.id,
+            providerJobId: null,
+            script: buildScriptSummary(script),
+            status: PRODUCTION_JOB_STATUSES.FAILED,
+            voiceAsset: null,
+          };
+        }
         throw error;
       }
     }
@@ -495,7 +506,7 @@ export class HeygenVideoService {
     speechOptions: Pick<HeygenAvatarVideoGenerationOptions, "locale" | "speed">;
     voiceProviderId: string;
   }) {
-    const texts = splitHeygenNarration(params.scriptText);
+    const texts = splitHeygenNarration(params.scriptText, params.job.output_snapshot?.speech_checkpoint);
     const generateSpeech = (text: string) => this.client.generateSpeech({
       input_type: "text",
       locale: params.speechOptions.locale,

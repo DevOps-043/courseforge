@@ -13,11 +13,14 @@ En HeyGen Studio, elegir una modalidad para las pendientes selecciona únicament
 las escenas visibles sin configurar. El botón de generación muestra la cantidad
 que se enviará y conserva la confirmación con la cotización.
 
-En video completo de curso se divide la narración en partes de hasta 5000
+En video completo de curso se divide la narración en partes de hasta 750
 caracteres. Las respuestas de Starfish se guardan progresivamente en el trabajo.
 El worker descarga desde los hosts permitidos, concatena con FFmpeg de Remotion
 y desplaza los tiempos de palabras. Un solo WAV alimenta el video de avatar.
-El límite de entrada de audio es de 600 segundos. Los trabajos fallidos pueden
+El límite de entrada de audio es de 600 segundos. Los trabajos anteriores
+conservan el prefijo sintetizado con la partición original de 5000 caracteres.
+Un timeout de voz marca el trabajo fallido y termina el worker sin reenvío
+automático. Studio consulta el trabajo mientras se prepara el envío. Los trabajos fallidos pueden
 recuperar las partes mientras las URL del proveedor sean válidas.
 [Diseño y pruebas](../../openspec/changes/repair-heygen-lesson-generation/reports/verification.md).
 

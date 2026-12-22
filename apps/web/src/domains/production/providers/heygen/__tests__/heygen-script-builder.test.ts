@@ -943,9 +943,15 @@ describe("Generación de lecciones largas", () => {
   it("conserva la narración de 6137 caracteres y acota cada solicitud", () => {
     const text = "a".repeat(3400) + ". " + "b".repeat(2735);
     const parts = splitHeygenNarration(text);
-    assert.equal(parts.length, 2);
-    assert.ok(parts.every((part) => part.length <= 5000));
-    assert.equal(parts.join(" "), text);
+    assert.ok(parts.length > 2);
+    assert.ok(parts.every((part) => part.length <= 750));
+    assert.equal(parts.join("").replaceAll(" ", ""), text.replaceAll(" ", ""));
+    const legacy = splitHeygenNarration(text, { parts: [{}] });
+    assert.equal(legacy[0], "a".repeat(3400) + ".");
+    assert.ok(legacy.slice(1).every((part) => part.length <= 750));
+    assert.deepEqual(splitHeygenNarration(text, { legacy_count: 1, parts: [{}, {}] }), legacy);
+    assert.deepEqual(splitHeygenNarration(text, { legacy_count: 0, parts: [{}] }), parts);
+    assert.deepEqual(splitHeygenNarration("a".repeat(900), { audio_url: "guardado" }), ["a".repeat(900)]);
   });
 
   it("concatena con FFmpeg dos pistas PCM en orden en un único WAV", async () => {

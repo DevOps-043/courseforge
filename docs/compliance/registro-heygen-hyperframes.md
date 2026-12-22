@@ -25,7 +25,8 @@ forma legible al artefacto distribuido.
 ## Hechos de implementación verificados
 
 - El video completo con narración larga utiliza FFmpeg de Remotion en las
-  funciones de video y automatización. El estado parcial de locución queda
+  funciones de video y automatización. Cada solicitud nueva de voz para video
+  completo se limita a 750 caracteres. El estado parcial de locución queda
   fuera de la respuesta del último trabajo. [Alcance y verificación](../../openspec/changes/repair-heygen-lesson-generation/reports/verification.md).
 
 

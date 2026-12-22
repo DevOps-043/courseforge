@@ -212,6 +212,7 @@ const STATUS_LABELS: Record<string, string> = {
   FAILED: "Fallido",
   PENDING: "Pendiente",
   QUEUED: "En cola",
+  RUNNING: "Preparando la voz y enviando el video",
   RETRY_SCHEDULED: "Reintento programado",
   SUCCEEDED: "Completado",
   WAITING_PROVIDER: "Esperando proveedor",
@@ -749,6 +750,42 @@ export default function HeygenStudioClient({
       setIsCheckingStatus(false);
     }
   };
+
+  // El worker genera la voz antes de obtener un identificador de video de HeyGen.
+  useEffect(() => {
+    const jobId = currentJob?.jobId;
+    if (!componentId || !jobId || avatarGenerationMode !== "single_video" || isGenerating
+      || (currentJob.status !== "PENDING" && currentJob.status !== "RUNNING")) return;
+
+    const controller = new AbortController();
+    let timer: number;
+    let attempts = 0;
+    async function pollSubmission() {
+      try {
+        const response = await fetch(`/api/production/heygen/jobs/${jobId}?autoPromote=false`, {
+          cache: "no-store", signal: controller.signal,
+        });
+        if (response.status === 401 || response.status === 403 || response.status === 404) return;
+        const payload = await readApiResponse(response);
+        if (controller.signal.aborted) return;
+        if (response.ok && payload.success && payload.data?.jobId === jobId) {
+          const next = payload.data as CurrentJob;
+          setCurrentJob(next);
+          if (next.status === "FAILED") setErrorMessage(formatProviderFailure(next));
+          if (next.status !== "RUNNING" && next.status !== "PENDING") return;
+        }
+      } catch {
+        if (controller.signal.aborted) return;
+      }
+      if (++attempts < 112) timer = window.setTimeout(pollSubmission, 8000);
+      else setErrorMessage("Se detuvo la consulta automática. Verifica el estado del trabajo antes de reenviar.");
+    }
+    timer = window.setTimeout(pollSubmission, 8000);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [avatarGenerationMode, componentId, currentJob?.jobId, currentJob?.status, isGenerating]);
 
   const updateSceneClip = (clipId: string, patch: Partial<AvatarSceneClip>) => {
     setSceneSaveResult(null);

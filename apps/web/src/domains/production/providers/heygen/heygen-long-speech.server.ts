@@ -6,10 +6,30 @@ import { promisify } from "node:util";
 import { HEYGEN_MAX_TEXT_INPUT_CHARACTERS } from "./heygen-request-constraints";
 import { HEYGEN_MAX_AUDIO_IMPORT_SIZE_BYTES } from "./heygen.types";
 
-export function splitHeygenNarration(text: string) {
+// El límite de texto del proveedor supera lo que Starfish sintetiza en una petición de 120 s.
+const SPEECH_PART_LIMIT = 750;
+
+export function splitHeygenNarration(text: string, checkpoint?: unknown) {
+  if (checkpoint && typeof checkpoint === "object") {
+    if ("audio_url" in checkpoint) return [text];
+    if ("parts" in checkpoint && Array.isArray(checkpoint.parts)) {
+      // Los trabajos previos usaban cortes de 5000. Conservar solo el prefijo ya sintetizado.
+      const legacyCount = "legacy_count" in checkpoint ? Number(checkpoint.legacy_count) : checkpoint.parts.length;
+      if (legacyCount > 0) {
+        const original = splitText(text, HEYGEN_MAX_TEXT_INPUT_CHARACTERS);
+        return [
+          ...original.slice(0, legacyCount),
+          ...original.slice(legacyCount).flatMap((part) => splitText(part, SPEECH_PART_LIMIT)),
+        ];
+      }
+    }
+  }
+  return splitText(text, SPEECH_PART_LIMIT);
+}
+
+function splitText(text: string, limit: number) {
   const parts: string[] = [];
   let rest = text.trim();
-  const limit = HEYGEN_MAX_TEXT_INPUT_CHARACTERS;
   while (rest.length > limit) {
     const prefix = rest.slice(0, limit);
     const sentence = Math.max(prefix.lastIndexOf("\n"), prefix.lastIndexOf(". "));

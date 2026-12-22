@@ -797,6 +797,7 @@ export class HeygenRepository {
         output_snapshot: {
           ...(params.outputSnapshot || {}),
           speech_checkpoint: params.parts ? {
+            legacy_count: legacySpeechPartCount(params.outputSnapshot?.speech_checkpoint),
             parts: params.parts.map((part) => ({
               audio_url: part.audioUrl,
               duration_seconds: part.durationSeconds,
@@ -1237,4 +1238,10 @@ async function countCatalogRows(
   const { count, error } = await query;
   if (error) throw error;
   return count || 0;
+}
+
+function legacySpeechPartCount(checkpoint: unknown) {
+  if (!checkpoint || typeof checkpoint !== "object") return 0;
+  if ("legacy_count" in checkpoint) return checkpoint.legacy_count;
+  return "parts" in checkpoint && Array.isArray(checkpoint.parts) ? checkpoint.parts.length : 0;
 }

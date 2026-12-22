@@ -1,3 +1,4 @@
+import { HeygenApiError } from "./heygen.client";
 import { joinHeygenSpeech } from "./heygen-long-speech.server";
 import { createHash } from "node:crypto";
 import { resolveImportedAudioFormat } from "../../audio-processing/audio-source-format";
@@ -208,7 +209,15 @@ export class HeygenAudioImportService {
     let durationSeconds = 0;
     for (const [index, text] of params.texts.entries()) {
       const previous = parseHeygenSpeechCheckpoint({ speech_checkpoint: saved[index] });
-      const speech = previous ?? await params.generateSpeech(text);
+      const speech = previous ?? await params.generateSpeech(text).catch((error: unknown) => {
+        if (error instanceof HeygenApiError && error.status === 408) {
+          throw new HeygenApiError({
+            status: 408,
+            message: `HeyGen agotó el tiempo de espera en la parte ${index + 1} de ${params.texts.length} de la voz. El video aún no se ha enviado. Se conservaron ${index} partes para reanudar.`,
+          });
+        }
+        throw error;
+      });
       parts.push(speech);
       if (!previous) {
         await this.repository.checkpointGeneratedSpeech({
