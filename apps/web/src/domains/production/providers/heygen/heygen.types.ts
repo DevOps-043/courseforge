@@ -43,7 +43,43 @@ export const HEYGEN_VIDEO_STATUSES = {
 export type HeygenVideoStatus =
   (typeof HEYGEN_VIDEO_STATUSES)[keyof typeof HEYGEN_VIDEO_STATUSES] | string;
 
-export type HeygenAvatarVideoEngine = "avatar_iv" | "avatar_v";
+export const HEYGEN_AVATAR_ENGINES = [
+  "avatar_iv",
+  "avatar_v",
+  "heygen-avatar-6",
+  "heygen-avatar-6-turbo",
+] as const;
+export type HeygenAvatarVideoEngine = (typeof HEYGEN_AVATAR_ENGINES)[number];
+
+export const HEYGEN_AVATAR_ENGINE_OPTIONS: { value: HeygenAvatarVideoEngine; label: string }[] = [
+  { value: "avatar_iv", label: "Avatar IV" },
+  { value: "avatar_v", label: "Avatar V" },
+  { value: "heygen-avatar-6", label: "Avatar 6 (Pro)" },
+  { value: "heygen-avatar-6-turbo", label: "Avatar 6 Turbo" },
+];
+
+export function isHeygenAvatar6(engine: HeygenAvatarVideoEngine) {
+  return engine === "heygen-avatar-6" || engine === "heygen-avatar-6-turbo";
+}
+
+export function avatarSupportsEngine(
+  supportedEngines: readonly string[] | null | undefined,
+  engine: HeygenAvatarVideoEngine,
+) {
+  return !supportedEngines?.length || supportedEngines.includes(engine);
+}
+
+export const HEYGEN_AVATAR_RESOLUTION_OPTIONS: { value: HeygenAvatarVideoResolution; label: string }[] = [
+  { value: "720p", label: "720p" },
+  { value: "1080p", label: "1080p" },
+  { value: "4k", label: "4K" },
+];
+
+export function getHeygenAvatarResolutionOptions(engine: HeygenAvatarVideoEngine) {
+  return isHeygenAvatar6(engine)
+    ? HEYGEN_AVATAR_RESOLUTION_OPTIONS.filter((option) => option.value === "1080p")
+    : HEYGEN_AVATAR_RESOLUTION_OPTIONS;
+}
 export type HeygenAvatarVideoResolution = "720p" | "1080p" | "4k";
 export type HeygenAvatarVideoAspectRatio = "16:9" | "9:16";
 export type HeygenAvatarVideoOutputFormat = "mp4" | "webm";
@@ -265,6 +301,7 @@ export interface HeygenAvatarPresetRow {
 }
 
 export interface HeygenAvatarPresetGenerationRow extends HeygenAvatarPresetRow {
+  avatar_type?: string | null;
   metadata?: Record<string, unknown> | null;
   name: string;
   supported_api_engines?: string[] | null;

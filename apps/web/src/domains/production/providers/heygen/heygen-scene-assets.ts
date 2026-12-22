@@ -1,3 +1,4 @@
+import type { HeygenImportedVoiceAsset } from "./heygen-audio-import.service";
 import type {
   AvatarClip,
   VoiceClip,
@@ -43,5 +44,29 @@ export function resetGeneratedSceneAssets(params: {
   return {
     avatarClips,
     voiceClips: params.voiceClips.filter((clip) => !selectedIds.has(clip.clip_id)),
+  };
+}
+
+export function getReusableSceneVoiceAsset(
+  voiceClip: VoiceClip | undefined,
+  expectedScriptHash: string,
+): HeygenImportedVoiceAsset | null {
+  if (
+    !voiceClip
+    || voiceClip.status !== "COMPLETED"
+    || voiceClip.script_hash !== expectedScriptHash
+    || !voiceClip.public_url
+    || !voiceClip.storage_path
+  ) {
+    return null;
+  }
+
+  return {
+    durationSeconds: voiceClip.duration || null,
+    id: voiceClip.asset_id || voiceClip.id,
+    publicUrl: voiceClip.public_url,
+    providerRequestId: voiceClip.external_id || null,
+    storagePath: voiceClip.storage_path,
+    wordTimestamps: voiceClip.word_timestamps || [],
   };
 }

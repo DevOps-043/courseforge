@@ -1,5 +1,6 @@
 "use client";
 
+import { HEYGEN_AVATAR_ENGINE_OPTIONS, getHeygenAvatarResolutionOptions, isHeygenAvatar6, type HeygenAvatarVideoEngine } from "@/domains/production/providers/heygen/heygen.types";
 import { EngineSelect } from "@/components/ui/EngineSelect";
 import { APP_CONFIG } from "../../../config/app";
 import { useCallback, useMemo, useState } from "react";
@@ -15,7 +16,7 @@ type AvatarConfiguration = {
   aspectRatio: "16:9" | "9:16";
   avatarPresetId: string;
   caption: boolean;
-  engine: "avatar_iv" | "avatar_v";
+  engine: HeygenAvatarVideoEngine;
   generationMode: "scene_clips" | "single_video";
   outputFormat: "mp4" | "webm";
   resolution: "720p" | "1080p" | "4k";
@@ -281,11 +282,12 @@ function ProfileFields({ value, onChange, avatars, voices, templates, label, com
       <EngineSelect
         aria-label="Tipo / engine"
         value={value.avatar.engine}
-        onValueChange={(nextValue) => updateAvatar("engine", nextValue as AvatarConfiguration["engine"])}
-        options={[
-          { value: "avatar_iv", label: "Avatar IV" },
-          { value: "avatar_v", label: "Avatar V" },
-        ]}
+        onValueChange={(nextValue) => {
+          const engine = nextValue as HeygenAvatarVideoEngine;
+          const resolution = isHeygenAvatar6(engine) ? "1080p" : value.avatar.resolution;
+          onChange({ ...value, avatar: { ...value.avatar, engine, resolution } });
+        }}
+        options={HEYGEN_AVATAR_ENGINE_OPTIONS}
       />
     </div>
     <div className="text-xs font-medium"><Help text="Avatar base para el curso. Puede sustituirse por lección o por clip antes del despacho." /> Avatar
@@ -347,11 +349,7 @@ function ProfileFields({ value, onChange, avatars, voices, templates, label, com
         aria-label="Resolución"
         value={value.avatar.resolution}
         onValueChange={(nextValue) => updateAvatar("resolution", nextValue as AvatarConfiguration["resolution"])}
-        options={[
-          { value: "720p", label: "720p" },
-          { value: "1080p", label: "1080p" },
-          { value: "4k", label: "4K" },
-        ]}
+        options={getHeygenAvatarResolutionOptions(value.avatar.engine)}
       />
     </div>
     <div className="text-xs font-medium"><Help text="Estructura editorial que el motor usará para organizar el deck generado." /> Plantilla de deck

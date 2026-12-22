@@ -76,6 +76,7 @@ export async function POST(request: Request) {
         clips: payload.clips,
         componentId: payload.componentId,
         engine: payload.engine,
+        organizationId: tenant.organizationId,
         speed: payload.speed,
       });
     }

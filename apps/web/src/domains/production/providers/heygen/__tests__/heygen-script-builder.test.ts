@@ -16,7 +16,7 @@ import {
 } from "../heygen-scenes.service";
 import { resetGeneratedSceneAssets } from "../heygen-scene-assets";
 import { buildSceneGenerateAllPlan } from "../heygen-scene-generation-policy";
-import { estimateHeygenSceneGenerationQuote } from "../heygen-cost.service";
+import { estimateHeygenGenerationQuote, estimateHeygenSceneGenerationQuote } from "../heygen-cost.service";
 import {
   estimateHeygenAvatarGenerationBudget,
   readHeygenAvailableBalance,
@@ -749,6 +749,56 @@ describe("HeyGen avatar billing preflight", () => {
     assert.ok(budget.estimatedCost > 4);
     assert.equal(budget.available, 1);
   });
+
+  it("aplica las tarifas API por motor y tipo de avatar", () => {
+    const cases = [
+      ["avatar_iv", "photo_avatar", 2.31],
+      ["avatar_iv", "digital_twin", 4.83],
+      ["avatar_v", "digital_twin", 7.20],
+      ["heygen-avatar-6", "digital_twin", 6],
+      ["heygen-avatar-6-turbo", "photo_avatar", 3],
+    ] as const;
+    for (const [engine, avatarType, expected] of cases) {
+      const quote = estimateHeygenGenerationQuote({
+        engine, avatarType, durationSeconds: 60, includeSpeech: true, scripts: [],
+      });
+      assert.equal(quote.avatarUsd, expected);
+      assert.equal(quote.speechUsd, 0.12);
+    }
+  });
+
+  it("presupuesta Avatar 6 y Turbo en la unidad del saldo y reutiliza la voz", () => {
+    const clip = {
+      id: "scene-1", order: 1,
+      script_text: Array.from({ length: 145 }, () => "palabra").join(" "),
+      status: "DRAFT" as const,
+    };
+    const account = {
+      billingType: "wallet", email: null, firstName: null, lastName: null, raw: {},
+      subscription: null, usageBased: null, username: "QA",
+      wallet: { currency: "usd", remaining_balance: 5 },
+    } as const;
+    const voice = {
+      id: "voice-1", clip_id: clip.id, order: 1, status: "COMPLETED" as const,
+      script_hash: createHash("sha256").update(clip.script_text).digest("hex"),
+      public_url: "https://example.com/voz.mp3", storage_path: "voz.mp3", duration: 30,
+    };
+    const common = { account, clips: [clip], speed: 1 };
+    const pro = estimateHeygenAvatarGenerationBudget({ ...common, engine: "heygen-avatar-6" });
+    const turbo = estimateHeygenAvatarGenerationBudget({ ...common, engine: "heygen-avatar-6-turbo" });
+    assert.equal(pro.estimatedCost, 6.74);
+    assert.equal(turbo.estimatedCost, 3.44);
+    const reused = estimateHeygenAvatarGenerationBudget({ ...common, engine: "heygen-avatar-6-turbo", voiceClips: [voice] });
+    assert.equal(reused.estimatedDurationSeconds, 30);
+    assert.equal(reused.estimatedCost, 1.65);
+    const credits = estimateHeygenAvatarGenerationBudget({
+      ...common,
+      account: { ...account, wallet: { currency: "credits", remaining_balance: 100 } },
+      engine: "heygen-avatar-6-turbo",
+    });
+    assert.equal(credits.unit, "credits");
+    assert.equal(credits.estimatedCost, 68.2);
+  });
 });
 
 describe("HeyGen scene generation contract", () => {
@@ -808,9 +858,9 @@ describe("HeyGen scene generation contract", () => {
     });
 
     assert.deepEqual(quote.plan, { avatarClipIds: ["avatar"], voiceOnlyClipIds: ["voice"] });
-    assert.equal(quote.avatar.totalUsd, 4.04);
-    assert.equal(quote.voiceOnly.totalUsd, 0.04);
-    assert.equal(quote.total.totalUsd, 4.08);
+    assert.equal(quote.avatar.totalUsd, 4.95);
+    assert.equal(quote.voiceOnly.totalUsd, 0.12);
+    assert.equal(quote.total.totalUsd, 5.07);
     assert.deepEqual(quote.ignoredClipIds, ["silent"]);
   });
 

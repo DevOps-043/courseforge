@@ -1,3 +1,5 @@
+import { HEYGEN_AVATAR_ENGINES, avatarSupportsEngine } from "@/domains/production/providers/heygen/heygen.types";
+import { validateHeygenAvatarResolution } from "@/domains/production/providers/heygen/heygen.validators";
 import crypto from "crypto";
 import { authorizationUnavailableResponse } from "@/lib/server/authorization-unavailable-response";
 import { createHeygenStandaloneVideoAccess, HeygenStandaloneVideoAccessUnavailableError } from "@/domains/production/providers/heygen/heygen-standalone-video-access.server";
@@ -36,14 +38,15 @@ const standaloneVideoRequestSchema = z
     aspectRatio: z.enum(["16:9", "9:16"]).default("16:9"),
     avatarPresetId: z.string().uuid().optional(),
     caption: z.boolean().default(false),
-    engine: z.enum(["avatar_iv", "avatar_v"]).default("avatar_iv"),
+    engine: z.enum(HEYGEN_AVATAR_ENGINES).default("avatar_iv"),
     outputFormat: z.enum(["mp4", "webm"]).default("mp4"),
     resolution: z.enum(["720p", "1080p", "4k"]).default("1080p"),
     script: z.string().trim().min(20).max(HEYGEN_MAX_TEXT_INPUT_CHARACTERS),
     title: z.string().trim().min(3).max(120),
     voicePresetId: z.string().uuid().optional(),
   })
-  .strict();
+  .strict()
+  .superRefine(validateHeygenAvatarResolution);
 
 async function createVideoResponse(request: Request) {
   const requestId = resolveCorrelationId(request.headers.get("x-request-id"));
@@ -87,6 +90,10 @@ async function createVideoResponse(request: Request) {
     });
     if (!avatar) {
       return apiErrorResponse({ code: API_ERROR_CODE.invalidRequest, message: "No hay avatar HeyGen disponible para esta empresa.", requestId, status: 400 });
+    }
+
+    if (!avatarSupportsEngine(avatar.supported_api_engines, payload.engine)) {
+      return apiErrorResponse({ code: API_ERROR_CODE.conflict, message: "El avatar seleccionado no es compatible con el motor solicitado.", requestId, status: 409 });
     }
 
     const voice = payload.voicePresetId

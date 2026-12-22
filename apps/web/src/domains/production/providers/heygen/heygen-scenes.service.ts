@@ -26,6 +26,7 @@ import {
   HeygenRequestValidationError,
 } from "./heygen-request-constraints";
 import {
+  avatarSupportsEngine,
   HEYGEN_VIDEO_STATUSES,
   type HeygenAvatarVideoAspectRatio,
   type HeygenAvatarVideoEngine,
@@ -42,7 +43,7 @@ import {
   type HeygenImportedVoiceAsset,
 } from "./heygen-audio-import.service";
 import { assertTrackDurationsAligned } from "./heygen-video.service";
-import { resetGeneratedSceneAssets } from "./heygen-scene-assets";
+import { getReusableSceneVoiceAsset, resetGeneratedSceneAssets } from "./heygen-scene-assets";
 import { estimateHeygenAvatarGenerationBudget } from "./heygen-billing";
 import { estimateHeygenGenerationQuote } from "./heygen-cost.service";
 import {
@@ -718,6 +719,7 @@ export class HeygenScenesService {
       clips: authoritativeClips,
       componentId: params.options.componentId,
       engine: params.options.engine,
+      organizationId: context.organizationId,
       speed: params.options.speed,
     });
 
@@ -1478,7 +1480,7 @@ export class HeygenScenesService {
     }
 
     if (!avatarSupportsEngine(avatar.supported_api_engines, params.options.engine)) {
-      throw new HeygenScenesServiceError("El avatar seleccionado no soporta el engine solicitado.", 409);
+      throw new HeygenScenesServiceError("El avatar seleccionado no es compatible con el motor solicitado.", 409);
     }
 
     const voice = await this.repository.getVoicePresetForGeneration({
@@ -1520,13 +1522,15 @@ export class HeygenScenesService {
       voice_preset_id: voice?.id || null,
       voice_provider_id: providerVoiceId,
     };
+    const reusableVoiceAsset = getReusableSceneVoiceAsset(params.existingVoiceClip, scriptHash);
     const job = await createOrReuseProductionJob(this.supabase, {
       context: params.context,
       createdBy: params.createdBy,
       estimatedCostCents: toEstimatedCostCents(estimateHeygenGenerationQuote({
+        avatarType: avatar.avatar_type,
+        durationSeconds: reusableVoiceAsset?.durationSeconds,
         engine: params.options.engine,
-        includeSpeech: true,
-        resolution: params.options.resolution,
+        includeSpeech: !reusableVoiceAsset,
         scripts: [params.clip.script_text],
         speed: params.options.speed,
       }).totalUsd),
@@ -1573,7 +1577,6 @@ export class HeygenScenesService {
       };
     }
 
-    const reusableVoiceAsset = getReusableSceneVoiceAsset(params.existingVoiceClip, scriptHash);
     const voiceAudioReused = Boolean(reusableVoiceAsset);
     let voiceAsset = reusableVoiceAsset;
     if (!voiceAsset) {
@@ -1815,6 +1818,7 @@ export class HeygenScenesService {
     clips: AvatarClip[];
     componentId: string;
     engine: HeygenAvatarVideoEngine;
+    organizationId: string;
     speed: number;
   }) {
     const selectedIds = new Set(params.clipIds);
@@ -1830,12 +1834,27 @@ export class HeygenScenesService {
       generationTarget: "avatar",
     });
 
-    const [account, currentAssets] = await Promise.all([
+    const presetIds = [...new Set(selectedClips.map((clip) => clip.avatar_preset_id))];
+    const [account, currentAssets, avatars] = await Promise.all([
       this.client.getCurrentUser(),
       this.readComponentAssets(params.componentId),
+      Promise.all(presetIds.map(async (presetId) => {
+        const avatar = await this.repository.getAvatarPresetForGeneration({
+          organizationId: params.organizationId,
+          presetId,
+        });
+        if (!avatar) {
+          throw new HeygenScenesServiceError("No se encontró el avatar de HeyGen solicitado.", 404);
+        }
+        if (!avatarSupportsEngine(avatar.supported_api_engines, params.engine)) {
+          throw new HeygenScenesServiceError("El avatar seleccionado no es compatible con el motor solicitado.", 409);
+        }
+        return [presetId, avatar.avatar_type] as const;
+      })),
     ]);
     const budget = estimateHeygenAvatarGenerationBudget({
       account,
+      avatarTypesByPreset: new Map(avatars),
       clips: selectedClips,
       engine: params.engine,
       speed: params.speed,
@@ -2121,13 +2140,6 @@ function buildCreateFailurePayload(
       title: requestPayload.title,
     },
   };
-}
-
-function avatarSupportsEngine(
-  supportedEngines: string[] | null | undefined,
-  requestedEngine: string,
-) {
-  return !supportedEngines || supportedEngines.length === 0 || supportedEngines.includes(requestedEngine);
 }
 
 function replaceClip(clips: AvatarClip[], clipId: string, nextClip: AvatarClip) {
@@ -2482,29 +2494,7 @@ function toVoiceClip(params: {
   };
 }
 
-export function getReusableSceneVoiceAsset(
-  voiceClip: VoiceClip | undefined,
-  expectedScriptHash: string,
-): HeygenImportedVoiceAsset | null {
-  if (
-    !voiceClip
-    || voiceClip.status !== "COMPLETED"
-    || voiceClip.script_hash !== expectedScriptHash
-    || !voiceClip.public_url
-    || !voiceClip.storage_path
-  ) {
-    return null;
-  }
-
-  return {
-    durationSeconds: voiceClip.duration || null,
-    id: voiceClip.asset_id || voiceClip.id,
-    publicUrl: voiceClip.public_url,
-    providerRequestId: voiceClip.external_id || null,
-    storagePath: voiceClip.storage_path,
-    wordTimestamps: voiceClip.word_timestamps || [],
-  };
-}
+export { getReusableSceneVoiceAsset } from "./heygen-scene-assets";
 
 function createFailedVoiceClip(clip: AvatarClip, errorMessage: string): VoiceClip {
   return {

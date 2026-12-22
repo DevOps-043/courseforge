@@ -3,6 +3,7 @@ import { load } from "./source-test-loader";
 import { httpRuntime, identityErrors, tenantErrors, credentials, heygenApi, constraints, type TestLog } from "./heygen-authority-http.runtime";
 import * as mediaTypes from "../../../domains/production/standalone/standalone-media.types";
 import * as heygenTypes from "../../../domains/production/providers/heygen/heygen.types";
+import * as heygenValidators from "../../../domains/production/providers/heygen/heygen.validators";
 import * as accessContract from "../../../domains/production/providers/heygen/heygen-standalone-video-access.contract";
 
 export { identityErrors, tenantErrors, credentials, heygenApi };
@@ -25,7 +26,7 @@ interface Options {
   organization?: string; token?: string | null; tokenOrganization?: string; tokenVideo?: string; tokenIssuedAt?: number;
   gate?: Gate; failure?: unknown; deny?: Gate; keyFailure?: boolean;
   providerFailure?: unknown; credentialFailure?: unknown; status?: string; returnedVideoId?: string;
-  missingAvatar?: boolean; missingVoice?: boolean;
+  missingAvatar?: boolean; missingVoice?: boolean; supportedEngines?: string[];
 }
 type Handler = (request: Request, context: { params: Promise<{ videoId: string }> }) => Promise<Response>;
 export function fixture(operation: Operation, options: Options = {}) {
@@ -55,6 +56,7 @@ export function fixture(operation: Operation, options: Options = {}) {
     "@/lib/server/tenant-context": { resolveActiveTenantContext: async () => gate("tenant") ? { organizationId: organization, userId: "actor", platformRole: "admin" } : null },
     "@/domains/production/providers/heygen/heygen.client": heygenApi,
     "@/domains/production/providers/heygen/heygen.types": heygenTypes,
+    "@/domains/production/providers/heygen/heygen.validators": heygenValidators,
     "@/domains/production/providers/heygen/heygen-request-constraints": constraints,
     "@/domains/production/providers/heygen/heygen-standalone-video-access.contract": accessContract,
     "@/domains/production/providers/heygen/heygen-standalone-video-access.server": {
@@ -67,7 +69,7 @@ export function fixture(operation: Operation, options: Options = {}) {
       ...credentials, getHeygenClientForOrganization: async (value: unknown) => { effect("credentials", value); if (options.credentialFailure) throw options.credentialFailure; return { client: providerClient }; },
     },
     "@/domains/production/providers/heygen/heygen.repository": { HeygenRepository: class {
-      getAvatarPresetForGeneration(value: unknown) { effect("avatar", value); return options.missingAvatar ? null : { heygen_avatar_look_id: "look", default_voice_id: options.missingVoice ? null : "voice-default" }; }
+      getAvatarPresetForGeneration(value: unknown) { effect("avatar", value); return options.missingAvatar ? null : { heygen_avatar_look_id: "look", default_voice_id: options.missingVoice ? null : "voice-default", supported_api_engines: options.supportedEngines }; }
       getVoicePresetForGeneration(value: unknown) { effect("voice", value); return { heygen_voice_id: "voice-selected" }; }
     } },
     "@/domains/production/standalone/standalone-media.types": mediaTypes,

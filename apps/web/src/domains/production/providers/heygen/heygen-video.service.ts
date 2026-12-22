@@ -18,6 +18,7 @@ import {
   assertHeygenTextInputWithinLimits,
 } from "./heygen-request-constraints";
 import {
+  avatarSupportsEngine,
   HEYGEN_VIDEO_STATUSES,
   type HeygenAvatarVideoGenerationOptions,
   type HeygenAvatarVideoOutputFormat,
@@ -311,7 +312,7 @@ export class HeygenVideoService {
       !avatarSupportsEngine(avatar.supported_api_engines, params.options.engine)
     ) {
       throw new HeygenVideoServiceError(
-        "El avatar seleccionado no soporta el engine solicitado.",
+        "El avatar seleccionado no es compatible con el motor solicitado.",
         409,
       );
     }
@@ -712,17 +713,6 @@ export class HeygenVideoService {
       },
     });
   }
-}
-
-function avatarSupportsEngine(
-  supportedEngines: string[] | null | undefined,
-  requestedEngine: string,
-) {
-  if (!supportedEngines || supportedEngines.length === 0) {
-    return true;
-  }
-
-  return supportedEngines.includes(requestedEngine);
 }
 
 function buildHeygenCreateVideoPayload(params: {
