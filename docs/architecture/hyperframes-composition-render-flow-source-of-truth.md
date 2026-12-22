@@ -1238,3 +1238,15 @@ cada 30 segundos en WAITING_PROVIDER hasta 120 veces por ciclo de espera.
 Se detiene ante el resultado terminal. La consulta manual sigue disponible.
 El worker verifica el saldo API antes de pedir voz y antes del avatar con
 la duración de la pista importada, sin volver a presupuestar esa voz.
+
+### Presets de escenas de HeyGen
+
+En Avatares, Por escenas, selecciona la escena de origen, define su medio esperado
+y guarda el preset con nombre. Incluye modalidad, avatar, voz, velocidad, fondo,
+motor, resolución, proporción y salida. Los valores de video de la escena tienen
+prioridad sobre el panel. La acción de volver al panel retira esa prioridad.
+Aplicar a una escena, pendientes sin modalidad o toda la lección guarda la edición
+actual, conserva nombres y guiones y excluye escenas eliminadas. El predeterminado
+se propone al abrir escenas sin modalidad y al insertar escenas. Se materializa
+al guardar la lección. Quitar el predeterminado conserva las escenas ya guardadas.
+Ninguna de estas acciones solicita una generación.

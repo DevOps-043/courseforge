@@ -153,6 +153,7 @@ export interface AvatarClip {
     script_text: string;
     avatar_preset_id?: string;
     voice_preset_id?: string;
+    scene_render?: import("../../production/providers/heygen/heygen-scene-presets").SceneRender;
     voice_speed?: number;
     background?: {
         value?: string;

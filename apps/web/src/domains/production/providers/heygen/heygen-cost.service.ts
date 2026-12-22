@@ -58,6 +58,8 @@ export interface HeygenSceneGenerationQuote {
 }
 
 type HeygenQuotableScene = {
+  scene_render?: { engine: HeygenAvatarVideoEngine };
+  voice_speed?: number;
   avatar_preset_id?: string;
   deleted?: boolean;
   expected_media_mode?: "avatar" | "voice_only" | "none";
@@ -90,16 +92,16 @@ export function estimateHeygenSceneGenerationQuote(params: {
     avatarType: clip.avatar_preset_id
       ? params.avatarTypesByPreset?.get(clip.avatar_preset_id) ?? params.avatarType
       : params.avatarType,
-    engine: params.engine,
+    engine: clip.scene_render?.engine ?? params.engine,
     includeSpeech: true,
     scripts: [clip.script_text],
-    speed: params.speed,
+    speed: clip.voice_speed ?? params.speed,
   })));
-  const voiceOnly = estimateHeygenGenerationQuote({
+  const voiceOnly = combineQuotes(...voiceOnlyClips.map(clip => estimateHeygenGenerationQuote({
     includeSpeech: true,
-    scripts: voiceOnlyClips.map((clip) => clip.script_text),
-    speed: params.speed,
-  });
+    scripts: [clip.script_text],
+    speed: clip.voice_speed ?? params.speed,
+  })));
 
   return {
     avatar,

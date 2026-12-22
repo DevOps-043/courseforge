@@ -15,7 +15,7 @@ export function validateHeygenAvatarResolution(
   }
 }
 
-const heygenBackgroundSchema = z
+export const heygenBackgroundSchema = z
   .object({
     asset_id: z.string().trim().min(1).optional(),
     url: z.string().url().optional(),
@@ -92,12 +92,19 @@ export const heygenAvatarClipStatusSchema = z.enum([
   "STALE",
 ]);
 
+export const sceneRenderSchema = z.object({
+  engine: z.enum(HEYGEN_AVATAR_ENGINES),
+  resolution: z.enum(["720p", "1080p", "4k"]),
+  aspectRatio: z.enum(["16:9", "9:16"]),
+  outputFormat: z.enum(["mp4", "webm"]),
+}).strict().superRefine(validateHeygenAvatarResolution);
+
 export const heygenAvatarClipSchema = z
   .object({
     visual_plan: sceneVisualPlanSchema.optional(),
     asset_name: z.string().trim().min(1).max(120).optional(),
     avatar_preset_id: z.string().uuid().optional(),
-    background: heygenBackgroundSchema.optional(),
+    background: heygenBackgroundSchema.nullish().transform(value => value ?? undefined),
     duration: z.number().positive().optional(),
     error_message: z.string().trim().optional(),
     external_id: z.string().trim().optional(),
@@ -122,13 +129,16 @@ export const heygenAvatarClipSchema = z
     voice_error_message: z.string().trim().optional(),
     voice_preset_id: z.string().uuid().optional(),
     voice_status: heygenAvatarClipStatusSchema.optional(),
+    scene_render: sceneRenderSchema.nullish().transform(value => value ?? undefined),
     voice_speed: z.number().min(0.5).max(2).optional(),
   })
   .strict();
 
 // Guardar un borrador no exige que ya esté listo para sintetizar voz.
 export const heygenEditableAvatarClipSchema = heygenAvatarClipSchema.extend({
-  script_text: z.string().trim(),
+  // Conservar texto editorial al aplicar ajustes, incluso los saltos de línea finales.
+  script_text: z.string().transform(text => text.trim() ? text : ""),
+  asset_name: z.string().max(120).refine(name => !!name.trim()).optional(),
 });
 
 export const heygenScenesPatchRequestSchema = z

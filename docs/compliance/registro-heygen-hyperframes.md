@@ -87,3 +87,10 @@ El servidor consulta la cuenta API de la organización antes de generar voz y
 antes de enviar el avatar. Aplica las tarifas de motor y tipo de avatar con
 10 % de margen. La voz reutilizada se excluye del importe. El saldo disponible
 es una lectura puntual y no constituye una reserva ni un comprobante de pago.
+
+### Presets por curso
+
+GET y PUT de escenas consultan el artefacto derivado del componente autorizado.
+La biblioteca admite hasta 50 presets, sin guiones, nombres de archivos ni secretos.
+La cotización y la validación de compatibilidad y saldo usan los ajustes del clip.
+Una modificación de voz o velocidad desvincula la pista anterior sin borrar el archivo.

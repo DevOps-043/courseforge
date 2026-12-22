@@ -1,5 +1,7 @@
 "use client";
 
+import { ScenePresetPanel } from "./ScenePresetPanel";
+import { applyCourseDefault, applyScenePreset, emptyLibrary, type SceneRender } from "@/domains/production/providers/heygen/heygen-scene-presets";
 import { HEYGEN_AVATAR_ENGINE_OPTIONS, getHeygenAvatarResolutionOptions, isHeygenAvatar6, type HeygenAvatarVideoEngine } from "@/domains/production/providers/heygen/heygen.types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HEYGEN_STANDALONE_VIDEO_TOKEN_HEADER } from "@/domains/production/providers/heygen/heygen-standalone-video-access.contract";
@@ -53,6 +55,7 @@ type OutputFormat = "mp4" | "webm";
 type AvatarGenerationMode = "scene_clips" | "single_video" | "voiceover";
 
 interface AvatarSceneClip {
+  scene_render?: SceneRender;
   visual_plan?: import("@/domains/production/composition-editor/composition-narrative.types").SceneVisualPlan;
   asset_name?: string;
   avatar_preset_id?: string;
@@ -281,6 +284,7 @@ export default function HeygenStudioClient({
   const [standaloneScript, setStandaloneScript] = useState("");
   const [avatarGenerationMode, setAvatarGenerationMode] =
     useState<AvatarGenerationMode>(isCourseContext ? "scene_clips" : "single_video");
+  const [sceneLibrary, setSceneLibrary] = useState(emptyLibrary);
   const [sceneClips, setSceneClips] = useState<AvatarSceneClip[]>([]);
   const [visualCatalog, setVisualCatalog] = useState<SceneVisualCatalog | null>(null);
   const [voiceClips, setVoiceClips] = useState<VoiceSceneClip[]>([]);
@@ -457,7 +461,9 @@ export default function HeygenStudioClient({
           },
         });
       }
-      setSceneClips(clips);
+      const library = payload.data?.sceneLibrary ?? emptyLibrary;
+      setSceneLibrary(library);
+      setSceneClips(applyCourseDefault(clips, library));
       setSelectedSceneClipIds((current) =>
         current.filter((clipId) => clips.some((clip) => clip.id === clipId && !clip.deleted)),
       );
@@ -487,7 +493,7 @@ export default function HeygenStudioClient({
       const clips = (payload.data?.clips || []) as AvatarSceneClip[];
       if (sceneSaveInFlight.current || sceneSaveSequence.current !== saveSequenceAtRequest) return;
       setVoiceClips((payload.data?.voiceClips || []) as VoiceSceneClip[]);
-      setSceneClips(clips);
+      setSceneClips(applyCourseDefault(clips, sceneLibrary));
       await loadLatestJob();
       if (notify) {
         const completed = clips.filter((clip) => clip.status === "COMPLETED").length;
@@ -504,7 +510,7 @@ export default function HeygenStudioClient({
     } finally {
       if (notify) setIsCheckingClipStatus(false);
     }
-  }, [componentId, loadLatestJob]);
+  }, [componentId, loadLatestJob, sceneLibrary]);
 
   useEffect(() => {
     loadConnection();
@@ -806,7 +812,7 @@ export default function HeygenStudioClient({
     });
   };
 
-  const createManualSceneClip = (): AvatarSceneClip => ({
+  const createManualSceneClip = (): AvatarSceneClip => applyCourseDefault<AvatarSceneClip>([{
     avatar_preset_id: selectedAvatarPresetId || undefined,
     id:
       typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -817,7 +823,7 @@ export default function HeygenStudioClient({
     script_text: "",
     status: "DRAFT",
     voice_preset_id: selectedVoicePresetId || undefined,
-  });
+  }], sceneLibrary)[0];
 
   const insertSceneClipAt = (visibleIndex: number) => {
     setSceneSaveResult(null);
@@ -925,7 +931,7 @@ export default function HeygenStudioClient({
     router.back();
   };
 
-  const saveSceneClips = async (clips: AvatarSceneClip[] = sceneClips) => {
+  const saveSceneClips = async (clips: AvatarSceneClip[] = sceneClips, keepFallbacks = false) => {
     if (!componentId) throw new Error("Abre una lección de Producción para guardar sus escenas.");
     if (sceneSaveInFlight.current) {
       throw new Error("Ya se están guardando las escenas. Espera a que termine el guardado.");
@@ -934,7 +940,7 @@ export default function HeygenStudioClient({
       throw new Error("Carga los presets de avatar y voz antes de guardar las escenas.");
     }
 
-    const resolvedClips = resolveHeygenScenePresets(clips, {
+    const resolvedClips = keepFallbacks ? clips : resolveHeygenScenePresets(clips, {
       avatarPresetId: selectedAvatarPresetId,
       voicePresetId: selectedVoicePresetId,
     });
@@ -1661,6 +1667,24 @@ export default function HeygenStudioClient({
                 </div>
               </div>
 
+              {componentId && (
+                <ScenePresetPanel key={componentId} componentId={componentId}
+                  library={sceneLibrary} clips={visibleSceneClips}
+                  disabled={isGeneratingClips || isLoadingScenes || isLoadingPresets || !hasLoadedPresets
+                    || isRecoveringHistoricalAssets || generatingVoiceClipIds.length > 0 || resettingSceneClipIds.length > 0
+                    || visibleSceneClips.some(c => c.status === "WAITING_PROVIDER" || c.voice_status === "WAITING_PROVIDER")}
+                  avatarId={selectedAvatarPresetId} voiceId={selectedVoicePresetId}
+                  avatars={avatarPresets} voices={voicePresets}
+                  render={{ engine, resolution, aspectRatio, outputFormat }}
+                  onLibrary={(library, apply) => {
+                    setSceneLibrary(library);
+                    if (apply) setSceneClips(current => applyCourseDefault(current, library));
+                  }}
+                  onApply={async (preset, scope, id) => {
+                    await saveSceneClips(applyScenePreset(sceneClips, preset, scope, id), true);
+                  }}
+                />
+              )}
               {pendingSceneCount > 0 && (
                 <div className="flex flex-wrap items-center gap-3 text-sm">
                   <span>{pendingSceneCount} de {visibleSceneClips.length} escenas sin modalidad. Configurar y seleccionar las pendientes</span>
@@ -1931,6 +1955,13 @@ export default function HeygenStudioClient({
                                 />
                               </label>
                             </div>
+                            {clip.scene_render && (
+                              <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-slate-300">
+                                {HEYGEN_AVATAR_ENGINE_OPTIONS.find(o => o.value === clip.scene_render?.engine)?.label}
+                                {" · "}{clip.scene_render.resolution} · {clip.scene_render.aspectRatio} · {clip.scene_render.outputFormat.toUpperCase()}
+                                <button type="button" className="font-semibold underline" onClick={() => updateSceneClip(clip.id, { scene_render: undefined })}>Usar ajustes de video del panel</button>
+                              </div>
+                            )}
                             <button
                               type="button"
                               onClick={() => handleGenerateSceneVoice(clip.id)}

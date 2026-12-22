@@ -30,8 +30,8 @@ export function estimateHeygenAvatarGenerationBudget(params: {
   for (const clip of params.clips) {
     const scriptHash = createHash("sha256").update(clip.script_text).digest("hex");
     const voice = getReusableSceneVoiceAsset(voiceByClipId.get(clip.id), scriptHash);
-    const durationSeconds = voice?.durationSeconds ?? estimateHeygenSpokenSeconds(clip.script_text, params.speed);
-    const avatarRate = getHeygenAvatarApiRate(params.engine, params.avatarTypesByPreset?.get(clip.avatar_preset_id));
+    const durationSeconds = voice?.durationSeconds ?? estimateHeygenSpokenSeconds(clip.script_text, clip.voice_speed ?? params.speed);
+    const avatarRate = getHeygenAvatarApiRate(clip.scene_render?.engine ?? params.engine, params.avatarTypesByPreset?.get(clip.avatar_preset_id));
     const voiceRate = voice ? 0 : HEYGEN_STARFISH_API_RATE[balance.unit];
     estimatedDurationSeconds += durationSeconds;
     estimatedCost += durationSeconds * (avatarRate[balance.unit] + voiceRate) / 60;

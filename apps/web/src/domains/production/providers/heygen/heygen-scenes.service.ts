@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { createHash } from "node:crypto";
 import type {
   AvatarClip,
@@ -270,11 +271,27 @@ export class HeygenScenesService {
         avatar_generation_mode:
           params.avatarGenerationMode || currentAssets.avatar_generation_mode || "scene_clips",
       },
-      avatarClips: sortedClips,
+      // La función de mezcla conserva claves ausentes. Un valor nulo retira el ajuste anterior.
+      avatarClips: sortedClips.map(clip => {
+        const previous = currentClipsById.get(clip.id);
+        if (!previous || params.preserveConcurrentGenerationProgress) return clip;
+        const patch = { ...clip };
+        if (previous.background && !clip.background) Object.assign(patch, { background: null });
+        if (previous.scene_render && !clip.scene_render) Object.assign(patch, { scene_render: null });
+        return patch;
+      }),
       componentId: params.componentId,
       // Absence from an authored or worker snapshot is never a deletion. This
       // prevents a stale browser or worker from removing a newer scene.
-      removeVoiceClipIds: params.voiceClipIdsToRemove || [],
+      removeVoiceClipIds: [
+        ...(params.voiceClipIdsToRemove || []),
+        ...sortedClips.filter(clip => {
+          const old = currentClipsById.get(clip.id);
+          return !params.preserveConcurrentGenerationProgress && old && !clip.deleted
+            && (old.voice_preset_id !== clip.voice_preset_id && !!old.voice_preset_id
+              || (old.voice_speed ?? 1) !== (clip.voice_speed ?? 1));
+        }).map(clip => clip.id),
+      ],
       preserveAuthoredFields: Boolean(params.preserveConcurrentGenerationProgress),
       voiceClips: nextVoiceClips,
     });
@@ -780,7 +797,7 @@ export class HeygenScenesService {
             context,
             createdBy: params.createdBy,
             existingVoiceClip: voiceClips.find((voiceClip) => voiceClip.clip_id === clip.id),
-            options: params.options,
+            options: { ...params.options, ...clip.scene_render, speed: clip.voice_speed ?? params.options.speed },
             organizationId: params.organizationId,
           }),
         ),
@@ -860,7 +877,7 @@ export class HeygenScenesService {
         clip,
         context,
         createdBy: params.createdBy,
-        options: params.options,
+        options: { ...params.options, speed: clip.voice_speed ?? params.options.speed },
         organizationId: params.organizationId,
       })));
       jobs.push(...results);
@@ -921,6 +938,7 @@ export class HeygenScenesService {
         component_id: params.context.componentId,
         expected_media_mode: params.clip.expected_media_mode,
         generation_target: "voice_only",
+        ...(params.clip.scene_render ? { generation_revision: params.clip.generation_revision ?? 0 } : {}),
         job_type: PRODUCTION_JOB_TYPES.HEYGEN_VOICEOVER,
         locale: params.options.locale || null,
         provider_endpoint: "/v3/voices/speech",
@@ -1561,6 +1579,7 @@ export class HeygenScenesService {
       engine: params.options.engine,
       expected_media_mode: params.clip.expected_media_mode,
       generation_target: "avatar",
+      ...(params.clip.scene_render ? { scene_render: params.clip.scene_render, speed: params.options.speed } : {}),
       generation_revision: params.clip.generation_revision ?? 0,
       job_type: PRODUCTION_JOB_TYPES.HEYGEN_AVATAR_CLIP,
       output_format: params.options.outputFormat,
@@ -1903,18 +1922,19 @@ export class HeygenScenesService {
         if (!avatar) {
           throw new HeygenScenesServiceError("No se encontró el avatar de HeyGen solicitado.", 404);
         }
-        if (!avatarSupportsEngine(avatar.supported_api_engines, params.engine)) {
-          throw new HeygenScenesServiceError("El avatar seleccionado no es compatible con el motor solicitado.", 409);
-        }
         return [presetId, avatar] as const;
       })),
     ]);
     const avatarsByPreset = new Map(avatars);
     for (const clip of selectedClips) {
+      const avatar = avatarsByPreset.get(clip.avatar_preset_id);
+      if (!avatarSupportsEngine(avatar?.supported_api_engines, clip.scene_render?.engine ?? params.engine)) {
+        throw new HeygenScenesServiceError("El avatar seleccionado no es compatible con el motor solicitado.", 409);
+      }
       const message = getHeygenTransparencyError({
         background: clip.background,
-        metadata: avatarsByPreset.get(clip.avatar_preset_id)?.metadata,
-        outputFormat: params.outputFormat ?? "mp4",
+        metadata: avatar?.metadata,
+        outputFormat: clip.scene_render?.outputFormat ?? params.outputFormat ?? "mp4",
       });
       if (message) throw new HeygenScenesServiceError(`Escena ${clip.order}: ${message}`, 409);
     }
@@ -2244,14 +2264,21 @@ function normalizeActiveSceneOrder(clips: AvatarClip[], existingClips: AvatarCli
 
 export function mergeAuthoredSceneClip(existing: AvatarClip | undefined, incoming: AvatarClip) {
   if (!existing) return incoming;
-  const scriptChanged = existing.script_text !== incoming.script_text;
+  const voiceChanged = existing.script_text !== incoming.script_text
+    || (existing.voice_speed ?? 1) !== (incoming.voice_speed ?? 1)
+    || (!!existing.voice_preset_id && existing.voice_preset_id !== incoming.voice_preset_id);
+  const mediaChanged = voiceChanged || (!!incoming.scene_render || !!existing.scene_render) && (
+    !isDeepStrictEqual(existing.scene_render ?? undefined, incoming.scene_render)
+    || existing.avatar_preset_id !== incoming.avatar_preset_id
+    || !isDeepStrictEqual(existing.background ?? undefined, incoming.background)
+  );
   const generatedState = {
     duration: existing.duration,
     error_message: existing.error_message,
     expected_media_mode: incoming.expected_media_mode ?? existing.expected_media_mode,
     external_id: existing.external_id,
     file_name: existing.file_name,
-    generation_revision: scriptChanged
+    generation_revision: mediaChanged
       ? (existing.generation_revision ?? 0) + 1
       : existing.generation_revision,
     has_audio: existing.has_audio,
@@ -2259,12 +2286,12 @@ export function mergeAuthoredSceneClip(existing: AvatarClip | undefined, incomin
     provider: existing.provider,
     public_url: existing.public_url,
     script_hash: existing.script_hash,
-    status: scriptChanged && ["COMPLETED", "WAITING_PROVIDER"].includes(existing.status)
+    status: mediaChanged && ["COMPLETED", "WAITING_PROVIDER"].includes(existing.status)
       ? "STALE" as const
       : existing.status,
     storage_path: existing.storage_path,
     voice_error_message: existing.voice_error_message,
-    voice_status: scriptChanged && ["COMPLETED", "WAITING_PROVIDER"].includes(existing.voice_status || "")
+    voice_status: voiceChanged && ["COMPLETED", "WAITING_PROVIDER"].includes(existing.voice_status || "")
       ? "STALE" as const
       : existing.voice_status,
   };
@@ -2498,7 +2525,7 @@ export function selectRecoverableHistoricalSceneJobsForClips(
       targetClip = clipsById.get(originalClipId);
     }
     if (!targetClip || selected.has(targetClip.id)) continue;
-    if (job.job_type === PRODUCTION_JOB_TYPES.HEYGEN_AVATAR_CLIP
+    if ((job.job_type === PRODUCTION_JOB_TYPES.HEYGEN_AVATAR_CLIP || targetClip.scene_render)
       && (job.input_snapshot?.generation_revision ?? 0) !== (targetClip.generation_revision ?? 0)) continue;
     selected.set(targetClip.id, job);
   }
@@ -2601,7 +2628,7 @@ export function reconcileVoiceClips(voiceClips: VoiceClip[], avatarClips: Avatar
     return [{
       ...voiceClip,
       order: avatarClip.order,
-      status: voiceClip.script_hash === expectedHash ? voiceClip.status : "STALE" as const,
+      status: voiceClip.script_hash === expectedHash && avatarClip.voice_status !== "STALE" ? voiceClip.status : "STALE" as const,
     }];
   }).sort((left, right) => left.order - right.order);
 }
