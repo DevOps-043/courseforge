@@ -22,6 +22,36 @@ El origen de componente usa las etapas de planificación y, cuando corresponde,
 síntesis editorial. El origen preparado conserva el spec y las etapas
 de reutilización utilizadas por Academy.
 
+### Corrección editorial tras el piloto desplegado
+
+La captura del piloto mostró una ficha de organización («Contenido base:
+comprobación individual en Hub») proyectada literalmente. La comparación con
+`663ffd2a` y `9e7fa635` confirma que el adaptador síncrono ya copiaba los puntos
+antes de la consolidación. La referencia local había usado puntos redactados
+para el alumno y no detectó esta diferencia de madurez de las entradas.
+
+El worker de Materiales entrega ahora el borrador al mismo `generateCourseDeck`
+con contexto editorial público. El orquestador reutiliza
+`synthesizeCourseDeckCopy` y `synthesizeDeckVisibleCopy`, también usados por
+Academy. Conserva una lámina por unidad editorial durante la síntesis; pagina
+solo el texto aprobado al producir. El contexto incluye explicaciones y
+ejemplos públicos, nunca notas, soluciones de actividades, instrumentos ni
+preparación del instructor. Se conserva cada vínculo de bloque y fuente.
+
+La salida editorial se valida y pasa por respaldo documental antes del commit
+atómico de Materiales. La revisión humana aprueba ese texto. Producir, leer y
+descargar el deck aprobado siguen siendo deterministas y no generan llamadas
+al modelo. Se mantienen los leases, los límites de reintentos y los plazos del
+worker; el sintetizador recibe el plazo de generación que reserva tiempo para
+respaldo y persistencia. Un fallo conserva el material anterior confirmado.
+
+El QA compartido rechaza rótulos explícitos de contenido base y las frases de
+organización observadas en el piloto. El fallback no puede validarlos como
+contenido terminado. El normalizador editorial ya no recorta caracteres ni
+descarta viñetas: los excesos llegan al QA y a la reparación acotada del mismo
+sintetizador. Los materiales existentes se conservan; los que fallen estas
+comprobaciones requieren regeneración y aprobación, sin reescritura silenciosa.
+
 El orquestador llama a `compileCourseDeck` para renderizar y evaluar el spec.
 Academy proporciona la preparación de plantilla y fuente, el proveedor de
 imágenes y el registro de diagnósticos. El orquestador ejecuta el QA estructural

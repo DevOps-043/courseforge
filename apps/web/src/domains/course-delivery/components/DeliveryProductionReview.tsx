@@ -37,7 +37,7 @@ function SessionPreview({ controller, sessionId, expanded }: { controller: Cours
         revision={workspace.revision} approved={controller.snapshot!.readiness.materialsReady} />}
       {!sections.length && <p role="status">Falta generar el plan o los materiales de esta sesión. Vuelve a Materiales para revisar el diagnóstico.</p>}
       {audience === "presentation" && sections.length > 0
-        ? <details><summary>Ver contenido base de las diapositivas</summary>{content}</details> : content}
+        ? <details><summary>Ver texto de las diapositivas</summary>{content}</details> : content}
     </section>
     {expanded && <DeliverySessionBrolls key={`broll-${workspace.revision}`} artifactId={controller.artifactId} sessionId={sessionId}
       revision={workspace.revision} approved={controller.snapshot!.readiness.materialsReady} canReview={controller.snapshot!.canReview} />}

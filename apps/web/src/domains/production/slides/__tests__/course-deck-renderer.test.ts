@@ -65,6 +65,18 @@ describe("slide copy duplication regressions", () => {
     return prompts;
   }
 
+  it("repara el texto que excede presupuesto sin recortarlo antes del QA", async t => {
+    const deck = synthesisDraft();
+    const good = validResponse(deck);
+    const oversized = structuredClone(good);
+    oversized.slides[1].bullets = ["Conserva los datos completos y el denominador al comparar resultados, porque omitirlos cambia el significado de la evidencia."];
+    const prompts = mockProvider(t, [oversized, { slides: [good.slides[1]] }]);
+    const result = await synthesizeDeckVisibleCopy({ deckSpec: deck });
+    assert.equal(prompts.length, 2, "El texto largo debe provocar reparación, no truncamiento silencioso");
+    assert.deepEqual(result.deckSpec.slides[1].bodyBlocks[0].items, good.slides[1].bullets);
+    assert.equal(result.trace.provider, "openai");
+  });
+
   it("rejects the template text and sparse explanation reported in production", () => {
     const deck = synthesisDraft();
     deck.slides[1] = { ...deck.slides[1]!, title: "Idea 18",

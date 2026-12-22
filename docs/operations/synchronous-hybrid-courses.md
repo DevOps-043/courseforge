@@ -284,8 +284,16 @@ si una frase distinta delata el resultado. La guía conserva la respuesta en
 el bloque correspondiente y añade en la rúbrica solo la solución que difiere.
 
 En las presentaciones de sesión, cada viñeta debe expresar una idea completa.
-La paginación v3 prioriza oraciones completas cuando caben en los límites de
-diseño. Los archivos anteriores se conservan con la identidad de su versión.
+El worker convierte el borrador y los conceptos públicos en texto educativo
+mediante la misma síntesis editorial que Academy. Después comprueba el respaldo
+documental y permite revisar y aprobar el resultado. Las notas y respuestas
+reservadas quedan fuera de la síntesis de diapositivas. Producir o descargar una
+presentación aprobada no vuelve a llamar al modelo. Si un material antiguo
+presenta rótulos de «Contenido base:» o indicaciones internas de organización,
+regenera y revisa sus materiales; no se reescriben versiones aprobadas al leerlas.
+La paginación v4 conserva las ideas largas como párrafos y prioriza oraciones
+completas dentro de los límites de diseño. Los archivos anteriores se conservan
+con la identidad de su versión.
 
 ## Acceso a OpenAI en impartición
 

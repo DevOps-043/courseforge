@@ -18,7 +18,9 @@ import type {
   CourseChartSpec,
   CourseDeckSpec,
   SlideDeckGenerateInput,
+  RenderableCourseDeck,
 } from "../specs/course-deck.schema";
+import { slideDeckGenerateInputSchema } from "../specs/course-deck.schema";
 import type { SlideSourcePack } from "../content/slide-source-pack.service";
 import type { VideoDurationContract } from "@/domains/video-duration/video-duration-policy";
 import { summarizeCourseDeckQaErrors, type CourseDeckQaReport } from "../validation/course-deck-qa.service";
@@ -48,6 +50,7 @@ interface CourseDeckGenerationResult<TDeck, TStage = CourseDeckGenerationStage> 
 }
 
 interface GenerateCourseDeckParams {
+  deadlineAt?: number;
   importedDesign?: CourseDeckSpec["importedDesign"];
   agentModels?: SlideAgentModelConfig;
   agentPrompts?: SlideAgentPromptConfig;
@@ -63,7 +66,16 @@ interface GenerateCourseDeckParams {
   input: SlideDeckGenerateInput;
 }
 
-type SessionSource = SessionDeckSource & { kind: "session" };
+type SessionSource = SessionDeckSource & {
+  kind: "session";
+  /** Solo el worker editorial entrega contexto público; Producción recibe copy aprobado. */
+  copyContext?: {
+    sourcePack: SlideSourcePack;
+    narratives: string[];
+    agentModels?: SlideAgentModelConfig;
+    deadlineAt?: number;
+  };
+};
 type ComponentSource = GenerateCourseDeckParams & { kind: "component"; synthesizeCopy?: boolean };
 type PreparedSource = { kind: "prepared"; deckSpec: CourseDeckSpec };
 
@@ -309,10 +321,10 @@ function planCourseDeckFromComponent(params: GenerateCourseDeckParams) {
   return { deckSpec, stages };
 }
 
-/** Aplica la síntesis de texto al plan de Academy y conserva su trazabilidad. */
-async function synthesizeCourseDeckCopy(
+/** Síntesis editorial común; conserva la identidad del origen y su trazabilidad. */
+async function synthesizeCourseDeckCopy<TDeck extends RenderableCourseDeck>(
   params: GenerateCourseDeckParams,
-  draft: ReturnType<typeof planCourseDeckFromComponent>,
+  draft: { deckSpec: TDeck; stages: CourseDeckGenerationStage[] },
 ) {
   const startedAt = Date.now();
   const synthesis = params.input.customSlides?.length
@@ -343,6 +355,7 @@ async function synthesizeCourseDeckCopy(
         model: params.agentModels?.visibleCopy,
         prompt: params.agentPrompts?.visibleCopy,
         sourcePack: params.component.sourcePack,
+        deadlineAt: params.deadlineAt,
       });
   const manualCopy = synthesis.trace.model === "manual-input";
   const modelExecuted = synthesis.trace.batches.some((batch) => batch.attempts > 0);
@@ -389,8 +402,24 @@ function preparedStages(deckSpec: CourseDeckSpec, qaReport: CourseDeckQaReport):
 
 async function planCourseDeck(source: SessionSource | ComponentSource | PreparedSource) {
   switch (source.kind) {
-    case "session":
-      return { deckSpec: buildCourseDeckSpecFromSession(source), stages: [] };
+    case "session": {
+      const deckSpec = buildCourseDeckSpecFromSession(source, !source.copyContext);
+      if (!source.copyContext) return { deckSpec, stages: [] };
+      // Se usa el mismo sintetizador y QA que Academy antes de aprobar Materiales.
+      const copyContext = source.copyContext;
+      const synthesized = await synthesizeCourseDeckCopy({
+        artifactId: source.artifactId,
+        agentModels: copyContext.agentModels,
+        deadlineAt: copyContext.deadlineAt,
+        component: { id: source.sessionId, sourcePack: copyContext.sourcePack },
+        input: slideDeckGenerateInputSchema.parse({}),
+      }, { stages: [], deckSpec: { ...deckSpec,
+        slides: deckSpec.slides.map((slide, index) => ({ ...slide, speakerNotes: copyContext.narratives[index] })),
+      } });
+      return { deckSpec: { ...synthesized.deckSpec,
+        slides: synthesized.deckSpec.slides.map(slide => ({ ...slide, speakerNotes: undefined })),
+      }, stages: synthesized.stages };
+    }
     case "prepared":
       return { deckSpec: source.deckSpec, stages: [] };
     case "component": {
@@ -401,7 +430,7 @@ async function planCourseDeck(source: SessionSource | ComponentSource | Prepared
 }
 
 /** Crea el deck desde el origen autorizado que entrega cada consumidor. */
-export function generateCourseDeck(source: SessionSource): Promise<CourseDeckGenerationResult<SessionCourseDeckSpec, never>>;
+export function generateCourseDeck(source: SessionSource): Promise<CourseDeckGenerationResult<SessionCourseDeckSpec>>;
 export function generateCourseDeck(source: ComponentSource): Promise<CourseDeckGenerationResult<CourseDeckSpec>>;
 export function generateCourseDeck(source: ComponentSource | PreparedSource, academy: AcademyDeckPreparation): Promise<AcademyResult>;
 export async function generateCourseDeck(
@@ -414,7 +443,7 @@ export async function generateCourseDeck(
   const initial = compileCourseDeck(deckSpec);
   const stages = source.kind === "component"
     ? [...planningStages, ...compilationStages(source, initial)]
-    : source.kind === "prepared" ? preparedStages(source.deckSpec, initial.qaReport) : [];
+    : source.kind === "prepared" ? preparedStages(source.deckSpec, initial.qaReport) : planningStages;
   if (!academy || !("materialComponentId" in deckSpec)) {
     return { deckSpec, html: initial.html, qaReport: initial.qaReport, stages };
   }

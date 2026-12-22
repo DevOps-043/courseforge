@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { courseDeckSpecSchema, courseSlideSpecSchema, type CourseSlideSpec } from "../specs/course-deck.schema";
+import { courseDeckSpecSchema, courseSlideSpecSchema, slideBodyBlockSchema, type CourseSlideSpec } from "../specs/course-deck.schema";
 import { compactSlideCopy, copyBudgetForSlideType, normalizedVisibleText, MIN_SLIDE_EXPLANATION_CHARACTERS } from "../content/slide-copy-policy.service";
 
 export interface SessionDeckSource {
@@ -11,6 +11,14 @@ export interface SessionDeckSource {
 
 const sessionDeckSchema = courseDeckSpecSchema.omit({ materialComponentId: true }).extend({
   sessionId: z.uuid(), slides: z.array(courseSlideSpecSchema).min(1).max(400),
+});
+
+// Los insumos conservan los seis puntos de hasta 8000 caracteres de Materiales.
+// Solo el copy desarrollado se evalúa contra el contrato visual de publicación.
+const sessionDraftSchema = sessionDeckSchema.extend({
+  slides: courseSlideSpecSchema.extend({
+    bodyBlocks: slideBodyBlockSchema.extend({ text: z.string().max(8000).optional() }).array().min(1).max(6),
+  }).array().min(1).max(40),
 });
 
 type SessionPoint = { text: string; kind: "bullet" | "paragraph" };
@@ -101,16 +109,16 @@ function bodyBlocks(points: SessionPoint[]): CourseSlideSpec["bodyBlocks"] {
   return blocks;
 }
 
-export function buildCourseDeckSpecFromSession(source: SessionDeckSource) {
+export function buildCourseDeckSpecFromSession(source: SessionDeckSource, paginate = true) {
   const slides = source.slides.flatMap((slide, index) =>
-    paginatePoints(slide.points).map((items, page) => ({
+    (paginate ? paginatePoints(slide.points) : [slide.points.map(text => ({ text, kind: "paragraph" as const }))]).map((items, page) => ({
       id: `session_slide_${index + 1}_${page + 1}`, title: slide.title,
       order: 0, type: "concepto", bodyBlocks: bodyBlocks(items),
       validationHints: { sourceRefs: slide.sourceRefs },
       // Notas, soluciones y preparación nunca se serializan en el deck proyectable.
     }))).map((slide, index) => ({ ...slide, order: index + 1,
       renderHints: { layout: index % 2 === 0 ? "split" : "split_reverse" } }));
-  return sessionDeckSchema.parse({
+  return (paginate ? sessionDeckSchema : sessionDraftSchema).parse({
     schemaVersion: "course-deck-v1", artifactId: source.artifactId, sessionId: source.sessionId,
     designSystem: {}, appearance: "light", format: "16:9", width: 1920, height: 1080,
     locale: "es", template: "course-module", slides,

@@ -10,6 +10,14 @@ export interface SlideCopyBudget {
 
 export const MIN_SLIDE_EXPLANATION_CHARACTERS = 60;
 
+export const LEARNER_SLIDE_COPY_RULES = "El contenido base, los objetivos y la organización de la clase son insumos, no texto final. Transforma la evidencia en explicaciones para el participante: cómo, por qué, criterios, relaciones o consecuencias concretas. No uses rótulos como Contenido base: ni resumas la duración de la evaluación, el destino Hub/Academy o la evidencia de entrega como sustituto del tema. Una consigna pública de práctica sí puede indicar qué debe resolver el participante, sin revelar respuestas reservadas. No inventes datos para completar una diapositiva.";
+
+/** Señales acotadas de un borrador instruccional proyectado como contenido final. */
+export function hasSlideScaffolding(text: string) {
+  return /^\s*(?:contenido|informaci[oó]n|insumo)\s+base\s*:/i.test(text)
+    || /\b(?:la evaluaci[oó]n individual dura|el estudio en (?:nexus|academy) precede a|la resoluci[oó]n del caso es la evidencia principal)\b/i.test(text);
+}
+
 export function normalizedVisibleText(value: string) {
   return value.toLocaleLowerCase("es").normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")

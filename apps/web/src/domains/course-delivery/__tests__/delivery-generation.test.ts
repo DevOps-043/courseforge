@@ -93,14 +93,22 @@ test("worker conserva unidades guardadas y reanuda solo pendientes con la config
   }
 });
 
-for (const scenario of ["editorial", "respaldo", "continuación", "cancelación"]) test(`el worker de materiales gestiona ${scenario}`, async (testContext) => {
+for (const scenario of ["editorial", "respaldo", "continuación", "cancelación", "cancelación durante síntesis"]) test(`el worker de materiales gestiona ${scenario}`, async (testContext) => {
   const editorial = scenario === "editorial";
+  const cancelDuringCopy = scenario === "cancelación durante síntesis";
+  let cancelled = false;
   const limited = scenario === "continuación" || scenario === "cancelación";
   let now = Date.now();
   testContext.mock.method(Date, "now", () => now);
   const requireSibling = createRequire(__filename);
   const sourceService = requireSibling("../../course-sources/course-source-generation.service");
   const repository = requireSibling("../services/delivery-repository");
+  // Esta prueba aísla la reparación y el commit del worker. La síntesis tiene regresiones propias.
+  testContext.mock.method(requireSibling("../services/session-slide-copy"), "synthesizeSessionSlideCopy",
+    async ({ material }: { material: { slides: unknown[] } }) => {
+      if (cancelDuringCopy) cancelled = true;
+      return material.slides;
+    });
   const { id, context, workspace, material } = editorial ? hybridDocumentFixture() : documentFixture();
   const run = { id, operation: "MATERIALS", artifact_id: id, organization_id: id,
     expected_revision: workspace.revision, units: [{ id, ready: false }], snapshot: { document: workspace.document,
@@ -121,7 +129,7 @@ for (const scenario of ["editorial", "respaldo", "continuación", "cancelación"
     return receipt;
   });
   let queued = false;
-  const updates = { eq: () => updates, gt: () => updates, select: () => updates, maybeSingle: async () => ({ data: queued && scenario === "cancelación" ? null : { id }, error: null }) };
+  const updates = { eq: () => updates, gt: () => updates, select: () => updates, maybeSingle: async () => ({ data: cancelled || queued && scenario === "cancelación" ? null : { id }, error: null }) };
   const database = {
     from() {
       return { select: () => ({ eq: () => ({ single: async () => ({ data: run, error: null }) }) }),
@@ -130,8 +138,9 @@ for (const scenario of ["editorial", "respaldo", "continuación", "cancelación"
     async rpc(name: string, payload: Record<string, unknown>) {
       if (name === "claim_course_delivery_run") return { data: true, error: null };
       if (name === "take_delivery_material_retry") return { data: null, error: null };
-      if (name === "finish_delivery_material_run") return { data: payload.p_status, error: null };
+      if (name === "finish_delivery_material_run") return { data: cancelled ? "NOT_CLAIMED" : payload.p_status, error: null };
       assert.equal(name, "commit_course_source_delivery_unit");
+      if (cancelled) throw new Error("DELIVERY_STALE_RUN");
       assert.equal(payload.p_receipt, receipt);
       assert.deepEqual(payload.p_units, [{ id, ready: true, model: "gpt-4o", generating: false, attempts: 1 }, ...rest]);
       if (limited) now += 300_000;
@@ -142,8 +151,15 @@ for (const scenario of ["editorial", "respaldo", "continuación", "cancelación"
   const corrections: (string | undefined)[] = [];
   const result = await executeDeliveryRun(database, id, async (_admin, _run, _unit, _deadline, correction) => {
     corrections.push(correction);
-    return { output: correction ? material : rejected, model: "gpt-4o" };
+    return { output: correction || cancelDuringCopy ? material : rejected, model: "gpt-4o" };
   });
+  if (cancelDuringCopy) {
+    assert.equal(result.status, "NOT_CLAIMED");
+    assert.equal(corrections.length, 1);
+    assert.equal(run.units[0].ready, false);
+    assert.deepEqual(workspace.document.materials[id], material, "La cancelación conserva el material confirmado");
+    return;
+  }
   assert.equal(corrections.length, 2);
   assert.equal(corrections[0], undefined);
   assert.match(corrections[1] || "", editorial ? /avisos internos/ : /sin respaldo/);

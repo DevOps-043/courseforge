@@ -13,6 +13,7 @@ import {
   textLengthForVisibleSlide,
   normalizedVisibleText,
   MIN_SLIDE_EXPLANATION_CHARACTERS,
+  hasSlideScaffolding,
 } from "../content/slide-copy-policy.service";
 
 export type CourseDeckQaSeverity = "error" | "warning";
@@ -259,7 +260,7 @@ function validateTextDensity(
 }
 
 function isVisiblePlaceholder(value: string) {
-  return VISIBLE_PLACEHOLDER_PATTERNS.some((pattern) => pattern.test(value.trim()));
+  return hasSlideScaffolding(value) || VISIBLE_PLACEHOLDER_PATTERNS.some((pattern) => pattern.test(value.trim()));
 }
 
 /** Prevent internal recovery copy from being published as a completed deck. */

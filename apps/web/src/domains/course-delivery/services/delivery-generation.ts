@@ -1,4 +1,5 @@
-import { copyBudgetForSlideType } from "../../production/slides/content/slide-copy-policy.service";
+import { copyBudgetForSlideType, LEARNER_SLIDE_COPY_RULES } from "../../production/slides/content/slide-copy-policy.service";
+import { synthesizeSessionSlideCopy, SessionSlideCopyError } from "./session-slide-copy";
 import { randomUUID } from "node:crypto";
 import { prepareCourseGeneration, attestCourseGeneration } from "../../course-sources/course-source-generation.service";
 import { MATERIAL_GROUNDING_CORRECTION, MATERIAL_SOURCE_RULES, PLAN_SOURCE_RULES } from "../../course-sources/course-source-generation";
@@ -72,6 +73,7 @@ export async function generateDeliveryUnit(admin: SupabaseClient, run: DeliveryR
       practiceRules: `Limita la consigna y la plantilla de cada actividad a ${PRACTICE_INSTRUCTIONS_LIMIT} caracteres en total, incluidos los dos saltos de línea entre ambas. Redacta ambas de forma concisa y conserva los campos que necesita el participante.`,
       documentRules: `Limita los títulos de conceptos, actividades y láminas y la situación de cada contingencia a ${engineDocumentSectionSchema.shape.heading.maxLength} caracteres. Se usan como encabezados en los documentos de la sesión.`,
       editorialRules: "Entrega casos completos. Describe choques de horarios como tareas simultáneas. Evita expresiones de control interno como conflicto de agenda, pendiente de aprobación, caso pendiente o requiere revisión humana.",
+      slideEditorialRules: LEARNER_SLIDE_COPY_RULES,
       ...(!hybrid ? {
         slideRules: `Redacta cada punto como una idea completa de hasta ${copyBudgetForSlideType("concepto").maxBodyItemCharacters} caracteres siempre que sea posible. Mantén cada cifra junto con su unidad o denominador. En conceptos y láminas devuelve blockId null cuando no haya un bloque asociado.`,
       } : {}),
@@ -208,19 +210,38 @@ async function applyMaterialsUnit(step: UnitStep, session: AgendaSession, genera
   };
   let material: ReturnType<typeof validate>;
   let sourceReceipt: UnitResult["sourceReceipt"];
+  const develop = async (output: unknown) => {
+    const draft = validate(output);
+    const model = run.snapshot.settings.model;
+    step.setStage("GENERATION");
+    try {
+      draft.slides = await synthesizeSessionSlideCopy({
+        artifactId: run.artifact_id, sessionId: unit.id, title: session.title, material: draft,
+        deadlineAt: generationDeadline,
+        agentModels: { visibleCopy: { modelName: model.model_name, fallbackModel: model.fallback_model,
+          temperature: model.temperature, thinkingLevel: model.thinking_level,
+          scope: "Modulos: Slides", settingType: "SLIDES_VISIBLE_COPY_AGENT" } },
+      });
+    } catch (error) {
+      if (error instanceof SessionSlideCopyError) step.setStage("VALIDATION");
+      throw error;
+    }
+    step.setStage("VALIDATION");
+    return validate(draft);
+  };
   try {
-    material = validate(generated.output);
+    material = await develop(generated.output);
     sourceReceipt = await step.review(material, generated.model);
   } catch (failure) {
-    const editorial = failure instanceof SessionReviewError;
+    const editorial = failure instanceof SessionReviewError || failure instanceof SessionSlideCopyError;
     if (!editorial && (!(failure instanceof CourseSourceError) || failure.groundingReason !== "UNSUPPORTED_OUTPUT")) throw failure;
     if (Date.now() + deliveryGenerationTimeout(run.operation) > generationDeadline) throw failure;
     step.setStage("GENERATION");
     logger.info(editorial ? "correccion_editorial_iniciada" : "correccion_respaldo_iniciada", { unitId: unit.id, operation: run.operation });
-    const correction = editorial ? "Reescribe la sesión completa sin avisos internos ni identificadores técnicos en los textos. Respeta los vínculos y las fuentes." : MATERIAL_GROUNDING_CORRECTION;
+    const correction = editorial ? `Reescribe la sesión completa sin avisos internos ni identificadores técnicos en los textos. Respeta los vínculos y las fuentes. ${LEARNER_SLIDE_COPY_RULES}` : MATERIAL_GROUNDING_CORRECTION;
     generated = await generate(admin, run, unit, generationDeadline, correction);
     step.setStage("VALIDATION");
-    material = validate(generated.output);
+    material = await develop(generated.output);
     sourceReceipt = await step.review(material, generated.model);
   }
   document.materials[unit.id] = material;

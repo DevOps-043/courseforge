@@ -8,11 +8,10 @@ import { getOptionalOpenAIApiKey } from "../../../../lib/server/env";
 import { buildSourceInsights, type SlideSourcePack } from "../content/slide-source-pack.service";
 import { validateCourseDeckVisibleCopy } from "../validation/course-deck-qa.service";
 import {
-  copyBudgetForSlideType,
-  limitSlideCopy,
   normalizedVisibleText,
+  LEARNER_SLIDE_COPY_RULES,
 } from "../content/slide-copy-policy.service";
-import type { CourseDeckSpec } from "../specs/course-deck.schema";
+import type { RenderableCourseDeck as CourseDeckSpec } from "../specs/course-deck.schema";
 import type {
   SlideAgentModelSettingRecord,
   SlideAgentPromptRecord,
@@ -156,6 +155,7 @@ function buildSynthesisPrompt(params: SynthesizeVisibleCopyParams) {
   return `${configuredPrompt || "Redacta copy visible breve y respaldado por evidencia para diapositivas educativas."}
 
 CONTRATO OBLIGATORIO:
+- ${LEARNER_SLIDE_COPY_RULES}
 - Devuelve exclusivamente JSON valido con la forma {"slides":[{"id":"...","title":"...","subtitle":"...","bullets":["..."]}]}.
 - El idioma obligatorio del contenido visible es ${localeName}.
 - Si la evidencia esta en otro idioma, traduce su significado al idioma obligatorio. No copies prosa del idioma de la fuente.
@@ -236,19 +236,18 @@ function normalizeSynthesis(params: {
       const proposed = byId.get(slide.id);
       if (!proposed) return slide;
 
-      const budget = copyBudgetForSlideType(slide.type);
+      // QA solicita una reparación si no cabe. Recortar aquí ocultaría pérdida de información.
       const bullets = (proposed.bullets || [])
-        .map((item) => limitSlideCopy(item, budget.maxBodyItemCharacters))
-        .filter(Boolean)
-        .slice(0, budget.maxBodyItems);
+        .map(compactText)
+        .filter(Boolean);
       return {
         ...slide,
         bodyBlocks: [{
           items: bullets,
           kind: "bullets" as const,
         }],
-        subtitle: limitSlideCopy(proposed.subtitle, budget.maxSubtitleCharacters) || undefined,
-        title: limitSlideCopy(proposed.title, budget.maxTitleCharacters),
+        subtitle: compactText(proposed.subtitle) || undefined,
+        title: compactText(proposed.title),
       };
     }),
   } satisfies CourseDeckSpec;
@@ -420,8 +419,8 @@ function slideAuditEntries(deckSpec: CourseDeckSpec): VisibleCopySlideAudit[] {
  * affect its own batch, and the caller still runs the global quality gate over
  * the assembled deck before any HTML is published.
  */
-export async function synthesizeDeckVisibleCopy(params: SynthesizeVisibleCopyParams): Promise<{
-  deckSpec: CourseDeckSpec;
+export async function synthesizeDeckVisibleCopy<TDeck extends CourseDeckSpec>(params: Omit<SynthesizeVisibleCopyParams, "deckSpec"> & { deckSpec: TDeck }): Promise<{
+  deckSpec: TDeck;
   trace: VisibleCopySynthesisTrace;
 }> {
   // Reserve worker time for visual assets and persistence after copy generation.
@@ -430,7 +429,8 @@ export async function synthesizeDeckVisibleCopy(params: SynthesizeVisibleCopyPar
   }
   params = { ...params, deadlineAt: params.deadlineAt ?? Date.now() + SYNTHESIS_TOTAL_BUDGET_MS };
   if (params.deckSpec.slides.length <= SYNTHESIS_BATCH_SIZE) {
-    return synthesizeDeckVisibleCopyBatch(params);
+    const result = await synthesizeDeckVisibleCopyBatch(params);
+    return { ...result, deckSpec: { ...params.deckSpec, slides: result.deckSpec.slides } };
   }
 
   const batches: CourseDeckSpec["slides"][] = [];

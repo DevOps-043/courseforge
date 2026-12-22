@@ -35,3 +35,24 @@ compilación y QA.
 
 - **WHEN** Academy recibe una solicitud válida
 - **THEN** se mantiene la respuesta de cola y la ejecución local o en Netlify usa la misma ruta de generación con las guardas de producción vigentes
+
+#### Scenario: Convertir insumos de sesión en contenido educativo
+
+- **WHEN** el worker genera los materiales de una sesión
+- **THEN** el borrador de láminas y los conceptos públicos pasan por la síntesis editorial compartida con Academy antes del respaldo documental y la aprobación
+- **AND** las notas, preparación, respuestas e instrumentos reservados no se envían al sintetizador ni al deck público
+
+#### Scenario: Un borrador instruccional no es una presentación terminada
+
+- **WHEN** el copy conserva rótulos de contenido base o las frases de organización detectadas en el piloto
+- **THEN** el QA compartido rechaza esa salida, incluso si procede del fallback
+
+#### Scenario: Copy generado fuera de presupuesto
+
+- **WHEN** el proveedor devuelve texto o viñetas que exceden el presupuesto
+- **THEN** el texto se evalúa completo y se solicita reparación dentro del plazo, sin truncar caracteres ni descartar viñetas antes del QA
+
+#### Scenario: Recuperar contenido ya aprobado
+
+- **WHEN** se produce, consulta o descarga el deck de una sesión aprobada
+- **THEN** se usa el copy persistido y no se vuelve a solicitar síntesis al modelo
