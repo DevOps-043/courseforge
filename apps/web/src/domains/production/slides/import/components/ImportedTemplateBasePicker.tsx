@@ -25,12 +25,13 @@ export function ImportedTemplateBasePicker({ adminBasePath, revision = 0 }: { ad
         value={String(selected)}
         onValueChange={setSelected}
         options={[
-          { value: String(""), label: "Base predeterminada" },
+          { value: String(""), label: "Base predeterminada (sin IA)" },
           ...bases.map((base) => ({ value: String(base.id), label: base.title })),
         ]}
       />
     </label>
     {selected && <Link href={`${adminBasePath}/slides/templates?baseRunId=${selected}`} className="rounded-md bg-[var(--engine-action)] px-3 py-2 font-bold text-[var(--engine-on-action)]">Crear desde esta base</Link>}
+    <Link href={`${adminBasePath}/slides/templates?mode=generated`} className="rounded-md border border-[var(--engine-border)] px-3 py-2 font-bold">Diseñar plantilla nueva con IA</Link>
     {error && <p role="alert">{error}</p>}
   </div>;
 }

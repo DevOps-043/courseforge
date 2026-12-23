@@ -137,7 +137,8 @@ export class BundleAgentWorkflowService {
       .eq("conversation_id", conversationId).eq("organization_id", this.context.organizationId)
       .order("version_number", { ascending: false }).limit(1).maybeSingle();
     if (latestError) throw latestError;
-    const importedStudio = artifactKind === "slide_template" && Boolean(importedBase || latest?.spec_json?.designBase);
+    if (importedBase?.aiDesign) throw new HtmlSlideImportError("El diseño con IA se solicita como trabajo en segundo plano.");
+    const importedStudio = artifactKind === "slide_template" && Boolean(importedBase || latest?.spec_json?.designBase || latest?.spec_json?.generatedDesign);
     if (importedBase && artifactKind !== "slide_template") throw new HtmlSlideImportError("Las bases HTML solo se aplican a plantillas de diapositivas.");
     if (artifactKind === "slide_template" && isRecord(overrides) && (overrides.importedDesign || overrides.designBase)) {
       throw new HtmlSlideImportError("Selecciona la base por su identificador; el cliente no puede conceder procedencia de diseño.");
@@ -208,6 +209,8 @@ export class BundleAgentWorkflowService {
         role: "TOOL",
         content_redacted: generated.source === "openai"
           ? `Spec estructurada generada por ${APP_CONFIG.assistant.displayName} con OpenAI y validada por contrato.`
+            : importedStudio && "generatedDesign" in spec && spec.generatedDesign
+              ? "Nueva revisión de la plantilla diseñada con IA."
             : importedStudio
               ? "Nueva revisión creada desde la base importada; el diseño de origen se conserva."
               : artifactKind === "slide_template"

@@ -5,10 +5,10 @@ import { HTML_SLIDE_IMPORT_LIMITS, HTML_SLIDE_SOURCE_SIZE_LABEL, HtmlSlideImport
 import { importedCssResourceFallback } from "./imported-slide-asset-renderer";
 import { importedAssetReference } from "./imported-slide-assets.contract";
 
-const STATIC_TAGS = ["div", "section", "article", "main", "header", "footer", "aside", "p", "span", "strong", "em", "b", "i",
+export const STATIC_TAGS = ["div", "section", "article", "main", "header", "footer", "aside", "p", "span", "strong", "em", "b", "i",
   "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "figure", "figcaption", "br",
   "svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "title", "desc"];
-const SVG_ATTRIBUTES = ["viewbox", "width", "height", "x", "y", "x1", "x2", "y1", "y2", "cx", "cy", "r", "rx", "ry",
+export const SVG_ATTRIBUTES = ["viewbox", "width", "height", "x", "y", "x1", "x2", "y1", "y2", "cx", "cy", "r", "rx", "ry",
   "d", "points", "fill", "stroke", "stroke-width", "opacity", "fill-opacity", "stroke-opacity", "transform", "text-anchor", "font-size"];
 
 /** Rechaza CSS con red o código ejecutable, incluidos tokens escapados. */

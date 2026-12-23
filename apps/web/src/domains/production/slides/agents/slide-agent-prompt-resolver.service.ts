@@ -65,6 +65,14 @@ const DEFAULT_MODEL_SETTINGS: Record<SlideAgentPromptKey, SlideAgentModelSetting
     temperature: 0.3,
     thinkingLevel: "medium",
   },
+  templateDesign: {
+    fallbackModel: COURSE_TEXT_MODELS.fallbackModel,
+    modelName: COURSE_TEXT_MODELS.model,
+    scope: SLIDE_AGENT_PROMPT_SCOPE,
+    settingType: SLIDE_AGENT_PROMPT_CODES.templateDesign,
+    temperature: 0.7,
+    thinkingLevel: "medium",
+  },
   templateType: {
     fallbackModel: COURSE_TEXT_MODELS.fallbackModel,
     modelName: COURSE_TEXT_MODELS.model,

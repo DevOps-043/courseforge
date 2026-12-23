@@ -9,6 +9,9 @@ import {
 import { API_ERROR_CODE, parseJsonRequestOptional } from "@/lib/server/api-contract";
 import { apiErrorResponse, apiSuccessResponse } from "@/lib/server/api-response";
 import { resolveCorrelationId } from "@/lib/server/operational-logger";
+import {
+  dispatchSlideTemplateAiDesign, requestSlideTemplateAiDesign, SlideTemplateAiDesignConflict,
+} from "@/domains/production/slides/import/slide-template-ai-design-job.server";
 
 interface RouteContext {
   params: Promise<{ conversationId: string }>;
@@ -35,11 +38,18 @@ export async function POST(request: Request, context: RouteContext) {
     }
     const body = parsed.data ?? {};
     const authContext = await resolveBundleAgentAuthContext();
+    if (body?.importedBase?.aiDesign) {
+      // El diseño completo tarda minutos: se registra y se ejecuta en segundo plano.
+      const job = await requestSlideTemplateAiDesign(authContext, conversationId, body.importedBase.aiDesign,
+        dispatchSlideTemplateAiDesign(authContext));
+      return apiSuccessResponse({ spec: null, aiDesignJob: job }, { requestId, status: 202 });
+    }
     const service = new BundleAgentWorkflowService(authContext);
     const spec = await service.createSpec(conversationId, body?.overrides, body?.artifactKind, body?.importedBase);
 
     return apiSuccessResponse({ spec }, { requestId, status: 201 });
   } catch (error) {
+    if (error instanceof SlideTemplateAiDesignConflict) return apiErrorResponse({ code: API_ERROR_CODE.conflict, message: error.message, requestId, status: 409 });
     return bundleAgentRouteErrorResponse({
       component: "admin.bundle-agent.specs.create",
       error,

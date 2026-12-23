@@ -435,7 +435,8 @@ function SlidePreview({
 
 export function SlideTemplateStudioClient() {
   const searchParams = useSearchParams();
-  if (searchParams.get("baseRunId") || searchParams.get("mode") === "imported") return <ImportedTemplateStudio />;
+  const mode = searchParams.get("mode");
+  if (searchParams.get("baseRunId") || mode === "imported" || mode === "generated") return <ImportedTemplateStudio />;
   return <DefaultSlideTemplateStudioClient />;
 }
 

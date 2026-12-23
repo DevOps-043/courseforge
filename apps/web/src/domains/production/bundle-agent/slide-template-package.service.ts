@@ -15,6 +15,7 @@ import {
 } from "../slides/specs/course-deck.schema";
 import { SOFLIA_SLIDE_TEMPLATE_BACKGROUND } from "../slides/templates/slide-template-theme";
 import { importedSlideDesignSchema } from "../slides/import/imported-slide-design.contract";
+import { generatedSlideTemplateDesignSchema } from "../slides/import/slide-template-ai-design.contract";
 import { normalizeImportedSlideDesign, importedDesignPreview } from "../slides/import/imported-slide-design.service";
 import { importedAssetExtension, type ImportedSlideAsset } from "../slides/import/imported-slide-assets.contract";
 import { importedAssetManifest } from "../slides/import/imported-slide-assets.server";
@@ -212,6 +213,7 @@ const DEFAULT_SLIDE_TYPES: z.infer<typeof slideTemplateTypeDefinitionSchema>[] =
 
 const slideTemplateSpecSchema = z.object({
   designBase: importedTemplateBaseSchema.optional(),
+  generatedDesign: generatedSlideTemplateDesignSchema.optional(),
   importedDesign: importedSlideDesignSchema.optional(),
   artifactKind: z.literal("slide_template"),
   changeSummary: z.string().trim().max(1000),
@@ -842,7 +844,9 @@ function buildReadme(spec: SlideTemplateAgentSpec) {
 
 Plantilla HTML importada con campos de texto. El diseño real y sus capacidades están en blueprints/imported-design.json; no se sustituyen por el catálogo predeterminado.
 
-${spec.designBase ? `Base de origen: ${spec.designBase.title} (${spec.designBase.runId}). Esta plantilla es una revisión independiente.` : "Base HTML reutilizable de la organización."}
+${spec.designBase ? `Base de origen: ${spec.designBase.title} (${spec.designBase.runId}). Esta plantilla es una revisión independiente.`
+  : spec.generatedDesign ? `Diseñada con IA (${spec.generatedDesign.model}, revisión ${spec.generatedDesign.revision}): ${spec.generatedDesign.summary}`
+  : "Base HTML reutilizable de la organización."}
 
 ## Diseños incluidos
 

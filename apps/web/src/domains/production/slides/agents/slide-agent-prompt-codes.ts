@@ -5,6 +5,7 @@ export const SLIDE_AGENT_PROMPT_CODES = {
   evidence: "SLIDES_EVIDENCE_AGENT",
   qa: "SLIDES_QA_AGENT",
   slideStrategy: "SLIDES_STRATEGY_AGENT",
+  templateDesign: "SLIDE_TEMPLATE_DESIGN_AGENT",
   templateType: "SLIDE_TEMPLATE_TYPE_AGENT",
   visibleCopy: "SLIDES_VISIBLE_COPY_AGENT",
   visualTemplate: "SLIDES_VISUAL_TEMPLATE_AGENT",

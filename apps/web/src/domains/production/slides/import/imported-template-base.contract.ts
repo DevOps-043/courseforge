@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IMPORTED_LAYOUT_PURPOSES } from "./imported-slide-design.contract";
+import { SLIDE_TEMPLATE_AI_DESIGN_MODES } from "./slide-template-ai-design.contract";
 
 export const importedTemplateBaseSchema = z.object({
   runId: z.string().uuid(), specId: z.string().uuid(),
@@ -9,7 +10,10 @@ export type ImportedTemplateBase = z.infer<typeof importedTemplateBaseSchema>;
 export const importedTemplateStudioOptionsSchema = z.object({
   baseRunId: z.string().uuid().optional(), reviseWithAi: z.boolean().optional(),
   layoutIds: z.array(z.string().regex(/^design-[0-9]+$/)).min(1).max(24).optional(),
-}).strict();
+  /** Diseño completo con IA en segundo plano: no combina con una base ni con otros cambios. */
+  aiDesign: z.enum(SLIDE_TEMPLATE_AI_DESIGN_MODES).optional(),
+}).strict().refine(options => !options.aiDesign || !options.baseRunId && !options.reviseWithAi && !options.layoutIds,
+  { message: "El diseño con IA no se combina con una base ni con otros cambios." });
 export type ImportedTemplateStudioOptions = z.infer<typeof importedTemplateStudioOptionsSchema>;
 export const IMPORTED_TEMPLATE_EDIT_LIMITS = Object.freeze({ contextBytes: 384_000, responseBytes: 128_000, cssCharacters: 20_000,
   fieldEdits: 1440, timeoutMs: 45_000, outputTokens: 16_384 });
