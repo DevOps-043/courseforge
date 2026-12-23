@@ -43,6 +43,11 @@ Academy, cuyas regresiones y comprobaciones finales se registrarán aparte.
 
 La comprobación adicional de tipos terminó con código 0 y lint conserva cero
 errores y 544 warnings existentes, sin diferencias frente al baseline.
+El grafo adicional terminó con cero ciclos y cero referencias sin resolver.
+La suite de Remotion/Slides suma 254 pruebas correctas. Tras integrar los
+cambios recientes de main, tipos y `npm run test:hybrid-production` terminaron
+con código 0; esta última incluye 233 pruebas del dominio y los contratos de UI
+y API de presentación (`.tmp/slide-iteration-merged-hybrid.log`).
 
 Tras corregir el cargador, `npm run test:remotion --workspace=apps/web` terminó
 con código 0 (`.tmp/slide-iteration-remotion-documentary-pass.log`). Las tres
@@ -53,7 +58,27 @@ ningún umbral ni aserción del QA de contenido.
 
 El cambio editorial anterior está publicado en el despliegue Netlify
 `6b2afb2840892a6e14fc8b54`, commit `c6e0bb0db580cf14328706cf3806e8fbca66e292`.
-La iteración de este cambio todavía requiere commit y despliegue.
+La iteración y la carga documental están en `89d0f7fb`, integradas con main en
+`981cbf9c9abc4e404d071b97afb4943c5f37e138`. El push terminó correctamente y
+Netlify publicó `6b2bf871db67e8226c2bf4c2` en estado `ready` a las 16:37:32 UTC
+del 23 de diciembre de 2026. Se recargó Chrome antes de usar el cliente nuevo.
+
+En producción se observó el control en ambos puntos de entrada. Academy generó
+una presentación con QA PASS y permitió iniciar una iteración mediante el nuevo
+botón. Hub conservó la versión anterior tras dos rechazos: primero por respaldo
+insuficiente y después por validación. Se canceló la reserva fallida mediante la
+acción normal de Materiales antes del segundo intento; no se anuló el QA.
+La traza del segundo intento de Hub (`bda08d0c-de07-4d98-8abe-7d588984448a`)
+registra cero diapositivas aplicadas y fallback inmediato. El registro anterior
+no distingue el estado HTTP ni el parámetro rechazado por el proveedor.
+
+Se añade un diagnóstico que conserva únicamente estado HTTP, código y parámetro
+con caracteres acotados. Nunca persiste el mensaje ni el cuerpo de error del
+proveedor. La regresión simula HTTP 400 con texto privado y comprueba que no se
+registra, que el reintento sigue acotado a dos llamadas y que no se marca copy
+como generado. La suite Remotion/Slides después de integrar main suma 267
+pruebas correctas (`.tmp/slide-provider-diagnostic-tests.log`). Este diagnóstico
+adicional aún no está desplegado.
 
 La primera generación Academy real de la lección «Contrastar los
 resultados con la regla» del curso QA

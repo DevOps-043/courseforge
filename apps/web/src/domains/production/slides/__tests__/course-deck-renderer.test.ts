@@ -292,6 +292,24 @@ describe("slide copy duplication regressions", () => {
     assert.match(result.trace.warning!, /synthesis_deadline_exceeded/);
   });
 
+  it("registra solo identificadores acotados del rechazo HTTP, sin cuerpo privado", async t => {
+    t.mock.method(serverEnv, "getOptionalOpenAIApiKey", () => "test-key");
+    const diagnostics: unknown[] = [];
+    t.mock.method(console, "warn", (...args: unknown[]) => { diagnostics.push(args); });
+    let calls = 0;
+    t.mock.method(globalThis, "fetch", async () => {
+      calls++;
+      return new Response(JSON.stringify({ error: { code: "unsupported_value", param: "text.format.type",
+        message: "Texto privado del proveedor y del curso" } }), { status: 400 });
+    });
+    const result = await synthesizeDeckVisibleCopy({ deckSpec: synthesisDraft() });
+    assert.equal(calls, 2);
+    assert.match(JSON.stringify(diagnostics), /unsupported_value/);
+    assert.match(result.trace.warning!, /HTTP 400/);
+    assert.doesNotMatch(JSON.stringify([result.trace, diagnostics]), /Texto privado|test-key/);
+    assert.equal(result.trace.appliedSlideCount, 0);
+  });
+
   it("retrieves relevant evidence beyond the first eighteen insights", async (t) => {
     const deck = synthesisDraft();
     deck.slides[1]!.speakerNotes = "Fotosintesis clorofila energia solar";

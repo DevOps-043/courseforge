@@ -31,6 +31,16 @@ const synthesisResponseSchema = z.object({
 
 type SynthesisProvider = "openai" | "deterministic_fallback";
 
+class VisibleCopyProviderError extends Error {
+  constructor(readonly status: number, readonly code: string, readonly parameter: string) {
+    super(`OpenAI visible-copy: HTTP ${status}; ${code}; ${parameter}`);
+  }
+}
+
+function diagnosticIdentifier(value: unknown) {
+  return typeof value === "string" && /^[a-zA-Z0-9_.\[\]-]{1,100}$/.test(value) ? value : "unknown";
+}
+
 export interface VisibleCopySlideAudit {
   slideId: string;
   sourceRefs: string[];
@@ -275,8 +285,10 @@ async function synthesizeWithOpenAI(params: SynthesizeVisibleCopyParams, apiKey:
   }, SYNTHESIS_TIMEOUT_MS);
 
   if (!response.ok) {
-    const detail = (await readResponseTextWithLimit(response, SYNTHESIS_ERROR_MAX_BYTES).catch(() => "")).replace(/\s+/g, " ").slice(0, 500);
-    throw new Error(`OpenAI visible-copy synthesis failed: HTTP ${response.status}${detail ? ` ${detail}` : ""}`);
+    const detail = await readResponseTextWithLimit(response, SYNTHESIS_ERROR_MAX_BYTES).catch(() => "");
+    let metadata: Record<string, unknown> = {};
+    try { metadata = asRecord(asRecord(JSON.parse(detail)).error); } catch { /* No registrar cuerpos no estructurados. */ }
+    throw new VisibleCopyProviderError(response.status, diagnosticIdentifier(metadata.code), diagnosticIdentifier(metadata.param));
   }
 
   const payload = await readJsonResponseWithLimit<{
@@ -352,6 +364,13 @@ async function synthesizeDeckVisibleCopyBatch(params: SynthesizeVisibleCopyParam
       deckSpec = { ...params.deckSpec, slides: params.deckSpec.slides.map((slide) => accepted.get(slide.id) || slide) };
     } catch (error) {
       // Do not persist provider response bodies, which can include private data.
+      if (error instanceof VisibleCopyProviderError) {
+        console.warn("El proveedor rechazó la síntesis de diapositivas", {
+          event: "slide_visible_copy_provider_rejected", model: selectedModel,
+          status: error.status, code: error.code, parameter: error.parameter,
+        });
+        warnings.push(error.message);
+      }
       repairFeedback = [error instanceof SyntaxError ? "invalid_json: devuelve JSON completo." : "provider_or_contract_error: respuesta no disponible o contrato invalido."];
       warnings.push(`${selectedModel}: ${repairFeedback[0]}`);
       if (!result) selectedModel = fallbackModel;
