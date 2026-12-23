@@ -1,5 +1,7 @@
 "use client";
 
+import { ReviewLinks } from "@/domains/course-review/ReviewLinks";
+import { REVIEWER_ROLE_SET } from "@/lib/pipeline-constants";
 import { confirmCourseNavigation } from "@/hooks/useUnsavedWarning";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -428,6 +430,10 @@ export default function ArtifactClientView({
           currentStatusStyle={currentStatusStyle}
           displayState={displayState}
         />
+
+        {!isAssemblyStudio && REVIEWER_ROLE_SET.has(profile?.platform_role ?? "") && (
+          <ReviewLinks key={artifact.id} artifactId={artifact.id} />
+        )}
 
         <ArtifactWorkflowStepper
           assemblyRequired={delivery.snapshot?.readiness.assembly ?? true}
