@@ -1,29 +1,13 @@
 import { load } from "cheerio";
 import { createHash } from "node:crypto";
 import postcss from "postcss";
-import type { RenderableCourseDeck as CourseDeckSpec, CourseSlideSpec } from "../specs/course-deck.schema";
-import { HtmlSlideImportError, type ImportedSlideDesign, type ImportedSlideLayout } from "./imported-slide-design.contract";
+import type { RenderableCourseDeck as CourseDeckSpec } from "../specs/course-deck.schema";
+import { HtmlSlideImportError, type ImportedSlideDesign } from "./imported-slide-design.contract";
+import { importedLayoutValues, selectImportedLayout } from "./imported-slide-layout-selection.service";
+
+export { selectImportedLayout };
 import { normalizeImportedSlideDesign } from "./imported-slide-design.service";
 import { materializeImportedAssetCss } from "./imported-slide-asset-renderer";
-
-function contentValues(slide: CourseSlideSpec, layout: ImportedSlideLayout) {
-  const body = slide.bodyBlocks.flatMap(block => block.kind === "bullets" ? block.items || [] : block.text ? [block.text] : []);
-  const subtitleField = layout.fields.some(field => field.role === "subtitle");
-  if (slide.subtitle && !subtitleField) body.unshift(slide.subtitle);
-  let bodyIndex = 0;
-  const values = layout.fields.map(field => ({ field, value: field.role === "title" ? slide.title
-    : field.role === "subtitle" ? slide.subtitle || "" : field.role === "body" ? body[bodyIndex++] || "" : field.sample }));
-  return { values, fits: !slide.chart && bodyIndex >= body.length
-    && values.every(({ field, value }) => field.role === "decoration" || Array.from(value).length <= field.maxCharacters) };
-}
-
-export function selectImportedLayout(design: ImportedSlideDesign, slide: CourseSlideSpec): ImportedSlideLayout {
-  const purpose = slide.type === "cover" ? "cover" : slide.type === "summary" ? "summary" : "content";
-  const matches = design.layouts.filter(layout => (layout.purpose === purpose || layout.purpose === "any") && contentValues(slide, layout).fits)
-    .sort((left, right) => Number(right.purpose === purpose) - Number(left.purpose === purpose) || left.fields.length - right.fields.length);
-  if (!matches.length) throw new HtmlSlideImportError(`La diapositiva ${slide.order} no cabe en los campos de la plantilla importada${slide.chart ? "; esta versión no admite gráficas dinámicas" : ""}. Ajusta el contenido o amplía sus campos.`);
-  return matches[(slide.order - 1) % matches.length];
-}
 
 /** Comparte la fuente entre presentación y exportación editorial. */
 export function renderImportedCourseDeckSource(deck: CourseDeckSpec, value: ImportedSlideDesign) {
@@ -44,7 +28,7 @@ export function renderImportedCourseDeckSource(deck: CourseDeckSpec, value: Impo
       if (seenIds.has(original)) throw new HtmlSlideImportError("El diseño contiene IDs HTML duplicados.");
       seenIds.add(original); target.addClass(classForId(original)).removeAttr("id");
     });
-    for (const { field, value: text } of contentValues(slide, layout).values) {
+    for (const { field, value: text } of importedLayoutValues(slide, layout).values) {
       const target = fragment(`[data-cf-field="${field.id}"]`);
       if (field.role !== "decoration") {
         const original = target.text();

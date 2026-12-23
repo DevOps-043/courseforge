@@ -6,6 +6,7 @@ import { HtmlSlideImportError, type ImportedSlideDesign } from "./imported-slide
 import { importedDesignDigest, normalizeImportedSlideDesign } from "./imported-slide-design.service";
 import { detachedImportedDesign } from "./imported-slide-bundle-assets.server";
 import { renderCourseDeckHtml } from "../render/html-deck-renderer.service";
+import { importedSampleSlide } from "./imported-slide-layout-selection.service";
 
 function importIdentity(organizationId: string, hash: string, kind: string): string {
   const digest = createHash("sha256").update(JSON.stringify([organizationId, hash, kind])).digest("hex");
@@ -28,8 +29,8 @@ export function prepareImportedSlidePackage(title: string, value: ImportedSlideD
     const example = spec.examples[0] as unknown as import("../specs/course-deck.schema").CourseDeckSpec;
     try {
       const candidate = { ...example, importedDesign: { ...importedDesign, layouts: [{ ...layout, purpose: "any" as const }] },
-        slides: [{ ...example.slides[0], title: "A", subtitle: undefined, chart: undefined, visualAssets: undefined,
-          bodyBlocks: [{ kind: "paragraph" as const, text: "" }] }] };
+        // La selección exige un texto por campo de contenido: la muestra llena cada uno.
+        slides: [{ ...example.slides[0], chart: undefined, visualAssets: undefined, ...importedSampleSlide({ ...layout, purpose: "any" }) }] };
       buildCourseDeckEditableArtifact(candidate);
     } catch {
       throw new HtmlSlideImportError(`${layout.label}: el diseño no es compatible con el editor de diapositivas. Simplifica su HTML/CSS antes de guardarlo.`);
@@ -38,8 +39,7 @@ export function prepareImportedSlidePackage(title: string, value: ImportedSlideD
   const baseExample = spec.examples[0] as unknown as import("../specs/course-deck.schema").CourseDeckSpec;
   const first = importedDesign.layouts[0];
   spec.examples = [{ ...baseExample, importedDesign,
-    slides: [{ ...baseExample.slides[0], type: first.purpose === "cover" ? "cover" : first.purpose === "summary" ? "summary" : "concept",
-      title: "A", subtitle: undefined, chart: undefined, visualAssets: undefined, bodyBlocks: [{ kind: "paragraph", text: "" }] }] }];
+    slides: [{ ...baseExample.slides[0], chart: undefined, visualAssets: undefined, ...importedSampleSlide(first) }] }];
   spec.templateManifest = { ...spec.templateManifest, id: `imported-${importedDesignDigest(importedDesign).slice(0, 24)}`,
     importedDesignFormat: importedDesign.format, editingMode: importedDesign.editingMode ?? "native" };
   if (importedDesign.editingMode === "html-text") renderCourseDeckHtml(spec.examples[0] as unknown as import("../specs/course-deck.schema").CourseDeckSpec);

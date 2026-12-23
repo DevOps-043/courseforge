@@ -18,10 +18,25 @@ export const importedSlideFieldSchema = z.object({
   sample: z.string().max(2000),
   maxCharacters: z.number().int().min(1).max(HTML_SLIDE_IMPORT_LIMITS.textCharacters),
 }).strict();
+/**
+ * Uso de un diseño. Los propósitos semánticos permiten elegir el diseño por el
+ * tipo de diapositiva; «content», «summary» y «any» se conservan por compatibilidad.
+ */
+export const IMPORTED_LAYOUT_PURPOSES = [
+  "cover", "agenda", "section", "statement", "explanation", "concepts", "comparison",
+  "process", "data", "case", "question", "activity", "closing", "content", "summary", "any",
+] as const;
+export type ImportedLayoutPurpose = typeof IMPORTED_LAYOUT_PURPOSES[number];
+export const IMPORTED_LAYOUT_PURPOSE_LABELS: Record<ImportedLayoutPurpose, string> = {
+  cover: "Portada", agenda: "Agenda o recorrido", section: "Cambio de sección", statement: "Idea central",
+  explanation: "Explicación", concepts: "Conceptos en paralelo", comparison: "Comparación", process: "Proceso por pasos",
+  data: "Dato o cifra", case: "Caso práctico", question: "Pregunta a la sala", activity: "Actividad", closing: "Cierre",
+  content: "Contenido general", summary: "Resumen", any: "Cualquier diapositiva compatible",
+};
 export const importedSlideLayoutSchema = z.object({
   id: z.string().regex(/^design-[0-9]+$/),
   label: z.string().min(1).max(120),
-  purpose: z.enum(["cover", "content", "summary", "any"]),
+  purpose: z.enum(IMPORTED_LAYOUT_PURPOSES),
   html: z.string().min(1).max(HTML_SLIDE_IMPORT_LIMITS.fragmentCharacters),
   fields: z.array(importedSlideFieldSchema).min(1).max(HTML_SLIDE_IMPORT_LIMITS.fields),
 }).strict();

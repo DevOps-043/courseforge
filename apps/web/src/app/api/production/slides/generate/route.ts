@@ -54,6 +54,7 @@ import { apiErrorResponse, apiSuccessResponse } from "@/lib/server/api-response"
 import { createOperationalLogger, resolveCorrelationId } from "@/lib/server/operational-logger";
 import { ORGANIZATION_FONT_TABLE } from "@/domains/production/fonts/organization-font.types";
 import { applySlideTemplateToDeck, resolveSlideTemplateDesignSystem } from "@/domains/production/slides/templates/slide-template-design-system.server";
+import { paginateForImportedDesign } from "@/domains/production/slides/import/imported-slide-layout-selection.service";
 import { assertCourseDeckEditorialFontReady } from "@/domains/production/slides/generation/course-deck-editorial-fonts.server";
 
 export const runtime = "nodejs";
@@ -535,9 +536,10 @@ export async function runSlideDeckGeneration(params: {
               `El deck produjo ${generatedDeckSpec.slides.length} diapositivas; el contrato requiere al menos ${context.videoDurationContract.minimumSlideCount}.`,
             );
           }
-          const deckSpecWithTemplateCandidate = courseDeckSpecSchema.parse(
-            applySlideTemplateToDeck(generatedDeckSpec, selectedSlideTemplate, input.appearance),
-          );
+          const templatedDeckSpec = applySlideTemplateToDeck(generatedDeckSpec, selectedSlideTemplate, input.appearance);
+          // Una plantilla importada pagina el contenido que excede sus campos antes del QA estructural.
+          const deckSpecWithTemplateCandidate = courseDeckSpecSchema.parse(templatedDeckSpec.importedDesign
+            ? paginateForImportedDesign(templatedDeckSpec, templatedDeckSpec.importedDesign) : templatedDeckSpec);
           return resolveDeckFontForRender({
             admin: authorizedComponent.admin,
             deckSpec: deckSpecWithTemplateCandidate,

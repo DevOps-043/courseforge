@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Upload, Loader2 } from "lucide-react";
 import { EngineDialog } from "@/components/ui/EngineDialog";
-import { HTML_SLIDE_IMPORT_LIMITS, formatHtmlSlideImportBytes, type ImportedSlideDesign, type ImportedSlideField } from "../imported-slide-design.contract";
+import { HTML_SLIDE_IMPORT_LIMITS, IMPORTED_LAYOUT_PURPOSES, IMPORTED_LAYOUT_PURPOSE_LABELS, formatHtmlSlideImportBytes, type ImportedSlideDesign, type ImportedSlideField } from "../imported-slide-design.contract";
 import { HTML_SLIDE_FILE_LIMITS, HTML_SLIDE_FILE_SIZE_LABEL, type PreparedSlideFile } from "../imported-slide-file.contract";
 import { prepareImportedSlideFileInWorker } from "../imported-slide-file.client";
 import { ImportedSlidePreview } from "./ImportedSlidePreview";
@@ -157,16 +157,11 @@ export function ImportSlideTemplateDialog({ onSaved, conversationId }: { onSaved
                     ),
                   });
                 }}
-                options={[
-                  { value: "any", label: "Cualquier diapositiva compatible" },
-                  { value: "cover", label: "Portada" },
-                  { value: "content", label: "Contenido" },
-                  { value: "summary", label: "Cierre" },
-                ]}
+                options={IMPORTED_LAYOUT_PURPOSES.map(value => ({ value, label: IMPORTED_LAYOUT_PURPOSE_LABELS[value] }))}
               />
             </label>
           </div>
-          <div className={styles.fields}><h3>Campos reutilizables</h3><p className={styles.muted}>Un título por diseño. «Contenido» se llena en orden; «Decoración» conserva su texto original. Si el contenido excede la capacidad, la generación lo indicará.</p>
+          <div className={styles.fields}><h3>Campos reutilizables</h3><p className={styles.muted}>Un título por diseño. «Contenido» se llena en orden y cada campo debe recibir un texto: el diseño se usa solo cuando la diapositiva tiene exactamente esos campos. «Decoración» conserva su texto original. Ajusta los límites a la capacidad visual real del diseño.</p>
             <div className={styles.fieldList}>
               {layout.fields.map(field => <div key={field.id} className={styles.fieldCard}>
                 <p className={styles.sample}>{field.sample}</p>

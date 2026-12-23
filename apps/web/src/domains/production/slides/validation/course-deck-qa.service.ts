@@ -1,3 +1,4 @@
+import { importedDeckMisfits } from "../import/imported-slide-layout-selection.service";
 import type {
   RenderableCourseDeck as CourseDeckSpec,
   CourseSlideSpec,
@@ -189,6 +190,13 @@ function validateTextDensity(
   deckSpec: CourseDeckSpec,
   findings: CourseDeckQaFinding[],
 ) {
+  // Con una plantilla importada, la capacidad la definen sus campos y no los presupuestos de la base.
+  if (deckSpec.importedDesign) {
+    for (const { slide, message } of importedDeckMisfits(deckSpec, deckSpec.importedDesign)) {
+      pushFinding(findings, { code: "imported_layout_overflow", message, severity: "error", slideId: slide.id });
+    }
+    return;
+  }
   for (const slide of deckSpec.slides) {
     const slideTextLength = textLengthForSlide(slide);
     const budget = copyBudgetForSlideType(slide.type);

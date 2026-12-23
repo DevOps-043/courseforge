@@ -2,7 +2,7 @@ import { load } from "cheerio";
 import { createHash } from "node:crypto";
 import {
   HTML_SLIDE_IMPORT_LIMITS, HtmlSlideImportError, importedSlideDesignSchema,
-  IMPORT_PREVIEW_CSP, formatHtmlSlideImportBytes, type ImportedSlideDesign, type ImportedSlideLayout,
+  IMPORT_PREVIEW_CSP, formatHtmlSlideImportBytes, type ImportedSlideDesign, type ImportedSlideLayout, type ImportedLayoutPurpose,
   importedDesignStructuralValue,
 } from "./imported-slide-design.contract";
 import { cleanImportedDocument, sanitizeImportedCss, sanitizeImportedMarkup } from "./imported-slide-sanitizer.service";
@@ -11,6 +11,28 @@ import type { ImportedSlideAsset } from "./imported-slide-assets.contract";
 import { materializeImportedAssetCss } from "./imported-slide-asset-renderer";
 import postcss from "postcss";
 import { materializeImportedPositionalCss } from "./imported-slide-positional-css.service";
+
+const PURPOSE_HINTS: Array<[ImportedLayoutPurpose, RegExp]> = [
+  ["cover", /\b(apertura|portada|cover|title|inicio|opening)\b/],
+  ["agenda", /\b(agenda|recorrido|temario|outline|indice)\b/],
+  ["section", /\b(seccion|section|bloque|divider|transicion|transition)\b/],
+  ["comparison", /\b(comparacion|comparison|versus|vs|contraste)\b/],
+  ["process", /\b(proceso|process|pasos|steps|flujo|timeline)\b/],
+  ["concepts", /\b(conceptos|concepts|pilares|columnas)\b/],
+  ["explanation", /\b(explicacion|explanation|desarrollo)\b/],
+  ["statement", /\b(idea|statement|cita|quote|frase)\b/],
+  ["data", /\b(dato|data|cifra|estadistica|metric|kpi)\b/],
+  ["case", /\b(practica|caso|case|ejemplo|example)\b/],
+  ["question", /\b(pregunta|question|debate|discusion)\b/],
+  ["activity", /\b(actividad|activity|ejercicio|exercise|taller)\b/],
+  ["closing", /\b(cierre|closing|final|gracias|conclusion)\b/],
+];
+
+/** Propone un uso a partir del id y las clases de la diapositiva; se revisa en el diálogo. */
+export function inferImportedLayoutPurpose(hint: string): ImportedLayoutPurpose {
+  const normalized = hint.toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[-_]+/g, " ");
+  return PURPOSE_HINTS.find(([, pattern]) => pattern.test(normalized))?.[0] ?? "any";
+}
 
 export function analyzeImportedSlideHtml(html: string, options: { editingMode?: "html-text"; assets?: ImportedSlideAsset[] } = {}) {
   const embeddedAssets = options.editingMode === "html-text";
@@ -53,7 +75,10 @@ export function analyzeImportedSlideHtml(html: string, options: { editingMode?: 
     });
     if (fields.length && !fields.some(field => field.role === "title")) fields[0].role = "title";
     return { id: `design-${index + 1}`, label: fields.find(field => field.role === "title")?.sample.slice(0, 120) || `Diseño ${index + 1}`,
-      purpose: "any", html: fragment.html(), fields };
+      // El id es más específico que las clases de estilo (un cierre puede reutilizar la clase de portada).
+      purpose: [cleaned.document(sourceSlides[index]).attr("id"), cleaned.document(sourceSlides[index]).attr("class")?.replace(/\bod-slide\b/g, "")]
+        .map(hint => inferImportedLayoutPurpose(hint || "")).find(purpose => purpose !== "any") ?? "any",
+      html: fragment.html(), fields };
   });
   const design = importedSlideDesignSchema.parse({ format: "courseforge-imported-slide-design-v1", css: cleaned.css, layouts,
     ...(embeddedAssets ? { editingMode: options.editingMode, assets } : {}) });

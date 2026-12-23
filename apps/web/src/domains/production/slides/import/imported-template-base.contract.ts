@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { IMPORTED_LAYOUT_PURPOSES } from "./imported-slide-design.contract";
 
 export const importedTemplateBaseSchema = z.object({
   runId: z.string().uuid(), specId: z.string().uuid(),
@@ -20,6 +21,6 @@ export const importedTemplateEditSchema = z.object({
     clear: z.boolean().optional(),
   }).strict()).max(IMPORTED_TEMPLATE_EDIT_LIMITS.fieldEdits).default([]),
   layouts: z.array(z.object({ id: z.string().regex(/^design-[0-9]+$/), label: z.string().min(1).max(120).optional(),
-    purpose: z.enum(["cover", "content", "summary", "any"]).optional(),
+    purpose: z.enum(IMPORTED_LAYOUT_PURPOSES).optional(),
   }).strict()).max(24).default([]),
 }).strict();

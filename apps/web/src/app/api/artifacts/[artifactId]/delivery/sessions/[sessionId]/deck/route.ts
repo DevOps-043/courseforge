@@ -9,11 +9,11 @@ import { getSupabaseUrl } from "@/lib/server/env";
 export const runtime = "nodejs";
 type Context = { params: Promise<{ artifactId: string; sessionId: string }> };
 const headers = { "Cache-Control": "private, no-store" };
-// Las imágenes generadas se sirven desde el storage público del proyecto; ningún otro origen.
+// Las imágenes generadas se sirven desde el storage público del proyecto; las fuentes de una plantilla importada van incrustadas.
 function deckCsp() {
   let storage = "";
   try { storage = ` ${new URL(getSupabaseUrl()).origin}`; } catch { storage = ""; }
-  return `sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:${storage}; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`;
+  return `sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:${storage}; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`;
 }
 const produceSchema = z.object({
   revision: z.number().int().nonnegative(),
@@ -43,6 +43,7 @@ export async function GET(request: Request, context: Context) {
       return Response.json({ deck: saved?.result || null,
         previousOptions: saved ? null : await previousSessionDeckOptions(access) }, { headers });
     if (!saved) throw new SessionDeckError("La presentación aún no se ha producido.", 404);
+    if (saved.result.status === "PREPARING") throw new SessionDeckError("La presentación se está ajustando a la plantilla. Espera a que termine.", 409);
     if (saved.result.status !== "READY") throw new SessionDeckError("La presentación tiene errores de QA. Revisa el diagnóstico antes de utilizarla.", 422);
     return new Response(saved.html, { headers: { ...headers,
       "Content-Type": "text/html; charset=utf-8", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",

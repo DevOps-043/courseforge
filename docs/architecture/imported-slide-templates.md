@@ -1,10 +1,10 @@
 # Plantillas HTML importadas
 
-Estado: implementación local, actualizada el 2026-10-21. Validada con el archivo HTML proporcionado por el usuario; no implica despliegue ni escritura en Supabase remoto.
+Estado: implementación local, actualizada el 2026-12-23. Validada con el archivo HTML proporcionado por el usuario; no implica despliegue ni escritura en Supabase remoto.
 
 ## Uso
 
-En **Plantillas de diapositivas → Importar HTML**, carga el archivo, revisa cada diseño y asigna sus campos a título, subtítulo, contenido o decoración. Debe existir un título por diseño y como máximo un subtítulo. Los campos de contenido se llenan en orden; decoración conserva el texto original.
+En **Plantillas de diapositivas → Importar HTML**, carga el archivo, revisa cada diseño, elige su propósito y asigna sus campos a título, subtítulo, contenido o decoración. Debe existir un título por diseño y como máximo un subtítulo. Cada campo de contenido recibe exactamente un texto, en orden; decoración conserva el texto original. Ajusta el máximo de caracteres de cada campo a lo que cabe visualmente: es la capacidad que usan la generación y el QA.
 
 Confirma la revisión y guarda. El paquete aparece en la biblioteca y en los selectores existentes de generación manual y automatizada. «Revisar diseño» abre una importación guardada; guardar modificaciones conserva la anterior como otro recurso inmutable.
 
@@ -18,7 +18,7 @@ El estudio HTML muestra el diseño real en iframe aislado. Se pueden elegir una 
 
 `GET /api/admin/slides/templates/design-bases/:runId` entrega la base con previews acotados y `private, no-store`. El POST existente de specs admite `importedBase` con `baseRunId`, `layoutIds` y `reviseWithAi`. El cliente no puede imponer `importedDesign` ni procedencia mediante overrides. El workflow conserva la ruta predeterminada existente para creaciones sin base.
 
-La edición conversacional de importados usa Gemini, proveedor existente, con configuración de BUNDLE_AGENT por organización. Recibe instrucciones del usuario y estructura HTML/CSS sin binarios, como datos no confiables. Devuelve parches JSON de campos, etiquetas, propósitos y CSS estático; no HTML nuevo, scripts ni recursos. El servidor comprueba IDs, capacidad, título único, presupuesto y saneamiento completo. `clear` vacía texto real y conserva la caja; no equivale a ocultarlo con CSS. Las revisiones manuales/guardados no vuelven a llamar al modelo.
+La edición conversacional de importados usa OpenAI con la configuración de modelo de BUNDLE_AGENT por organización. Recibe instrucciones del usuario y estructura HTML/CSS sin binarios, como datos no confiables. Devuelve parches JSON de campos, etiquetas, propósitos y CSS estático; no HTML nuevo, scripts ni recursos. El servidor comprueba IDs, capacidad, título único, presupuesto y saneamiento completo. `clear` vacía texto real y conserva la caja; no equivale a ocultarlo con CSS. Las revisiones manuales/guardados no vuelven a llamar al modelo.
 
 Límites: contexto de edición 384 KB, respuesta 128 KB, CSS adicional 20 000 caracteres y timeout del proveedor 45 s. La admisión comprueba hasta 12 specs por usuario/organización en la última hora antes de revisar con IA; es un control por recuento, no una cuota transaccional ni una reserva de intentos fallidos. Un error del proveedor conserva el borrador y no inserta una revisión inválida. Los fallos previos a crear la primera spec pueden dejar una conversación vacía recuperable mediante el mismo intento en pantalla, como en el estudio existente.
 
@@ -52,11 +52,27 @@ El worker se termina al completar, fallar, cancelar, desmontar el componente o a
 
 HTML se parsea con Cheerio y sanea con sanitize-html; CSS se parsea con PostCSS, se aísla bajo una raíz y se eliminan recursos de red y código. El renderizador revalida también el JSON persistido. Los previews usan iframe sin permisos y CSP sin red ni scripts. Las identidades estáticas de estilo se transforman a clases para no interferir con los IDs del editor.
 
-El [renderizador importado](../../apps/web/src/domains/production/slides/import/imported-slide-renderer.service.ts) reemplaza campos mediante nodos de texto, conserva una sola copia de CSS por deck y selecciona diseños por propósito y capacidad. Si no existe uno compatible, falla sin truncar bloques ni sustituirlo por un diseño estándar.
+El [renderizador importado](../../apps/web/src/domains/production/slides/import/imported-slide-renderer.service.ts) reemplaza campos mediante nodos de texto y conserva una sola copia de CSS por deck. La selección de diseño se describe en «Selección de diseños y capacidad». Si no existe uno compatible, falla sin truncar bloques ni sustituirlo por un diseño estándar.
 
 El perfil anterior utiliza el productor editorial existente y su compilador independiente. El modo `html-text` genera HTML conservando el diseño y sustituye sus campos de texto; no crea un artefacto del editor geométrico ni permite aplicar una paleta nativa. La conversión nativa devuelve incompatibilidad explícita y los cambios de apariencia responden 409. No se debilita el catálogo de confianza ni se concede autoridad a atributos importados. Motion sigue siendo propiedad del documento de composición.
 
 La prueba local con `SofLIA_Highlands_Premium_EN_v4.html` recorre preparación, análisis de 16 diseños, guardado del ZIP y recarga íntegra con BD/storage simulados. La comparación estática en Chrome incluye fuentes, fondo y logotipo. El archivo no contiene animaciones de diapositivas: sus scripts controlan navegación y solo hay una transición CSS en botones. Los resultados y límites están en [el informe de fidelidad](../../openspec/changes/preserve-imported-html-design/reports/verification.md). La incompatibilidad nativa documentada en [el informe anterior](../../openspec/changes/fix-opendesign-css-compatibility/reports/verification.md) sigue siendo una restricción del editor geométrico, no del nuevo perfil HTML.
+
+## Selección de diseños y capacidad
+
+Cada diseño declara un propósito semántico: `cover`, `agenda`, `section`, `statement`, `explanation`, `concepts`, `comparison`, `process`, `data`, `case`, `question`, `activity`, `closing`, `content`, `summary` o `any`. El análisis lo infiere del `id` de la sección y, si no hay pista, de sus clases (el `id` tiene prioridad porque una clase como `portada` puede reutilizarse en el cierre). La persona lo confirma o cambia en el diálogo.
+
+El [servicio de selección](../../apps/web/src/domains/production/slides/import/imported-slide-layout-selection.service.ts) traduce el tipo de diapositiva a una lista ordenada de propósitos. Los diseños semánticos (agenda, comparación, proceso, pregunta, actividad, datos) solo se usan cuando el tipo los pide; el contenido general prueba `explanation`, `concepts`, `statement`, `case` y `content`, y `any` es el último recurso. Un diseño solo es apto si el número de textos coincide exactamente con sus campos de contenido y cada texto respeta su máximo: nunca quedan campos vacíos ni con el texto de muestra. Entre los aptos del mejor rango se rota por orden de diapositiva.
+
+Cuando el texto no cabe en ningún diseño apto:
+
+1. **Paginación determinista.** El contenido general se divide por oraciones y se reparte en páginas cuyos tamaños coinciden con diseños disponibles (`<id>_p1`, `<id>_p2`…). Solo se aplica si todas las páginas caben y conserva todo el texto; portada y cierre no se paginan.
+2. **Ajuste con IA.** Lo que sigue sin caber se reescribe con el modelo de copy visible de la organización (OpenAI), apuntando al diseño de capacidad más cercana. El modelo recibe capacidades estructuradas y el texto de la diapositiva, nunca el HTML. Hay dos intentos con correcciones; una respuesta inválida no modifica el deck.
+3. **QA explícito.** Lo que aún no cabe produce `imported_layout_overflow` con la diapositiva y el motivo. Con plantilla importada, el QA de densidad usa la capacidad de sus campos en lugar de los presupuestos de la base (3 puntos, 68 caracteres).
+
+En Academy, la síntesis de copy visible recibe la capacidad por diseño y su bucle de reparación valida contra la plantilla; la paginación se aplica al preparar el spec. En el Hub (presentación de sesión), la paginación es síncrona y el ajuste con IA corre en la función `session-deck-visuals-background`: mientras tanto el deck queda «Preparando» sin HTML. Si no hay clave o el ajuste no logra encajar el texto, se informa qué diapositivas no caben y se puede reintentar o elegir otra plantilla. La CSP del deck de sesión admite `font-src data:` para las fuentes incrustadas de la plantilla.
+
+La plantilla «SofLIA en vivo» del equipo está versionada en `apps/web/tools/qa/fixtures/` junto con su ficha técnica, que recomienda los máximos de cada campo. El [diagnóstico](../../openspec/changes/harden-imported-slide-templates/reports/diagnostico-soflia-en-vivo.md) recoge su análisis.
 
 ## Persistencia y recuperación
 
@@ -72,7 +88,7 @@ El límite de 100 conversaciones activas se comprueba antes de admitir un recurs
 
 ## Verificación y reversión
 
-`npm run test:slide-template-import -w apps/web` comprueba saneamiento, estado visible, campos, capacidad, compilación editorial, hashes, separación de tenants y recuperación tras fallos. También cubre originales sintéticos de 21,7/50/100 MB, reducción de URLs CSS entre bloques, frontera de 2 MB, UTF-8 multibyte, lectura acotada sin confiar en cabeceras, familia editable mayor de 500 KB y presupuesto de previews. Está incluido en `test:coverage-gaps`, consumido por `verify`.
+`npm run test:slide-template-import -w apps/web` comprueba saneamiento, estado visible, campos, capacidad, propósitos y selección exacta sobre la plantilla del equipo, paginación, ajuste con IA simulado, compilación editorial, hashes, separación de tenants y recuperación tras fallos. También cubre originales sintéticos de 21,7/50/100 MB, reducción de URLs CSS entre bloques, frontera de 2 MB, UTF-8 multibyte, lectura acotada sin confiar en cabeceras, familia editable mayor de 500 KB y presupuesto de previews. Sus tres archivos están incluidos en `test:coverage-gaps`, consumido por `verify`.
 
 El fixture de navegador `apps/web/tools/qa/import-slide-template.smoke.mjs` monta los componentes reales dentro de `engine-page-hero`, cargando CSS Modules y el sistema de estilos real, con API y persistencia simuladas. Valida carga con el worker real y originales sintéticos hasta 100 MB, cancelación, expansión JSON, preview, revisión, guardado, contraste, Escape, retorno del foco y acciones visibles en claro/oscuro y escritorio/móvil. Sus capturas y resultados se generan bajo `apps/web/.tmp/html-template-import-theme-qa/`; usa fuentes de sistema de respaldo y no valida Supabase real ni un archivo real de Open Design. La corrección visual conserva evidencia en [su cambio OpenSpec](../../openspec/changes/fix-slide-import-modal-theme/reports/verification.md); la preparación de archivos grandes, en [su informe](../../openspec/changes/prepare-large-html-slide-files/reports/verification.md).
 

@@ -39,8 +39,11 @@ function deckFor(source = fixtures[0]): CourseDeckSpec {
   const design = analyzeImportedSlideHtml(source).design;
   const spec = prepareImportedSlidePackage("Diseño importado", design);
   const base = spec.examples[0] as unknown as CourseDeckSpec;
+  // Un texto por campo de contenido: la selección no deja campos vacíos.
+  const bodyFields = design.layouts[0].fields.filter(field => field.role === "body").length;
+  const texts = ["Explicación nueva y verificable.", ...Array.from({ length: Math.max(0, bodyFields - 1) }, (_, index) => `Detalle nuevo ${index + 1}.`)];
   return { ...base, importedDesign: design, slides: [{ ...base.slides[0], type: "concept", title: "Aprendizaje nuevo", subtitle: undefined,
-    chart: undefined, visualAssets: undefined, bodyBlocks: [{ kind: "paragraph", text: "Explicación nueva y verificable." }] }] };
+    chart: undefined, visualAssets: undefined, bodyBlocks: texts.map(text => ({ kind: "paragraph" as const, text })) }] };
 }
 
 describe("importación de diseños HTML reutilizables", () => {

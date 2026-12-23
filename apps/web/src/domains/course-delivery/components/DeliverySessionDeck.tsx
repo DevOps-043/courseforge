@@ -39,8 +39,8 @@ export function DeliverySessionDeck({ artifactId, sessionId, revision, approved,
       .finally(() => { if (!controller.signal.aborted) setBusy(false); });
     return () => controller.abort();
   }, [read, revision, approved]);
-  // Las imágenes se generan en segundo plano; se consulta hasta que terminen.
-  const pending = deck?.visuals.status === "PENDING";
+  // El ajuste a la plantilla y las imágenes ocurren en segundo plano; se consulta hasta que terminen.
+  const pending = deck?.visuals.status === "PENDING" || deck?.status === "PREPARING";
   useEffect(() => {
     if (!pending) return;
     const controller = new AbortController();
@@ -73,6 +73,14 @@ function sameOptions(left: SessionDeckOptions, right: SessionDeckOptions) {
   return left.slideTemplateRunId === right.slideTemplateRunId && left.generateVisuals === right.generateVisuals;
 }
 
+function fitMessage(deck: SessionDeckResult) {
+  const fit = deck.fit;
+  if (!fit) return "";
+  if (fit.status === "PENDING") return `Ajustando con IA ${fit.slides} ${fit.slides === 1 ? "diapositiva" : "diapositivas"} a los campos de la plantilla…`;
+  if (fit.status === "DONE") return fit.rewritten ? `Se ajustaron con IA ${fit.rewritten} ${fit.rewritten === 1 ? "diapositiva" : "diapositivas"} a la plantilla.` : "";
+  return "El texto no cabe en la plantilla seleccionada. Elige otra plantilla, ajusta los materiales o vuelve a producir para reintentar.";
+}
+
 function visualsMessage(deck: SessionDeckResult) {
   const visuals = deck.visuals;
   switch (visuals.status) {
@@ -91,7 +99,8 @@ export function DeliverySessionDeckView({ approved, busy, error, deck, endpoint,
   options?: SessionDeckOptions; onOptionsChange?: (options: SessionDeckOptions) => void;
   templates?: SlideTemplateLibraryItem[]; templatesLoading?: boolean; templatesError?: string;
 }) {
-  const unchanged = Boolean(deck && sameOptions(deck.options, options) && deck.visuals.status !== "FAILED");
+  const unchanged = Boolean(deck && sameOptions(deck.options, options) && deck.visuals.status !== "FAILED" && deck.fit?.status !== "FAILED");
+  const slideCount = deck?.qa?.summary.slideCount ?? deck?.fit?.slides ?? 0;
   const selectedMissing = options.slideTemplateRunId && !templatesLoading && !templates.some(template => template.id === options.slideTemplateRunId);
   return <section aria-label="Deck de la sesión" className={styles.previewSection}>
     <h4>Presentación de la sesión</h4>
@@ -121,13 +130,19 @@ export function DeliverySessionDeckView({ approved, busy, error, deck, endpoint,
     {approved && onIterate && <SlideIterationControl disabled={busy || iterationBusy} onIterate={onIterate}
       description="Mejora solo las diapositivas de esta sesión. Revisa y aprueba nuevamente los materiales al terminar. Si falla, se conserva el contenido anterior." />}
     {approved && deck && <>
-      <p role="status">{deck.qa.summary.slideCount} {deck.qa.summary.slideCount === 1 ? "diapositiva" : "diapositivas"} · {deck.templateTitle || "Base SofLIA"} · QA: {deck.qa.status}{deck.status === "QA_FAILED" ? " · Corrige el contenido en Materiales antes de continuar." : " · Presentación producida"}</p>
-      {visualsMessage(deck) && <p>{visualsMessage(deck)}</p>}
-      {deck.qa.findings.length > 0 && <details><summary>Diagnóstico de QA ({deck.qa.findings.length})</summary>
+      <p role="status">{deck.qa
+        ? <>{slideCount} {slideCount === 1 ? "diapositiva" : "diapositivas"} · {deck.templateTitle || "Base SofLIA"} · QA: {deck.qa.status}{deck.status === "QA_FAILED" ? " · Corrige el contenido en Materiales antes de continuar." : " · Presentación producida"}</>
+        : <>{deck.templateTitle || "Base SofLIA"} · {deck.status === "PREPARING" ? "Preparando presentación" : "Presentación no producida"}</>}</p>
+      {fitMessage(deck) && <p>{fitMessage(deck)}</p>}
+      {deck.fit?.status === "FAILED" && deck.fit.messages?.length ? <details><summary>Diapositivas que no caben ({deck.fit.messages.length})</summary>
+        <ul>{deck.fit.messages.map((message, index) => <li key={index}>{message}</li>)}</ul>
+      </details> : null}
+      {deck.qa && visualsMessage(deck) && <p>{visualsMessage(deck)}</p>}
+      {deck.qa && deck.qa.findings.length > 0 && <details><summary>Diagnóstico de QA ({deck.qa.findings.length})</summary>
         <ul>{deck.qa.findings.map((finding, index) => <li key={index}>{finding.severity === "error" ? "Error" : "Advertencia"}{finding.slideId ? ` · ${finding.slideId}` : ""}: {finding.message}</li>)}</ul>
       </details>}
       {deck.status === "READY" && <>
-        <iframe key={`${deck.id}-${deck.visuals.status}`} title="Presentación visual de la sesión" src={`${endpoint}?preview=1&v=${deck.id}-${deck.visuals.status}`}
+        <iframe key={`${deck.id}-${deck.visuals.status}-${deck.fit?.status ?? ""}`} title="Presentación visual de la sesión" src={`${endpoint}?preview=1&v=${deck.id}-${deck.visuals.status}-${deck.fit?.status ?? ""}`}
           sandbox="allow-scripts" className={styles.deckFrame} />
         <a className={styles.exportDownload} href={`${endpoint}?download=1`}>Descargar presentación HTML</a>
       </>}

@@ -71,6 +71,8 @@ try {
     original("*").each((_index, node) => { for (const key of Object.keys(node.attribs ?? {})) if (/^on/i.test(key)) original(node).removeAttr(key); });
     original(".slide").removeClass("active").eq(index).addClass("active");
     original("head").prepend(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:;">`);
+    // Un archivo que apila sus diapositivas (sin runtime de navegación) se compara diseño por diseño.
+    original("head").append(`<style>.slide:not(.active){display:none!important}</style>`);
     const referenceFile = `original-${index + 1}.png`;
     const preparedFile = `importada-${index + 1}.png`;
     await capture(original.html(), [], referenceFile);

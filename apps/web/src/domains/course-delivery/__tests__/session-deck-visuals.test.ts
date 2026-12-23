@@ -6,6 +6,9 @@ import { documentFixture } from "./delivery-documents.fixture";
 import * as deckModule from "../services/delivery-deck";
 import * as sessionVisuals from "../../production/slides/visuals/session-slide-visual-assets.server";
 import * as planning from "../../production/slides/visuals/slide-visual-asset-planning.service";
+import * as fitting from "../../production/slides/import/imported-slide-fitting-ai.server";
+import { analyzeImportedSlideHtml } from "../../production/slides/import/imported-slide-design.service";
+import type { ImportedSlideDesign } from "../../production/slides/import/imported-slide-design.contract";
 import type { SlideTemplateDesignSystem } from "../../production/slides/templates/slide-template-design-system.server";
 
 const { buildSessionDeck, composeSessionDeck, SESSION_DECK_VERSION } = deckModule;
@@ -56,7 +59,7 @@ test("sin plantilla ni imágenes el deck conserva la base SofLIA sin planificar 
   const { workspace, id } = fixture();
   const output = await buildSessionDeck(workspace, id);
   assert.equal(planning.visualAssetPlanSummary(output.deck).plannedCount, 0);
-  const planned = composeSessionDeck(output.deck, { template: template({ importedDesign: {} as never }), planVisuals: true });
+  const planned = composeSessionDeck(output.deck, { template: template({ importedDesign: { layouts: [] } as never }), planVisuals: true });
   // Las plantillas importadas aún no declaran espacios de imagen.
   assert.equal(planning.visualAssetPlanSummary(planned).plannedCount, 0);
 });
@@ -141,6 +144,7 @@ function deckServer(options: { workspace: ReturnType<typeof fixture>["workspace"
       }),
     },
     "../../production/slides/import/imported-slide-bundle-assets.server": { detachedImportedDesign: (design: unknown) => design },
+    "../../production/slides/import/imported-slide-fitting-ai.server": { ...fitting, defaultImportedFitProvider: async () => null },
     "../../production/slides/visuals/session-slide-visual-assets.server": sessionVisuals,
     "../../production/slides/visuals/slide-visual-asset-planning.service": planning,
     "../../../lib/server/background-function-client": { dispatchBackgroundFunctionJson: async (name: string, payload: unknown) => { options.dispatched.push({ name, payload }); } },
@@ -205,4 +209,63 @@ test("cambiar opciones vuelve a producir; una plantilla ajena se rechaza; un HTM
   admin.rows.set(base.id, { ...row, content: { ...(row.content as object), html: "<!doctype html><p>alterado</p>" } });
   await assert.rejects(() => server.readSessionDeck(access), /integridad/);
   await assert.rejects(() => server.produceSessionDeck(access, workspace.revision - 1), /El curso cambió/);
+});
+
+/** Diseño importado estrecho: portada, cierre y un contenido de tres puntos de 40 caracteres. */
+function narrowDesign(): ImportedSlideDesign {
+  const html = `<html><head><style>.slide{padding:60px}</style></head><body>
+    <section class="slide" id="portada"><h1>Portada original</h1><p>Subtítulo original</p></section>
+    <section class="slide" id="explicacion"><h2>Contenido original</h2><p>Uno</p><p>Dos</p><p>Tres</p></section>
+    <section class="slide" id="cierre"><h1>Cierre original</h1><p>Mensaje final</p></section></body></html>`;
+  const { design } = analyzeImportedSlideHtml(html);
+  return { ...design, layouts: design.layouts.map(layout => ({ ...layout,
+    fields: layout.fields.map(field => ({ ...field, maxCharacters: field.role === "title" ? 90 : field.role === "body" ? 40 : field.maxCharacters })) })) };
+}
+
+/** Proveedor simulado: devuelve textos breves con la forma exacta que pide cada capacidad. */
+const fittingProvider: fitting.ImportedFitProvider = async prompt => {
+  const slides = JSON.parse(prompt.slice(prompt.indexOf("DIAPOSITIVAS:") + 13).trim()) as Array<{
+    id: string; capacidad: { subtitulo: number | null; bullets: number[] } }>;
+  return { slides: slides.map(slide => ({ id: slide.id, title: "Título ajustado",
+    ...(slide.capacidad.subtitulo ? { subtitle: "Subtítulo breve" } : {}),
+    bullets: slide.capacidad.bullets.map((_, index) => `Idea condensada número ${index + 1} del tema`) })) };
+};
+
+test("una plantilla importada estrecha queda en preparación y el ajuste con IA la completa o informa lo que no cabe", async () => {
+  const { workspace, id } = fixture();
+  const design = narrowDesign();
+  assert.deepEqual(design.layouts.map(layout => layout.purpose), ["cover", "explanation", "closing"]);
+  const admin = fakeAdmin();
+  const dispatched: Array<{ name: string; payload: { checksum: string } }> = [];
+  const server = deckServer({ workspace, admin, dispatched: dispatched as unknown[],
+    resolveTemplate: async () => template({ importedDesign: design, title: "Estrecha" }) });
+  const access = await server.sessionDeckAccess(workspace.artifact_id, id);
+
+  const produced = await server.produceSessionDeck(access, workspace.revision, { slideTemplateRunId: TEMPLATE_ID, generateVisuals: false });
+  assert.equal(produced.status, "PREPARING");
+  assert.equal(produced.qa, null);
+  assert.equal(produced.fit?.status, "PENDING");
+  assert.ok((produced.fit?.slides || 0) >= 1);
+  assert.equal(dispatched.length, 1);
+  // Sin HTML todavía: la vista previa no se sirve mientras se ajusta.
+  assert.equal((await server.readSessionDeck(access))?.html, "");
+
+  // Sin proveedor configurado el ajuste falla de forma explícita y permite reintentar.
+  const noKey = await server.completeSessionDeckBackground(admin as never, dispatched[0].payload as never, { fit: null });
+  assert.equal(noKey.status, "FAILED");
+  const failed = await server.readSessionDeck(access);
+  assert.equal(failed?.result.status, "QA_FAILED");
+  assert.match(failed?.result.fit?.messages?.[0] || "", /clave/);
+
+  const retried = await server.produceSessionDeck(access, workspace.revision, { slideTemplateRunId: TEMPLATE_ID, generateVisuals: false });
+  assert.equal(retried.status, "PREPARING");
+  assert.equal(dispatched.length, 2);
+  const completed = await server.completeSessionDeckBackground(admin as never, dispatched[1].payload as never, { fit: fittingProvider });
+  assert.notEqual(completed.status, "FAILED", JSON.stringify((await server.readSessionDeck(access))?.result));
+  const saved = await server.readSessionDeck(access);
+  assert.equal(saved?.result.status, "READY", JSON.stringify(saved?.result.qa?.findings));
+  assert.equal(saved?.result.fit?.status, "DONE");
+  assert.ok((saved?.result.fit?.rewritten || 0) >= 1);
+  assert.match(saved?.html || "", /Idea condensada número 1 del tema/);
+  assert.doesNotMatch(saved?.html || "", /Contenido original|Uno<|Dos<|Tres</);
 });

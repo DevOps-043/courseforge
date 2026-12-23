@@ -7,6 +7,7 @@ import { compileCourseDeck } from "../../production/slides/generation/compile-co
 import { sessionDeckSchema, type SessionCourseDeckSpec } from "../../production/slides/planning/course-deck-from-session.service";
 import { planDeckVisualAssets } from "../../production/slides/visuals/slide-visual-asset-planning.service";
 import { applySlideTemplateToDeck, type SlideTemplateDesignSystem } from "../../production/slides/templates/slide-template-design-system.server";
+import { importedDeckMisfits, paginateForImportedDesign } from "../../production/slides/import/imported-slide-layout-selection.service";
 import type { CourseDeckQaReport } from "../../production/slides/validation/course-deck-qa.service";
 
 export const SESSION_DECK_VERSION = "session-deck-v5";
@@ -51,12 +52,18 @@ export function composeSessionDeck(deck: SessionCourseDeckSpec, options: {
   const templated = applySlideTemplateToDeck(deck, options.template ?? null);
   const font = templated.designSystem.font;
   const local = font?.cssUrl ? { ...templated, designSystem: { ...templated.designSystem, font: { ...font, cssUrl: undefined } } } : templated;
-  return options.planVisuals ? planDeckVisualAssets({ deckSpec: local }) : local;
+  // Una plantilla importada pagina primero el contenido que excede sus campos.
+  const paginated = local.importedDesign ? paginateForImportedDesign(local, local.importedDesign) : local;
+  return options.planVisuals ? planDeckVisualAssets({ deckSpec: paginated }) : paginated;
 }
 
-export async function buildSessionDeck(workspace: DeliveryWorkspace, sessionId: string, options: {
-  template?: SlideTemplateDesignSystem | null; planVisuals?: boolean;
-} = {}) {
+type SessionDeckBuildOptions = { template?: SlideTemplateDesignSystem | null; planVisuals?: boolean };
+
+/**
+ * Compone el deck y lo compila si cabe. Con una plantilla importada, las
+ * diapositivas que no caben ni paginadas se devuelven para ajustarlas con IA.
+ */
+export async function prepareSessionDeck(workspace: DeliveryWorkspace, sessionId: string, options: SessionDeckBuildOptions = {}) {
   const identity = sessionDeckIdentity(workspace, sessionId);
   const generated = await generateCourseDeck({
     kind: "session",
@@ -65,11 +72,21 @@ export async function buildSessionDeck(workspace: DeliveryWorkspace, sessionId: 
     title: identity.session.title,
     slides: identity.material.slides,
   });
+  const base = { version: SESSION_DECK_VERSION, sourceHash: identity.hash };
   if (!options.template && !options.planVisuals) {
-    return { version: SESSION_DECK_VERSION, sourceHash: identity.hash, deck: generated.deckSpec, html: generated.html, qa: generated.qaReport };
+    return { ...base, deck: generated.deckSpec, html: generated.html, qa: generated.qaReport, pendingFit: null };
   }
-  const compiled = compileSessionDeck(composeSessionDeck(generated.deckSpec, options));
-  return { version: SESSION_DECK_VERSION, sourceHash: identity.hash, ...compiled };
+  const composed = sessionDeckSchema.parse(composeSessionDeck(generated.deckSpec, options));
+  const misfits = composed.importedDesign ? importedDeckMisfits(composed, composed.importedDesign) : [];
+  if (misfits.length) return { ...base, deck: composed, html: "", qa: null, pendingFit: misfits.map(misfit => misfit.message) };
+  return { ...base, ...compileSessionDeck(composed), pendingFit: null };
+}
+
+/** Deck compilado; falla si el contenido no cabe en la plantilla elegida. */
+export async function buildSessionDeck(workspace: DeliveryWorkspace, sessionId: string, options: SessionDeckBuildOptions = {}) {
+  const prepared = await prepareSessionDeck(workspace, sessionId, options);
+  if (!prepared.qa) throw new Error(prepared.pendingFit?.join(" ") || "El contenido no cabe en la plantilla seleccionada.");
+  return { version: prepared.version, sourceHash: prepared.sourceHash, deck: prepared.deck, html: prepared.html, qa: prepared.qa };
 }
 
 export type SessionDeckVisualStatus = "NONE" | "PENDING" | "READY" | "PARTIAL" | "FAILED" | "SKIPPED";
@@ -83,11 +100,20 @@ export interface SessionDeckVisuals {
   message?: string;
 }
 
+/** Ajuste del texto a una plantilla importada, hecho en segundo plano con IA. */
+export interface SessionDeckFit {
+  status: "PENDING" | "DONE" | "FAILED";
+  slides: number;
+  rewritten?: number;
+  messages?: string[];
+}
+
 export type SessionDeckResult = {
   id: string;
-  status: "READY" | "QA_FAILED";
+  status: "READY" | "QA_FAILED" | "PREPARING";
   sourceHash: string;
-  qa: CourseDeckQaReport;
+  qa: CourseDeckQaReport | null;
+  fit: SessionDeckFit | null;
   options: SessionDeckOptions;
   templateTitle: string | null;
   visuals: SessionDeckVisuals;

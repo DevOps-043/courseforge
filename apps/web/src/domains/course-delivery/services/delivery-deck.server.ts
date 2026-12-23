@@ -5,8 +5,8 @@ import { readDeliveryContext, readDeliveryWorkspace } from "./delivery-repositor
 import { deliveryReadiness } from "./delivery-readiness";
 import { deliveryEnabled } from "../config/delivery-enabled";
 import {
-  buildSessionDeck, compileSessionDeck, sessionDeckIdentity, sessionDeckOptionsSchema, SESSION_DECK_VERSION,
-  type SessionDeckOptions, type SessionDeckResult, type SessionDeckVisuals,
+  compileSessionDeck, prepareSessionDeck, sessionDeckIdentity, sessionDeckOptionsSchema, SESSION_DECK_VERSION,
+  type SessionDeckFit, type SessionDeckOptions, type SessionDeckResult, type SessionDeckVisuals,
 } from "./delivery-deck";
 import type { SessionCourseDeckSpec } from "../../production/slides/planning/course-deck-from-session.service";
 import type { CourseDeckQaReport } from "../../production/slides/validation/course-deck-qa.service";
@@ -14,8 +14,11 @@ import {
   resolveSlideTemplateDesignSystem, SlideTemplateSelectionError,
 } from "../../production/slides/templates/slide-template-design-system.server";
 import { detachedImportedDesign } from "../../production/slides/import/imported-slide-bundle-assets.server";
+import {
+  defaultImportedFitProvider, fitImportedDeckWithModel, type ImportedFitProvider,
+} from "../../production/slides/import/imported-slide-fitting-ai.server";
 import { generateSessionSlideVisualAssets, type SessionVisualImageProvider } from "../../production/slides/visuals/session-slide-visual-assets.server";
-import { visualAssetPlanSummary } from "../../production/slides/visuals/slide-visual-asset-planning.service";
+import { planDeckVisualAssets, visualAssetPlanSummary } from "../../production/slides/visuals/slide-visual-asset-planning.service";
 import { dispatchBackgroundFunctionJson } from "../../../lib/server/background-function-client";
 import { signBackgroundPayload } from "../../../lib/server/background-payload-signature";
 import { createOperationalLogger } from "../../../lib/server/operational-logger";
@@ -24,7 +27,7 @@ export class SessionDeckError extends Error {
   constructor(message: string, readonly status = 409) { super(message); }
 }
 
-/** Una generación de imágenes sin respuesta en este plazo se considera interrumpida. */
+/** Un trabajo en segundo plano sin respuesta en este plazo se considera interrumpido. */
 export const SESSION_DECK_VISUALS_STALE_MS = 15 * 60 * 1000;
 export const SESSION_DECK_VISUALS_FUNCTION = "session-deck-visuals-background";
 
@@ -44,7 +47,10 @@ export async function sessionDeckAccess(artifactId: string, sessionId: string) {
 
 type Access = Awaited<ReturnType<typeof sessionDeckAccess>>;
 
-/** Snapshot guardado: el HTML servido es exactamente el que se compiló y validó al producirlo. */
+/**
+ * Snapshot guardado: el HTML servido es exactamente el que se compiló y validó.
+ * Mientras se ajusta el texto a una plantilla importada, aún no hay HTML ni QA.
+ */
 export interface StoredSessionDeck {
   version: string;
   sourceHash: string;
@@ -53,8 +59,10 @@ export interface StoredSessionDeck {
   templateTitle: string | null;
   deck: SessionCourseDeckSpec;
   html: string;
-  qa: CourseDeckQaReport;
+  qa: CourseDeckQaReport | null;
   visuals: SessionDeckVisuals;
+  fit?: SessionDeckFit;
+  requestedAt?: string;
 }
 
 function htmlChecksum(html: string) {
@@ -63,21 +71,38 @@ function htmlChecksum(html: string) {
 
 function storedDeck(content: unknown, checksum: unknown, sourceHash: string): StoredSessionDeck | null {
   const value = content as Partial<StoredSessionDeck> | null;
-  if (!value || value.version !== SESSION_DECK_VERSION || value.sourceHash !== sourceHash || !value.qa || !value.deck
-    || typeof value.html !== "string" || !value.visuals || checksum !== htmlChecksum(value.html)) return null;
+  const awaitingHtml = value?.fit?.status === "PENDING" || value?.fit?.status === "FAILED";
+  if (!value || value.version !== SESSION_DECK_VERSION || value.sourceHash !== sourceHash || !value.deck
+    || typeof value.html !== "string" || !value.visuals || checksum !== htmlChecksum(value.html)
+    || (!awaitingHtml && (!value.qa || !value.html)) || (awaitingHtml && value.html)) return null;
   const options = sessionDeckOptionsSchema.safeParse(value.options);
-  return options.success ? { ...value, options: options.data } as StoredSessionDeck : null;
+  return options.success ? { ...value, qa: value.qa ?? null, options: options.data } as StoredSessionDeck : null;
 }
 
-/** Proyecta una generación interrumpida como fallida para permitir reintentarla. */
-function projectedVisuals(visuals: SessionDeckVisuals, now = Date.now()): SessionDeckVisuals {
-  if (visuals.status !== "PENDING" || !visuals.requestedAt || now - Date.parse(visuals.requestedAt) < SESSION_DECK_VISUALS_STALE_MS) return visuals;
-  return { ...visuals, status: "FAILED", message: "La generación de imágenes no respondió. Vuelve a producir la presentación para reintentarla." };
+function stale(requestedAt: string | undefined, now: number) {
+  return Boolean(requestedAt) && now - Date.parse(requestedAt!) >= SESSION_DECK_VISUALS_STALE_MS;
+}
+
+const RETRY = "Vuelve a producir la presentación para reintentarlo.";
+
+/** Proyecta un trabajo interrumpido como fallido para permitir reintentarlo. */
+function projected(content: StoredSessionDeck, now = Date.now()) {
+  const visuals = content.visuals.status === "PENDING" && stale(content.visuals.requestedAt, now)
+    ? { ...content.visuals, status: "FAILED" as const, message: `La generación de imágenes no respondió. ${RETRY}` } : content.visuals;
+  const fit = content.fit?.status === "PENDING" && stale(content.requestedAt, now)
+    ? { ...content.fit, status: "FAILED" as const, messages: [`El ajuste del texto a la plantilla no respondió. ${RETRY}`] } : content.fit ?? null;
+  return { visuals, fit };
 }
 
 function resultFor(id: string, content: StoredSessionDeck): SessionDeckResult {
-  return { id, sourceHash: content.sourceHash, status: content.qa.status === "FAIL" ? "QA_FAILED" : "READY", qa: content.qa,
-    options: content.options, templateTitle: content.templateTitle, visuals: projectedVisuals(content.visuals) };
+  const { visuals, fit } = projected(content);
+  const status = fit?.status === "PENDING" ? "PREPARING" : fit?.status === "FAILED" || content.qa?.status === "FAIL" ? "QA_FAILED" : "READY";
+  return { id, sourceHash: content.sourceHash, status, qa: content.qa, fit,
+    options: content.options, templateTitle: content.templateTitle, visuals };
+}
+
+function retryable(result: SessionDeckResult) {
+  return result.visuals.status === "FAILED" || result.fit?.status === "FAILED";
 }
 
 function persistable(content: StoredSessionDeck): StoredSessionDeck {
@@ -126,8 +151,8 @@ export async function produceSessionDeck(access: Access, revision: number, reque
   let existing: Awaited<ReturnType<typeof readSessionDeck>> = null;
   try { existing = await readSessionDeck(access); }
   catch (error) { if (!(error instanceof SessionDeckError) || error.status === 503) throw error; }
-  // Repetir con las mismas opciones devuelve lo guardado, salvo que las imágenes hayan fallado.
-  if (existing && sameOptions(existing.content.options, options) && existing.result.visuals.status !== "FAILED") return existing.result;
+  // Repetir con las mismas opciones devuelve lo guardado, salvo que un trabajo en segundo plano haya fallado.
+  if (existing && sameOptions(existing.content.options, options) && !retryable(existing.result)) return existing.result;
 
   let template: Awaited<ReturnType<typeof resolveSlideTemplateDesignSystem>> = null;
   try {
@@ -138,19 +163,21 @@ export async function produceSessionDeck(access: Access, revision: number, reque
     if (error instanceof SlideTemplateSelectionError) throw new SessionDeckError(error.message, 422);
     throw new SessionDeckError("No se pudo preparar la plantilla seleccionada. Reintenta.", 503);
   }
-  let built: Awaited<ReturnType<typeof buildSessionDeck>>;
-  try { built = await buildSessionDeck(access.workspace, access.identity.session.id, { template, planVisuals: options.generateVisuals }); }
+  let built: Awaited<ReturnType<typeof prepareSessionDeck>>;
+  try { built = await prepareSessionDeck(access.workspace, access.identity.session.id, { template, planVisuals: options.generateVisuals }); }
   catch {
     throw new SessionDeckError(template
-      ? "El contenido no cabe en la plantilla seleccionada. Elige otra plantilla o revisa los títulos y puntos en Materiales."
+      ? "El contenido no se pudo componer con la plantilla seleccionada. Elige otra plantilla o revisa los títulos y puntos en Materiales."
       : "El contenido excede el contrato visual de diapositivas. Revisa los títulos y puntos en Materiales.", 422);
   }
+  const requestedAt = new Date().toISOString();
   const planned = visualAssetPlanSummary(built.deck).plannedCount;
   const content: StoredSessionDeck = {
     version: SESSION_DECK_VERSION, sourceHash: built.sourceHash, sessionId: access.identity.session.id, options,
-    templateTitle: template?.title ?? null, deck: built.deck, html: built.html, qa: built.qa,
-    visuals: planned > 0 && built.qa.status !== "FAIL"
-      ? { status: "PENDING", planned, ready: 0, failed: 0, requestedAt: new Date().toISOString() }
+    templateTitle: template?.title ?? null, deck: built.deck, html: built.html, qa: built.qa, requestedAt,
+    ...(built.pendingFit ? { fit: { status: "PENDING", slides: built.pendingFit.length, messages: built.pendingFit } } : {}),
+    visuals: planned > 0 && built.qa?.status !== "FAIL"
+      ? { status: "PENDING", planned, ready: 0, failed: 0, requestedAt }
       : { status: "NONE", planned: 0, ready: 0, failed: 0 },
   };
   // Una edición concurrente nunca se presenta como producción vigente.
@@ -162,12 +189,12 @@ export async function produceSessionDeck(access: Access, revision: number, reque
     asset_type: "SLIDE_DECK_HTML", provider: "soflia_engine_slides", mime_type: "text/html",
     checksum, file_size_bytes: Buffer.byteLength(content.html, "utf8"), content: persistable(content),
     created_by: access.tenant.userId,
-    qa_status: content.qa.status === "FAIL" ? "REJECTED" : "READY_FOR_QA",
+    qa_status: content.qa?.status === "FAIL" ? "REJECTED" : content.qa ? "READY_FOR_QA" : "PENDING",
     metadata: { session_id: access.identity.session.id, source_revision: revision, source_hash: access.identity.hash, delivery: "SYNCHRONOUS",
       slide_template_run_id: options.slideTemplateRunId, generate_visuals: options.generateVisuals },
   }, { onConflict: "id" });
   if (error) throw new SessionDeckError("No se pudo guardar la presentación. Reintenta; se conserva el mismo identificador.", 503);
-  if (content.visuals.status === "PENDING") await dispatchSessionDeckVisuals(access, checksum);
+  if (content.fit?.status === "PENDING" || content.visuals.status === "PENDING") await dispatchSessionDeckBackground(access, checksum);
   const saved = await readSessionDeck(access);
   if (!saved) throw new SessionDeckError("No se pudo confirmar la presentación guardada.", 503);
   return saved.result;
@@ -180,26 +207,28 @@ export interface SessionDeckVisualsRequest {
   checksum: string;
 }
 
-async function dispatchSessionDeckVisuals(access: Access, checksum: string) {
+const FAILED_BACKGROUND = { fit: `No se pudo ajustar el texto a la plantilla. ${RETRY}`, visuals: `No se pudo completar la generación de imágenes. ${RETRY}` };
+
+async function dispatchSessionDeckBackground(access: Access, checksum: string) {
   const request: SessionDeckVisualsRequest = { assetId: access.identity.id, artifactId: access.workspace.artifact_id,
     organizationId: access.tenant.organizationId, checksum };
-  const fail = (message: string) => markSessionDeckVisuals(access.admin, request, { status: "FAILED", message });
+  const fail = () => markSessionDeckBackground(access.admin, request, { failed: FAILED_BACKGROUND });
   try {
     await dispatchBackgroundFunctionJson(SESSION_DECK_VISUALS_FUNCTION, signBackgroundPayload({ ...request }), {
-      fallbackError: "No se pudo iniciar la generación de imágenes.",
+      fallbackError: "No se pudo iniciar la preparación en segundo plano.",
       localHandlerLoader: async () => ({ handler: async () => {
-        await completeSessionDeckVisuals(access.admin, request);
+        await completeSessionDeckBackground(access.admin, request);
         return { statusCode: 200, body: "{}" };
       } }),
-      onFailure: () => fail("No se pudo completar la generación de imágenes. Vuelve a producir la presentación para reintentarla."),
+      onFailure: fail,
     });
   } catch {
-    // El deck sin imágenes sigue siendo válido; se informa el fallo para reintentar.
-    await fail("No se pudo iniciar la generación de imágenes. Vuelve a producir la presentación para reintentarla.");
+    // Lo guardado se conserva; se informa el fallo para reintentar.
+    await fail();
   }
 }
 
-async function readStoredForVisuals(admin: SupabaseClient, request: SessionDeckVisualsRequest) {
+async function readStoredForBackground(admin: SupabaseClient, request: SessionDeckVisualsRequest) {
   const { data, error } = await admin.from("production_assets").select("id,content,checksum,metadata")
     .eq("id", request.assetId).eq("artifact_id", request.artifactId).eq("organization_id", request.organizationId)
     .eq("asset_type", "SLIDE_DECK_HTML").maybeSingle();
@@ -207,63 +236,101 @@ async function readStoredForVisuals(admin: SupabaseClient, request: SessionDeckV
   if (!data || data.checksum !== request.checksum) return null;
   const metadata = (data.metadata || {}) as Record<string, unknown>;
   const stored = typeof metadata.source_hash === "string" ? storedDeck(data.content, data.checksum, metadata.source_hash) : null;
-  return stored ? { ...stored, metadata } : null;
+  return stored ? { stored, metadata } : null;
 }
 
-async function markSessionDeckVisuals(admin: SupabaseClient, request: SessionDeckVisualsRequest, patch: Partial<SessionDeckVisuals>) {
-  const stored = await readStoredForVisuals(admin, request);
-  if (!stored || stored.visuals.status !== "PENDING") return;
-  const content: Partial<typeof stored> = { ...stored };
-  delete content.metadata;
-  await admin.from("production_assets").update({ content: { ...content, visuals: { ...content.visuals, ...patch } } })
+/** Marca como fallidos (o con el estado dado) los trabajos pendientes, sin tocar un deck más reciente. */
+async function markSessionDeckBackground(admin: SupabaseClient, request: SessionDeckVisualsRequest, patch: {
+  failed?: { fit: string; visuals: string }; visuals?: Partial<SessionDeckVisuals>; fit?: Partial<SessionDeckFit>;
+}) {
+  const current = await readStoredForBackground(admin, request);
+  if (!current) return;
+  const { stored } = current;
+  const next: StoredSessionDeck = { ...stored };
+  if (stored.visuals.status === "PENDING" && (patch.visuals || patch.failed))
+    next.visuals = { ...stored.visuals, ...(patch.visuals ?? { status: "FAILED", message: patch.failed!.visuals }) };
+  if (stored.fit?.status === "PENDING" && (patch.fit || patch.failed))
+    next.fit = { ...stored.fit, ...(patch.fit ?? { status: "FAILED", messages: [patch.failed!.fit] }) };
+  await admin.from("production_assets").update({ content: next })
     .eq("id", request.assetId).eq("organization_id", request.organizationId).eq("checksum", request.checksum);
 }
 
 /**
- * Ejecutada por la función en segundo plano: genera las imágenes planificadas,
- * recompila el deck y lo reemplaza solo si sigue siendo la versión que se pidió.
+ * Ejecutada por la función en segundo plano. Primero ajusta con IA el texto que
+ * no cabe en la plantilla importada; después genera las imágenes planificadas.
+ * Recompila y reemplaza el deck solo si sigue siendo la versión despachada.
  */
-export async function completeSessionDeckVisuals(admin: SupabaseClient, request: SessionDeckVisualsRequest,
-  provider?: SessionVisualImageProvider | null) {
-  const logger = createOperationalLogger("imparticion.presentacion.imagenes", { assetId: request.assetId });
-  const stored = await readStoredForVisuals(admin, request);
-  if (!stored || stored.visuals.status !== "PENDING") return { status: "SKIPPED" as const };
+export async function completeSessionDeckBackground(admin: SupabaseClient, request: SessionDeckVisualsRequest,
+  providers: { images?: SessionVisualImageProvider | null; fit?: ImportedFitProvider | null } = {}) {
+  const logger = createOperationalLogger("imparticion.presentacion.segundo_plano", { assetId: request.assetId });
+  const current = await readStoredForBackground(admin, request);
+  if (!current || (current.stored.visuals.status !== "PENDING" && current.stored.fit?.status !== "PENDING")) return { status: "SKIPPED" as const };
+  const { stored, metadata } = current;
   try {
     const template = stored.options.slideTemplateRunId
       ? await resolveSlideTemplateDesignSystem({ admin, organizationId: request.organizationId, slideTemplateRunId: stored.options.slideTemplateRunId })
       : null;
-    const deck = template?.importedDesign ? { ...stored.deck, importedDesign: template.importedDesign } : stored.deck;
-    const generated = await generateSessionSlideVisualAssets({ admin, deckSpec: deck, organizationId: request.organizationId,
-      sessionId: stored.sessionId, provider });
-    if (generated.skippedReason === "missing_openai_key") {
-      await markSessionDeckVisuals(admin, request, { status: "SKIPPED", message: "No hay una clave configurada para generar imágenes. El deck se conserva sin imágenes." });
-      return { status: "SKIPPED" as const };
+    let deck: SessionCourseDeckSpec = template?.importedDesign ? { ...stored.deck, importedDesign: template.importedDesign } : stored.deck;
+    let fit = stored.fit;
+    let visuals = stored.visuals;
+
+    if (fit?.status === "PENDING" && deck.importedDesign) {
+      const provider = providers.fit === undefined ? await defaultImportedFitProvider(admin, request.organizationId) : providers.fit;
+      if (!provider) {
+        await markSessionDeckBackground(admin, request, { fit: { status: "FAILED", messages: ["No hay una clave configurada para ajustar el texto a la plantilla. Elige otra plantilla o ajusta los materiales."] } });
+        return { status: "FAILED" as const };
+      }
+      const fitted = await fitImportedDeckWithModel({ deck, design: deck.importedDesign, provider });
+      if (fitted.remaining.length) {
+        await markSessionDeckBackground(admin, request, { fit: { status: "FAILED", rewritten: fitted.rewritten, messages: fitted.remaining.map(item => item.message) } });
+        return { status: "FAILED" as const };
+      }
+      deck = fitted.deck;
+      fit = { status: "DONE", slides: fit.slides, rewritten: fitted.rewritten };
+      if (stored.options.generateVisuals) {
+        deck = planDeckVisualAssets({ deckSpec: deck });
+        const planned = visualAssetPlanSummary(deck).plannedCount;
+        visuals = planned ? { status: "PENDING", planned, ready: 0, failed: 0, requestedAt: new Date().toISOString() } : visuals;
+      }
     }
-    const ready = generated.generatedCount + generated.reusedCount;
-    if (!ready) {
-      await markSessionDeckVisuals(admin, request, { status: "FAILED", failed: generated.failedCount,
-        message: "No se pudo generar ninguna imagen. Vuelve a producir la presentación para reintentarla." });
-      return { status: "FAILED" as const };
+
+    let compiled = compileSessionDeck(deck);
+    // Un deck ajustado que no supera el QA se guarda con su diagnóstico; no se gastan imágenes en él.
+    if (compiled.qa.status === "FAIL" && visuals.status === "PENDING")
+      visuals = { ...visuals, status: "SKIPPED", message: "No se generaron imágenes porque la presentación no superó el QA." };
+    if (visuals.status === "PENDING") {
+      const generated = await generateSessionSlideVisualAssets({ admin, deckSpec: deck, organizationId: request.organizationId,
+        sessionId: stored.sessionId, provider: providers.images });
+      const ready = generated.generatedCount + generated.reusedCount;
+      if (generated.skippedReason === "missing_openai_key") visuals = { ...visuals, status: "SKIPPED", message: "No hay una clave configurada para generar imágenes. El deck se conserva sin imágenes." };
+      else if (!ready) visuals = { ...visuals, status: "FAILED", failed: generated.failedCount, message: `No se pudo generar ninguna imagen. ${RETRY}` };
+      else {
+        const withImages = compileSessionDeck(generated.deckSpec);
+        if (withImages.qa.status === "FAIL") visuals = { ...visuals, status: "FAILED", message: "Las imágenes no superaron el QA; se conserva el deck sin imágenes." };
+        else {
+          compiled = withImages;
+          visuals = { ...visuals, status: generated.failedCount ? "PARTIAL" : "READY", ready, failed: generated.failedCount,
+            ...(generated.failedCount ? { message: `${generated.failedCount} imagen(es) no se pudieron generar.` } : {}) };
+        }
+      }
     }
-    const compiled = compileSessionDeck(generated.deckSpec);
-    if (compiled.qa.status === "FAIL") {
-      await markSessionDeckVisuals(admin, request, { status: "FAILED", message: "Las imágenes no superaron el QA; se conserva el deck sin imágenes." });
-      return { status: "FAILED" as const };
-    }
-    const { metadata, ...previous } = stored;
-    const next: StoredSessionDeck = { ...previous, deck: compiled.deck, html: compiled.html, qa: compiled.qa,
-      visuals: { ...stored.visuals, status: generated.failedCount ? "PARTIAL" : "READY", ready, failed: generated.failedCount,
-        ...(generated.failedCount ? { message: `${generated.failedCount} imagen(es) no se pudieron generar.` } : {}) } };
+    const next: StoredSessionDeck = { ...stored, deck: compiled.deck, html: compiled.html, qa: compiled.qa, visuals, ...(fit ? { fit } : {}) };
     const { error } = await admin.from("production_assets").update({
       content: persistable(next), checksum: htmlChecksum(next.html), file_size_bytes: Buffer.byteLength(next.html, "utf8"),
-      metadata: { ...metadata, visual_assets: visualAssetPlanSummary(next.deck) },
+      qa_status: next.qa?.status === "FAIL" ? "REJECTED" : "READY_FOR_QA",
+      metadata: { ...metadata, visual_assets: visualAssetPlanSummary(next.deck), imported_fit: fit ?? null },
     }).eq("id", request.assetId).eq("organization_id", request.organizationId).eq("checksum", request.checksum);
     if (error) throw error;
-    logger.info("imagenes_completadas", { generadas: generated.generatedCount, reutilizadas: generated.reusedCount, fallidas: generated.failedCount });
-    return { status: next.visuals.status };
+    logger.info("segundo_plano_completado", { ajuste: fit?.status ?? "NINGUNO", reescritas: fit?.rewritten ?? 0, imagenes: visuals.status });
+    return { status: fit?.status === "FAILED" ? "FAILED" as const : visuals.status };
   } catch (error) {
-    logger.error("imagenes_fallidas", error);
-    await markSessionDeckVisuals(admin, request, { status: "FAILED", message: "No se pudo completar la generación de imágenes. Vuelve a producir la presentación para reintentarla." });
+    logger.error("segundo_plano_fallido", error);
+    await markSessionDeckBackground(admin, request, { failed: FAILED_BACKGROUND });
     return { status: "FAILED" as const };
   }
+}
+
+/** Compatibilidad: solo imágenes. */
+export function completeSessionDeckVisuals(admin: SupabaseClient, request: SessionDeckVisualsRequest, images?: SessionVisualImageProvider | null) {
+  return completeSessionDeckBackground(admin, request, { images });
 }

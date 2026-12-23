@@ -42,10 +42,12 @@ test("la presentación se sirve en un origen opaco también fuera del iframe", a
   }
 });
 
-test("la CSP admite imágenes solo del storage del proyecto y el POST acepta plantilla e imágenes", async () => {
+test("la CSP admite imágenes solo del storage del proyecto, fuentes incrustadas, y el POST acepta plantilla e imágenes", async () => {
   const response = await deckRoute().GET(new Request(`https://engine.test/api/artifacts/${ARTIFACT}/delivery/sessions/${SESSION}/deck?preview=1`), context);
   const directives = (response.headers.get("Content-Security-Policy") || "").split(";").map(directive => directive.trim());
   assert.ok(directives.includes("img-src data: https://proyecto.supabase.test"), directives.join(" | "));
+  // Las plantillas importadas incrustan sus fuentes como data:; ningún origen externo.
+  assert.ok(directives.includes("font-src data:"), directives.join(" | "));
   assert.ok(!directives.some(directive => directive.startsWith("style-src") && directive.includes("https:")));
 
   const produced: unknown[] = [];

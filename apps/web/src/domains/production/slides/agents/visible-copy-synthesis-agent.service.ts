@@ -80,6 +80,12 @@ interface SynthesizeVisibleCopyParams {
   sourcePack?: SlideSourcePack;
 }
 
+/** El QA del copy usa la capacidad de la plantilla importada cuando se generará con ella. */
+function withTemplate(params: Pick<SynthesizeVisibleCopyParams, "deckSpec" | "importedDesign">): CourseDeckSpec {
+  const importedDesign = params.importedDesign ?? params.deckSpec.importedDesign;
+  return importedDesign ? { ...params.deckSpec, importedDesign } : params.deckSpec;
+}
+
 function temperatureFor(params: SynthesizeVisibleCopyParams) {
   const temperature = params.model?.temperature;
   return typeof temperature === "number" && Number.isFinite(temperature)
@@ -183,11 +189,11 @@ CONTRATO OBLIGATORIO:
 - sectionNarrative es contexto pedagogico de esa seccion: sintetiza su idea sin transcribirlo ni mostrar instrucciones de produccion.
 - Cada elemento de slides debe usar exactamente id, title, subtitle opcional y bullets. No anides esos campos ni uses heading, points o content.
 ${params.importedDesign ? `CAPACIDAD DE LAS PLANTILLAS IMPORTADAS:
-Elige una capacidad compatible con el tipo de cada slide. Respeta su cantidad de campos y máximos de caracteres; no omitas ideas ni evidencia para hacerlas caber. Cada bullet ocupa un campo de contenido. Si no existe campo de subtítulo, omítelo o cuenta ese texto como otro campo de contenido. La plantilla se selecciona y valida en servidor.
-${JSON.stringify(params.importedDesign.layouts.map(layout => ({ purpose: layout.purpose,
+Cada slide se presenta con un diseño de la plantilla según su tipo (uso). Elige para cada slide un diseño de uso compatible y escribe exactamente un bullet por cada campo de contenido, en el orden indicado, sin superar su máximo de caracteres. No dejes campos vacíos ni agregues bullets de más; no omitas ideas ni evidencia para hacerlas caber. Si el diseño no tiene campo de subtítulo, omítelo. Los diseños de agenda, comparación, proceso, pregunta y actividad solo se usan cuando el tipo de la slide lo pide. La plantilla se selecciona y valida en servidor.
+${JSON.stringify(params.importedDesign.layouts.map(layout => ({ use: layout.purpose, label: layout.label,
   titleCharacters: layout.fields.find(field => field.role === "title")?.maxCharacters,
   subtitleCharacters: layout.fields.find(field => field.role === "subtitle")?.maxCharacters,
-  bodyCharacters: layout.fields.filter(field => field.role === "body").map(field => field.maxCharacters) })))}` : ""}
+  bodyFields: layout.fields.filter(field => field.role === "body").map(field => ({ sample: field.sample.slice(0, 60), maxCharacters: field.maxCharacters })) })))}` : ""}
 ${params.repairFeedback?.length ? `CORRECCIONES OBLIGATORIAS DEL INTENTO ANTERIOR:\n${JSON.stringify(params.repairFeedback)}` : ""}
 
 EVIDENCIA CURADA:
@@ -351,7 +357,7 @@ async function synthesizeDeckVisibleCopyBatch(params: SynthesizeVisibleCopyParam
           return [];
         }
       }) };
-      const findings = validateCourseDeckVisibleCopy({ ...params.deckSpec,
+      const findings = validateCourseDeckVisibleCopy({ ...withTemplate(params),
         slides: [...request.acceptedSlides, ...proposed.slides],
       }).filter((finding) => finding.severity === "error");
       for (const slide of proposed.slides) {
@@ -404,7 +410,7 @@ async function synthesizeDeckVisibleCopyBatch(params: SynthesizeVisibleCopyParam
   }
 
   const fallbackDeck = { ...params.deckSpec, slides: params.deckSpec.slides.map((slide) => accepted.get(slide.id) || slide) };
-  const fallbackErrors = validateCourseDeckVisibleCopy({ ...fallbackDeck,
+  const fallbackErrors = validateCourseDeckVisibleCopy({ ...withTemplate({ ...params, deckSpec: fallbackDeck }),
     slides: [...(params.acceptedSlides || []), ...fallbackDeck.slides],
   }).filter((finding) => finding.severity === "error");
   if (fallbackErrors.length) warnings.push(`fallback_rejected: ${fallbackErrors.map((finding) => `${finding.slideId}:${finding.code}`).join(", ")}`);
@@ -471,7 +477,7 @@ export async function synthesizeDeckVisibleCopy<TDeck extends CourseDeckSpec>(pa
       ...params,
       deckSpec: { ...params.deckSpec, slides },
       acceptedSlides: results.flatMap((result) => result.deckSpec.slides)
-        .filter((slide) => !validateCourseDeckVisibleCopy({ ...params.deckSpec, slides: [slide] }).some((finding) => finding.severity === "error")),
+        .filter((slide) => !validateCourseDeckVisibleCopy({ ...withTemplate(params), slides: [slide] }).some((finding) => finding.severity === "error")),
     }));
   }
 
