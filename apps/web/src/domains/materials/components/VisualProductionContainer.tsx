@@ -75,7 +75,11 @@ export function VisualProductionContainer({ artifactId, assetsComplete, onStatus
         return `${adminBasePath}/slides?${params.toString()}`;
     }, [adminBasePath, artifactId, pathname]);
 
+    // Al volver a la pestaña se recibe una lista nueva aunque el alcance sea idéntico.
+    const academyScope = JSON.stringify(academyLessonIds ?? null);
     useEffect(() => {
+        let cancelled = false;
+        const academyIds: string[] | null = JSON.parse(academyScope);
         const fetchProductionItems = async () => {
             if (!materials?.lessons) {
                 setProductionItems([]);
@@ -86,7 +90,8 @@ export function VisualProductionContainer({ artifactId, assetsComplete, onStatus
             setIsLoading(true);
             try {
                 const artifactComponents = await getArtifactComponents();
-                const results = materials.lessons.filter(lesson => isAcademyProductionLesson(lesson.lesson_id, academyLessonIds)).map((lesson) => {
+                if (cancelled) return;
+                const results = materials.lessons.filter(lesson => isAcademyProductionLesson(lesson.lesson_id, academyIds)).map((lesson) => {
                     const components = artifactComponents.filter(
                         (component) => component.material_lesson_id === lesson.id,
                     );
@@ -135,15 +140,16 @@ export function VisualProductionContainer({ artifactId, assetsComplete, onStatus
                 knownProductionLessonIdsRef.current = nextLessonIds;
                 setProductionItems(sortedItems);
 
-            } catch (err) {
-                console.warn('Could not load production items:', err);
+            } catch {
+                if (!cancelled) toast.error('No se pudieron actualizar las lecciones de producción.');
             } finally {
-                setIsLoading(false);
+                if (!cancelled) setIsLoading(false);
             }
         };
 
-        fetchProductionItems();
-    }, [materials, getArtifactComponents, academyLessonIds]);
+        void fetchProductionItems();
+        return () => { cancelled = true; };
+    }, [materials, getArtifactComponents, academyScope]);
 
     const handleGeneratePrompts = async (
         componentId: string,
@@ -207,11 +213,10 @@ export function VisualProductionContainer({ artifactId, assetsComplete, onStatus
                 void refresh();
             }
         })().finally(() => {
-                saveQueuesRef.current.delete(componentId);
-                if (pendingAssetsRef.current[componentId]) {
-                    void handleAssetChange(componentId, {});
-                }
-            });
+            // Si falla el guardado, conservar el cambio para el próximo intento
+            // del usuario. Reenviarlo aquí generaría un bucle sin espera.
+            saveQueuesRef.current.delete(componentId);
+        });
 
         void queue.catch((error) => {
             console.error('Error auto-saving production assets:', error);
@@ -330,7 +335,8 @@ export function VisualProductionContainer({ artifactId, assetsComplete, onStatus
         setExpandedLessonIds(new Set());
     };
 
-    if (isLoading) {
+    // Una actualización en segundo plano debe conservar los formularios montados.
+    if (isLoading && productionItems.length === 0) {
         return (
             <div className={`flex flex-col items-center justify-center py-20 ${PRODUCTION_THEME.panel}`}>
                 <Loader2 className="animate-spin text-[var(--engine-info)] mb-4" size={32} />

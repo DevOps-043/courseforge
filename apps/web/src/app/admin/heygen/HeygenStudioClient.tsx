@@ -2,6 +2,7 @@
 
 import { productionProfiles, readActiveProductionRun } from "@/domains/production/automation/production-profile.client";
 import type { ProductionAvatarConfiguration } from "@/domains/production/automation/production-automation.types";
+import { mergeSceneStatuses, scenePollPlan } from "@/domains/production/providers/heygen/heygen-scene-refresh";
 import { ScenePresetPanel } from "./ScenePresetPanel";
 import { applyCourseDefault, applyScenePreset, emptyLibrary, type SceneRender } from "@/domains/production/providers/heygen/heygen-scene-presets";
 import { HEYGEN_AVATAR_ENGINE_OPTIONS, getHeygenAvatarResolutionOptions, isHeygenAvatar6, type HeygenAvatarVideoEngine } from "@/domains/production/providers/heygen/heygen.types";
@@ -337,6 +338,8 @@ function Studio({
   const [hasLoadedPresets, setHasLoadedPresets] = useState(false);
   const sceneSaveInFlight = useRef(false);
   const sceneSaveSequence = useRef(0);
+  const checkedFailures = useRef(new Set<string>());
+  const checkingScenes = useRef(false);
   const [isSavingSceneClips, setIsSavingSceneClips] = useState(false);
   const [sceneSaveResult, setSceneSaveResult] = useState<{ kind: "success" | "error"; message: string } | null>(null);
   const [isSyncingCatalog, setIsSyncingCatalog] = useState(false);
@@ -510,7 +513,8 @@ function Studio({
   }, [componentId, preferredMode]);
 
   const refreshSceneClipStatuses = useCallback(async (notify: boolean) => {
-    if (!componentId || sceneSaveInFlight.current) return;
+    if (!componentId || sceneSaveInFlight.current || checkingScenes.current) return;
+    checkingScenes.current = true;
     const saveSequenceAtRequest = sceneSaveSequence.current;
     if (notify) setIsCheckingClipStatus(true);
 
@@ -527,8 +531,8 @@ function Studio({
       const clips = (payload.data?.clips || []) as AvatarSceneClip[];
       if (sceneSaveInFlight.current || sceneSaveSequence.current !== saveSequenceAtRequest) return;
       setVoiceClips((payload.data?.voiceClips || []) as VoiceSceneClip[]);
-      setSceneClips(applyCourseDefault(clips, sceneLibrary));
-      await loadLatestJob();
+      setSceneClips(current => mergeSceneStatuses(current, clips));
+      void loadLatestJob();
       if (notify) {
         const completed = clips.filter((clip) => clip.status === "COMPLETED").length;
         toast.info(`Clips completados: ${completed}/${clips.length}.`);
@@ -542,9 +546,10 @@ function Studio({
         console.warn("[HeyGen Studio] Automatic clip refresh failed:", message);
       }
     } finally {
+      checkingScenes.current = false;
       if (notify) setIsCheckingClipStatus(false);
     }
-  }, [componentId, loadLatestJob, sceneLibrary]);
+  }, [componentId, loadLatestJob]);
 
   useEffect(() => {
     loadConnection();
@@ -566,17 +571,13 @@ function Studio({
 
   useEffect(() => {
     if (!connection.connected || !componentId) return;
-    const hasPendingAvatar = sceneClips.some((clip) => clip.status === "WAITING_PROVIDER");
-    const hasFailedAvatarVoice = sceneClips.some((clip) => (
-      clip.status === "FAILED"
-      && Boolean(clip.job_id)
-      && voiceClips.some((voiceClip) => voiceClip.clip_id === clip.id)
-    ));
-    if (!hasPendingAvatar && !hasFailedAvatarVoice) return;
+    const plan = scenePollPlan(sceneClips, voiceClips, checkedFailures.current);
+    if (!plan) return;
 
     const timeoutId = window.setTimeout(() => {
+      for (const jobId of plan.failures) checkedFailures.current.add(jobId);
       void refreshSceneClipStatuses(false);
-    }, hasPendingAvatar ? 8_000 : 250);
+    }, plan.delay);
     return () => window.clearTimeout(timeoutId);
   }, [componentId, connection.connected, refreshSceneClipStatuses, sceneClips, voiceClips]);
 

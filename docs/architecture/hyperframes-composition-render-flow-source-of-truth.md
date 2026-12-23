@@ -1250,6 +1250,13 @@ Los ajustes explícitos de escena conservan prioridad. La plantilla y la aparien
 a la siguiente generación manual de diapositivas. Guardar el perfil no modifica archivos
 existentes ni inicia la producción automática o los subtítulos nativos.
 
+Las actualizaciones de materiales del mismo curso y alcance mantienen montadas
+las tarjetas de las lecciones y la revisión. Si el guardado de archivos falla,
+el siguiente cambio del componente reintenta los datos pendientes mientras
+la pantalla sigue abierta. Una consulta de estado de escenas respeta el texto
+y el orden locales. La comprobación automática de voz de un trabajo fallido
+se realiza una vez por trabajo al abrir el estudio.
+
 ### Presets de escenas de HeyGen
 
 En Avatares, Por escenas, selecciona la escena de origen, define su medio esperado
