@@ -315,6 +315,23 @@ export function ArtifactBaseStage({
                 disabled={reviewState === "approved" || isRegenerating}
               />
 
+              {reviewState === "pending" && artifact.state === "ESCALATED" && (
+                <div role="status" className="mt-4 flex flex-col gap-3 rounded-xl bg-amber-500/10 p-4 text-sm text-gray-800 dark:text-gray-100 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="leading-relaxed">
+                    Esta Base quedó escalada. Si aprobarla indica que falta respaldo de tus documentos, vuelve a generarla:
+                    se usan tus documentos y los comentarios que escribas arriba.
+                  </p>
+                  <button
+                    onClick={onRegenerate}
+                    disabled={isRegenerating || Boolean(editingSection) || isSavingBaseContent}
+                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--engine-action)] px-4 py-2.5 font-semibold text-[var(--engine-on-action)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <RotateCw size={16} className={isRegenerating ? "animate-spin" : undefined} aria-hidden="true" />
+                    {isRegenerating ? "Regenerando…" : "Regenerar Base"}
+                  </button>
+                </div>
+              )}
+
               <div className="flex items-center gap-4 mt-4">
                 {reviewState === "pending" && (
                   <>
