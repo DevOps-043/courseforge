@@ -387,6 +387,9 @@ async function synthesizeCourseDeckCopy<TDeck extends RenderableCourseDeck>(
     },
     status: "SUCCEEDED",
   });
+  if (params.input.iterationInstructions && synthesis.trace.appliedSlideCount !== draft.deckSpec.slides.length) {
+    throw new Error("No se pudo completar la iteración con IA. Se conserva la presentación anterior. Revisa el diagnóstico del proveedor antes de reintentar.");
+  }
   return { deckSpec: synthesis.deckSpec, stages: draft.stages };
 }
 

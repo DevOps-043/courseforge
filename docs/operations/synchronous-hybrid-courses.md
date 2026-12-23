@@ -296,6 +296,10 @@ una nueva versión. En Hub cambia solo las láminas de la sesión elegida y exig
 revisar y aprobar nuevamente Materiales. En Academy usa la cola de slides y
 marca el ensamble para revisión. Los fallos conservan el contenido anterior.
 Las indicaciones admiten hasta 2000 caracteres y deben respetar las fuentes.
+La iteración requiere contenido nuevo de IA para todas las láminas: recuperar
+el deck anterior no equivale a aplicar las indicaciones. Si el proveedor informa
+saldo agotado, revisa su facturación antes de reintentar; no se intenta otro
+modelo con la misma credencial.
 La paginación v4 conserva las ideas largas como párrafos y prioriza oraciones
 completas dentro de los límites de diseño. Los archivos anteriores se conservan
 con la identidad de su versión.

@@ -310,6 +310,18 @@ describe("slide copy duplication regressions", () => {
     assert.equal(result.trace.appliedSlideCount, 0);
   });
 
+  it("detiene la síntesis con saldo agotado sin otro modelo ni fallback de contenido", async t => {
+    t.mock.method(serverEnv, "getOptionalOpenAIApiKey", () => "test-key");
+    t.mock.method(console, "warn", () => undefined);
+    let calls = 0;
+    t.mock.method(globalThis, "fetch", async () => {
+      calls++;
+      return new Response(JSON.stringify({ error: { code: "credit_balance_exhausted" } }), { status: 429 });
+    });
+    await assert.rejects(synthesizeDeckVisibleCopy({ deckSpec: synthesisDraft() }), /HTTP 429; credit_balance_exhausted/);
+    assert.equal(calls, 1);
+  });
+
   it("retrieves relevant evidence beyond the first eighteen insights", async (t) => {
     const deck = synthesisDraft();
     deck.slides[1]!.speakerNotes = "Fotosintesis clorofila energia solar";
@@ -416,6 +428,23 @@ describe("slide copy duplication regressions", () => {
     await assert.rejects(generateCourseDeck({ kind: "prepared", deckSpec: deck, copyContext: {
       artifactId: "curso-ajeno", component: { id: deck.materialComponentId }, input: { locale: "es", template: "course-module", iterationInstructions: "Mejorar" },
     } }, academy), /no corresponde/);
+  });
+
+  it("no informa una iteración completa cuando la IA solo recupera copy previo", async t => {
+    const deck = synthesisDraft();
+    const before = JSON.stringify(deck);
+    t.mock.method(serverEnv, "getOptionalOpenAIApiKey", () => null);
+    let prepared = false;
+    await assert.rejects(generateCourseDeck({ kind: "prepared", deckSpec: deck, copyContext: {
+      artifactId: deck.artifactId, component: { id: deck.materialComponentId },
+      input: { locale: "es", template: "course-module", iterationInstructions: "Mejora la explicación." },
+    } }, {
+      prepareSpec: async spec => { prepared = true; return spec; },
+      addVisuals: async spec => ({ deckSpec: spec, backgroundVisuals: { generatedCount: 0, jobId: null }, supportingVisuals: { generatedCount: 0, jobId: null } }),
+      onQa: () => {},
+    }), /No se pudo completar la iteración con IA/);
+    assert.equal(prepared, false);
+    assert.equal(JSON.stringify(deck), before);
   });
 
   it("preserves mandatory language repair using the shared QA rules", async (t) => {

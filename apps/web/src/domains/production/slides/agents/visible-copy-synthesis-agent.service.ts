@@ -370,6 +370,9 @@ async function synthesizeDeckVisibleCopyBatch(params: SynthesizeVisibleCopyParam
           status: error.status, code: error.code, parameter: error.parameter,
         });
         warnings.push(error.message);
+        // El saldo agotado afecta a ambos modelos. Propagar el diagnóstico
+        // permite detener la recuperación sin atribuir el fallo al contenido.
+        if (error.code === "credit_balance_exhausted" || error.code === "insufficient_quota") throw error;
       }
       repairFeedback = [error instanceof SyntaxError ? "invalid_json: devuelve JSON completo." : "provider_or_contract_error: respuesta no disponible o contrato invalido."];
       warnings.push(`${selectedModel}: ${repairFeedback[0]}`);

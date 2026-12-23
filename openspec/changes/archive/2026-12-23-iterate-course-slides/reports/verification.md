@@ -63,8 +63,8 @@ La iteración y la carga documental están en `89d0f7fb`, integradas con main en
 Netlify publicó `6b2bf871db67e8226c2bf4c2` en estado `ready` a las 16:37:32 UTC
 del 23 de diciembre de 2026. Se recargó Chrome antes de usar el cliente nuevo.
 
-En producción se observó el control en ambos puntos de entrada. Academy generó
-una presentación con QA PASS y permitió iniciar una iteración mediante el nuevo
+En producción se observó el control en ambos puntos de entrada. Academy dispone
+de una presentación con QA PASS y permitió iniciar una iteración mediante el nuevo
 botón. Hub conservó la versión anterior tras dos rechazos: primero por respaldo
 insuficiente y después por validación. Se canceló la reserva fallida mediante la
 acción normal de Materiales antes del segundo intento; no se anuló el QA.
@@ -78,7 +78,53 @@ proveedor. La regresión simula HTTP 400 con texto privado y comprueba que no se
 registra, que el reintento sigue acotado a dos llamadas y que no se marca copy
 como generado. La suite Remotion/Slides después de integrar main suma 267
 pruebas correctas (`.tmp/slide-provider-diagnostic-tests.log`). Este diagnóstico
-adicional aún no está desplegado.
+adicional se publicó en `94271699cfe1c0d4f610b284a036baedbc9073cf`, despliegue
+`6b2c011792ebd75c0f539d10`, estado ready a las 17:14:03 UTC.
+
+## Resultado real posterior y bloqueo verificado
+
+El reintento 2 de Hub, a las 17:19:17 UTC, confirmó HTTP **429** y código
+`credit_balance_exhausted` en los dos modelos. No es un error 400. La reserva
+`bda08d0c-de07-4d98-8abe-7d588984448a` conserva el material anterior y no hay
+una presentación síncrona nueva válida. No se vuelven a efectuar llamadas de
+generación mientras el proveedor indique saldo agotado. Se corrige la
+propagación de ese error para detenerse tras una llamada, sin cambiar de modelo
+ni degradarlo a un error de contenido. La regresión usa HTTP simulado y no gasta
+IA real. La clasificación existente reconoce `credit` como BILLING.
+La suite de slides/Remotion pasó 268 pruebas y lint terminó sin errores ni
+diferencias con su baseline de 542 warnings tras la integración de main.
+
+La API de la iteración de Academy informó SUCCEEDED: job
+`7d8b43cf-9392-4af4-a727-a8c4f9b525d5`, 16:46:04–16:46:17 UTC. Sin embargo,
+la auditoría detallada confirmó `appliedSlideCount: 0`, proveedor
+`deterministic_fallback` y errores de proveedor/contrato en los seis lotes. Se
+recuperó el deck anterior validado, no una iteración nueva de IA. La respuesta
+SUCCEEDED y el QA PASS no bastan para afirmar que se aplicaron las indicaciones.
+No se presenta esta ejecución como una iteración real exitosa. Resultado visible:
+21 diapositivas, QA PASS, cero findings y 234 caracteres como máximo por lámina.
+Los 44 bullets no contienen entradas vacías ni fragmentos solo numéricos; el
+mayor tiene 67 caracteres. El texto desarrolla tasas, diferencia absoluta y
+relativa, daños, comparabilidad y decisión. Las capturas de las láminas 1–3
+mostraron jerarquía clara; en la lámina densa 3 los numeradores permanecen junto
+al denominador y el texto de dos líneas sigue dentro de una sola viñeta.
+Esta inspección visual acotada no certifica todas las dimensiones de pantalla.
+
+Artefactos locales auténticos: `.tmp/slide-generation-deployed/academy-iteration.html`,
+`academy-iteration-spec.json`, `academy-iteration-summary.json` y
+`academy-iteration-audit.json`, `academy-dense-slide-03.jpg`. La comparación de dos decks finales lado a lado
+queda bloqueada hasta restablecer el saldo y completar Hub; no se sustituye su
+resultado por una maqueta ni por el deck histórico rechazado.
+
+La auditoría motivó una corrección adicional del orquestador: una solicitud de
+iteración exige que la síntesis aplique todas las diapositivas; recuperar el
+deck anterior ya no se comunica como éxito. El fallo sucede antes de preparar
+visuales o persistir, y conserva el resultado previo. Esto no modifica el QA.
+La prueba de regresión comprueba el rechazo, la ausencia de preparación posterior
+y la identidad intacta del deck. Esta corrección y la propagación de saldo
+agotado están pendientes de su despliegue final.
+La suite final de Remotion/Slides pasó 269 pruebas y lint conserva cero errores
+y ninguna diferencia con baseline. Documentación y OpenSpec se validaron después
+de archivar la implementación; la tarea de comparación permanece sin marcar.
 
 La primera generación Academy real de la lección «Contrastar los
 resultados con la regla» del curso QA
