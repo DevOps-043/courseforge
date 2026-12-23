@@ -280,3 +280,9 @@ Diseño de las fases siguientes y criterios de aceptación: [OpenSpec](../../ope
 ## Comprobar el respaldo de Fase 1
 
 Si la aprobación devuelve SOURCE_GENERATION_STALE, **Comprobar respaldo** solicita una revisión con IA sobre la Base almacenada y las fuentes actuales. Conserva nombres, objetivos y descripción. Un resultado favorable permite volver a pulsar **Aprobar Fase 1**. La comprobación exige permisos de revisión y una versión vigente. Si se detecta contenido sin respaldo, revisa el campo indicado y las fuentes antes de reintentar. **Regenerar Base** requiere confirmación porque reemplaza el contenido.
+
+## Seguimiento del plan de Academy
+
+En el paso 3, al iniciar el plan se mantiene el formulario y se bloquea otro envío hasta conocer el estado. Las lecturas posteriores son silenciosas. Si falla la lectura, **Consultar estado** vuelve a leer sin generar. Un fallo de revisión se muestra junto al formulario.
+
+El plan documental admite como máximo dos correcciones por módulo sin respaldo. La segunda requiere al menos un minuto disponible dentro del presupuesto original y puede consumir una generación y una verificación de IA adicionales. La revisión completa sigue siendo obligatoria. Si persiste el rechazo, revisar la cobertura del módulo indicado en los documentos antes de reintentar.

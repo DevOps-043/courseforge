@@ -4,6 +4,7 @@ import { BookOpen, Play, RotateCcw, Settings2 } from "lucide-react";
 
 interface InstructionalPlanSetupViewProps {
   academyOnly?: boolean;
+  blocked?: boolean;
   configuredPrompt: string;
   customPrompt: string;
   isGenerating: boolean;
@@ -18,6 +19,7 @@ interface InstructionalPlanSetupViewProps {
 
 export function InstructionalPlanSetupView({
   academyOnly = false,
+  blocked = false,
   configuredPrompt,
   customPrompt,
   isGenerating,
@@ -35,7 +37,7 @@ export function InstructionalPlanSetupView({
     : promptSource === "global"
       ? "Configuración global"
       : "Prompt predeterminado";
-  const canGenerate = !isGenerating && (!useCustomPrompt || Boolean(customPrompt.trim()));
+  const canGenerate = !blocked && !isGenerating && (!useCustomPrompt || Boolean(customPrompt.trim()));
 
   return (
     <div className="w-full space-y-6 pb-8 animate-in fade-in slide-in-from-bottom-4 duration-500 relative">
@@ -153,6 +155,7 @@ export function InstructionalPlanSetupView({
       </details>
 
       <button
+        type="button"
         onClick={onGenerate}
         disabled={!canGenerate}
         className={`w-full py-4 rounded-xl font-bold text-lg flex items-center justify-center gap-3 transition-all relative overflow-hidden ${
@@ -181,7 +184,7 @@ export function InstructionalPlanSetupView({
 
       <div className="text-center">
         <p className="text-[var(--engine-muted)] text-xs">
-          La generación puede tomar entre 30 a 60 segundos.
+          La generación y la revisión de fuentes pueden tardar varios minutos.
         </p>
       </div>
     </div>

@@ -294,7 +294,7 @@ export async function attestAcademyPlanByModule<Lesson, Module extends { lessonP
   models: string[];
   deadline: number;
   moduleCount: number;
-  generate: (index: number, repair?: { explanation: string; previous: Module }) => Promise<Module>;
+  generate: (index: number, repair?: { explanation: string; previous: Module; round: number }) => Promise<Module>;
   validateComplete: (plans: Lesson[]) => Promise<void>;
 }) {
   const { admin, context, models, deadline, moduleCount, generate, validateComplete } = input;
@@ -304,14 +304,19 @@ export async function attestAcademyPlanByModule<Lesson, Module extends { lessonP
   for (let index = 0; index < moduleCount; index++) {
     let generatedModule = await generate(index);
     if (context) {
-      let explanation = "";
       let grounding: ReturnType<typeof validateSourceGrounding>;
-      try {
-        grounding = await reviewCourseGeneration(admin, context, generatedModule.lessonPlans, models, deadline, detail => { explanation = detail; });
-      } catch (error) {
-        if (!(error instanceof CourseSourceError) || error.groundingReason !== "UNSUPPORTED_OUTPUT" || deadline - Date.now() < 1000) throw error;
-        generatedModule = await generate(index, { explanation, previous: generatedModule });
-        grounding = await reviewCourseGeneration(admin, context, generatedModule.lessonPlans, [...models].reverse(), deadline);
+      for (let round = 0; ; round++) {
+        let explanation = "";
+        try {
+          grounding = await reviewCourseGeneration(admin, context, generatedModule.lessonPlans,
+            round === 1 ? [...models].reverse() : models, deadline, detail => { explanation = detail; });
+          break;
+        } catch (error) {
+          if (!(error instanceof CourseSourceError) || error.groundingReason !== "UNSUPPORTED_OUTPUT") throw error;
+          // Una última redacción conservadora solo si queda tiempo para verificarla.
+          if (round >= 2 || deadline - Date.now() < (round ? 60_000 : 1_000)) throw error;
+          generatedModule = await generate(index, { explanation, previous: generatedModule, round: round + 1 });
+        }
       }
       // Reserva al menos una cita por módulo dentro del límite del recibo.
       citations.push(...grounding.citations.slice(0, Math.max(1, Math.floor(100 / moduleCount))));
