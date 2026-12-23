@@ -313,7 +313,7 @@ export default function ArtifactClientView({
     try {
       const result = await updateArtifactStatusAction(artifact.id, "APPROVED");
       if (!result.success) {
-        showToast("Error al actualizar.", "error");
+        showToast(result.error || "Error al actualizar.", "error");
         return;
       }
 
@@ -330,7 +330,7 @@ export default function ArtifactClientView({
     try {
       const result = await updateArtifactStatusAction(artifact.id, "REJECTED");
       if (!result.success) {
-        showToast("Error al actualizar.", "error");
+        showToast(result.error || "Error al actualizar.", "error");
         return;
       }
 

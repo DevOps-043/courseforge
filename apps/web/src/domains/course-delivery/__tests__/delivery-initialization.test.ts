@@ -4,6 +4,7 @@ import { load } from "../../../app/login/__tests__/source-test-loader";
 import { deliveryConfigSchema, emptyDeliveryDocument, type DeliveryWorkspace } from "../types/delivery.schemas";
 import * as policy from "../lib/delivery-initialization-policy";
 import { deliveryHash } from "../lib/delivery-hash";
+import * as statusError from "../../artifacts/lib/artifact-status-error";
 import * as videoPolicy from "../../video-duration/video-duration-policy";
 import { CANONICAL_PLATFORM_ROLES } from "../../../utils/auth/platform-role";
 
@@ -90,7 +91,7 @@ function generationFixture(options: {
     }},
     "@/domains/course-sources/course-source-settings":{},"@/domains/course-sources/course-source-error":{},"@/domains/course-sources/course-source-generation":{},
     "@/domains/course-sources/course-source-base-progress":{},"@/domains/course-sources/course-source-generation.service":{},
-    "@/lib/server/model-settings":{},"../lib/artifact-base-validation":{},
+    "@/lib/server/model-settings":{},"../lib/artifact-base-validation":{},"../lib/artifact-status-error":statusError,
     "../lib/artifact-generation-failure": { markArtifactGenerationFailed: async (
       ...argumentos: Parameters<typeof import("../../artifacts/lib/artifact-generation-failure").markArtifactGenerationFailed>
     ) => {

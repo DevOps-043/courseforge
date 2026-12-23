@@ -6,6 +6,7 @@ import { CourseSourceError } from "../course-source-error";
 import { canRetryUnclaimedDocumentaryBase } from "../course-source-base-progress";
 import { SOURCE_GENERATION_LIMITS } from "../course-source-generation";
 import { BASE_OBJECTIVE_LIMITS, normalizeBaseObjectives, validateArtifactBase } from "../../artifacts/lib/artifact-base-validation";
+import * as statusError from "../../artifacts/lib/artifact-status-error";
 const course = "10000000-0000-4000-8000-000000000001";
 const updatedAt = "2026-01-01T00:00:00.000Z";
 const currentBase = { nombres: ["Curso inicial", "Curso alternativo", "Curso práctico"], objetivos: ["Aplicar el manual", "Analizar los criterios", "Describir el proceso"], descripcion: { texto: "Descripción suficientemente extensa para el curso documental.", resumen: null } };
@@ -101,6 +102,7 @@ function fixture(documentary = false, authorized = true, reject = false, stale =
     },
     "@/lib/server/model-settings": { getPipelineModelSettings: async () => ({ model_name: "principal", fallback_model: "respaldo" }) },
     "../lib/artifact-base-validation": { BASE_OBJECTIVE_LIMITS, normalizeBaseObjectives, validateArtifactBase },
+    "../lib/artifact-status-error": statusError,
   });
   return { action, writes, reviews, filters, dirty: () => dirty, selection: () => selection };
 }

@@ -1,5 +1,6 @@
 "use server";
 
+import { artifactStatusErrorMessage } from "../lib/artifact-status-error";
 import { dispatchBackgroundFunctionJson } from "@/lib/server/background-function-client";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -238,7 +239,7 @@ export async function updateArtifactStatusAction(
 
   if (error) {
     console.error("[ArtifactActions] Error updating artifact status:", error);
-    return { success: false, error: error.message };
+    return { success: false, error: artifactStatusErrorMessage(error) };
   }
 
   return { success: true };
