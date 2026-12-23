@@ -28,6 +28,7 @@ import { sessionPlanInputHash, sessionMaterialInputHash } from "./delivery-readi
 import { deliveryEnabled } from "../config/delivery-enabled";
 import { DeliveryPlanValidationError, planGenerationRequirements, validateGeneratedSessionPlan } from "../lib/delivery-plan-generation";
 import { materialGenerationError } from "../../../lib/material-generation-error";
+import { materialGroundingDiagnostic, SessionMaterialGroundingError } from "../lib/material-grounding-diagnostic";
 
 /** Solo advertencias deterministas. No transportar texto del proveedor a la cola de revisión. */
 class SessionReviewError extends Error {}
@@ -210,6 +211,16 @@ async function applyMaterialsUnit(step: UnitStep, session: AgendaSession, genera
   };
   let material: ReturnType<typeof validate>;
   let sourceReceipt: UnitResult["sourceReceipt"];
+  const reviewMaterial = async (value: ReturnType<typeof validate>, model: string) => {
+    let explanation = "";
+    try { return await step.review(value, model, detail => { explanation = detail; }); }
+    catch (failure) {
+      if (failure instanceof CourseSourceError && failure.groundingReason === "UNSUPPORTED_OUTPUT") {
+        throw new SessionMaterialGroundingError(failure, materialGroundingDiagnostic(value, explanation));
+      }
+      throw failure;
+    }
+  };
   const develop = async (output: unknown) => {
     const draft = validate(output);
     const model = run.snapshot.settings.model;
@@ -242,7 +253,7 @@ async function applyMaterialsUnit(step: UnitStep, session: AgendaSession, genera
   };
   try {
     material = await develop(generated.output);
-    sourceReceipt = await step.review(material, generated.model);
+    sourceReceipt = await reviewMaterial(material, generated.model);
   } catch (failure) {
     if (run.snapshot.slideIteration) throw failure;
     const editorial = failure instanceof SessionReviewError || failure instanceof SessionSlideCopyError;
@@ -254,7 +265,7 @@ async function applyMaterialsUnit(step: UnitStep, session: AgendaSession, genera
     generated = await generate(admin, run, unit, generationDeadline, correction);
     step.setStage("VALIDATION");
     material = await develop(generated.output);
-    sourceReceipt = await step.review(material, generated.model);
+    sourceReceipt = await reviewMaterial(material, generated.model);
   }
   document.materials[unit.id] = material;
   document.materialInputHashes[unit.id] = sessionMaterialInputHash(document, session, context);
@@ -379,6 +390,7 @@ export async function executeDeliveryRun(admin: SupabaseClient, runId: string, g
         }
         const recovery = materialGenerationError(failure, stage);
         unit.generating = false; unit.error = failure instanceof DeliveryTemplateValidationError || failure instanceof SessionReviewError ? failure.message : recovery.message;
+        if (failure instanceof SessionMaterialGroundingError) unit.error += failure.diagnostic;
         unit.retryable = recovery.retryable && stage !== "PREPARATION" && stage !== "PERSISTENCE";
         diagnostic = deliveryGenerationFailure(failure, stage, deliveryGenerationTimeout(run.operation));
         logger.error("unidad_fallida", recovery, { unitId: unit.id, attempt: unit.attempts });

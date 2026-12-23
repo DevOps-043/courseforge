@@ -1,0 +1,4 @@
+- [x] Trazar la generacion, revision y persistencia de la sesion.
+- [ ] Obtener evidencia de la afirmacion rechazada sin exponer respuestas reservadas.
+- [ ] Corregir la causa con regresiones y sin relajar el QA.
+- [ ] Validar el mismo caso denso en ambos flujos y guardar comparacion visual.

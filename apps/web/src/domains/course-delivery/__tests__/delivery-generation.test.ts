@@ -93,9 +93,10 @@ test("worker conserva unidades guardadas y reanuda solo pendientes con la config
   }
 });
 
-for (const scenario of ["editorial", "respaldo", "continuación", "cancelación", "cancelación durante síntesis", "iteración diapositivas"]) test(`el worker de materiales gestiona ${scenario}`, async (testContext) => {
+for (const scenario of ["editorial", "respaldo", "continuación", "cancelación", "cancelación durante síntesis", "iteración diapositivas", "diagnostico respaldo"]) test(`el worker de materiales gestiona ${scenario}`, async (testContext) => {
   const editorial = scenario === "editorial";
-  const slidesOnly = scenario === "iteración diapositivas";
+  const groundingDiagnostic = scenario === "diagnostico respaldo";
+  const slidesOnly = scenario === "iteración diapositivas" || groundingDiagnostic;
   const cancelDuringCopy = scenario === "cancelación durante síntesis";
   let cancelled = false;
   const limited = scenario === "continuación" || scenario === "cancelación";
@@ -129,8 +130,12 @@ for (const scenario of ["editorial", "respaldo", "continuación", "cancelación"
   testContext.mock.method(repository, "readDeliveryContext", async () => context);
   testContext.mock.method(repository, "readDeliveryWorkspace", async () => workspace);
   testContext.mock.method(sourceService, "prepareCourseGeneration", async () => ({ sources: [] }));
-  testContext.mock.method(sourceService, "attestCourseGeneration", async (_admin: unknown, _context: unknown, output: typeof material) => {
+  testContext.mock.method(sourceService, "attestCourseGeneration", async (_admin: unknown, _context: unknown, output: typeof material, _models: unknown, _deadline: unknown, onUnsupported?: (detail: string) => void) => {
     reviewed.push(output);
+    if (groundingDiagnostic) {
+      onUnsupported?.("[CAMPO: slides[0].points[0]] Motivo privado");
+      throw new CourseSourceError(409, "Rechazado", "UNSUPPORTED_OUTPUT");
+    }
     if (output.concepts[0].explanation === rejected.concepts[0].explanation) throw new CourseSourceError(409, "Rechazado", "UNSUPPORTED_OUTPUT");
     return receipt;
   });
@@ -161,6 +166,15 @@ for (const scenario of ["editorial", "respaldo", "continuación", "cancelación"
     corrections.push(correction);
     return { output: correction || cancelDuringCopy ? material : rejected, model: "gpt-4o" };
   });
+  if (groundingDiagnostic) {
+    assert.equal(result.status, "FAILED");
+    assert.equal(run.units[0].ready, false);
+    assert.equal(corrections.length, 0);
+    assert.match((run.units[0] as typeof run.units[0] & { error: string }).error, /Campos rechazados: slides/);
+    assert.doesNotMatch((run.units[0] as typeof run.units[0] & { error: string }).error, /Motivo privado/);
+    assert.deepEqual(workspace.document.materials[id], material);
+    return;
+  }
   if (slidesOnly) {
     assert.equal(corrections.length, 0, "La iteración de slides no regenera conceptos ni actividades");
     assert.equal(result.status, "COMPLETED");

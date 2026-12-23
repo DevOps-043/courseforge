@@ -326,3 +326,12 @@ Tras reordenar módulos vuelve a comprobar la vigencia de la agenda, incluso si 
 recupera el orden anterior y se conservan las lecciones.
 
 Si cambió el temario y todas las lecciones mantienen una asignación válida, «Revisar y conservar recorrido» permite abrir el diseño guardado como borrador. Revisa el orden, los tiempos y los objetivos antes de guardar. Guardar con una versión nueva deja los planes pendientes de actualización. Si faltan referencias, vuelve a proponer la agenda.
+
+### Localizar un rechazo de respaldo de la sesion
+
+El error de unidad puede incluir campos senalados por el revisor. El servidor
+valida que existan en el material: solo muestra texto de titulos y puntos publicos
+de diapositivas; en notas, soluciones y otros campos muestra unicamente la ruta.
+Esto ayuda a revisar el campo sin publicar respuestas reservadas. El rechazo
+sigue bloqueando el guardado y no autoriza a omitir la revision del resto del
+material. Si no hay una ruta valida, se conserva el diagnostico general.
