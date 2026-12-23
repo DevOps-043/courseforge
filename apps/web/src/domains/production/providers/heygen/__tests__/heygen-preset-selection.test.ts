@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildHeygenCourseQuery,
+  readCourseOptions,
   resolveHeygenInitialPresetId,
   resolveHeygenScenePresets,
 } from "../heygen-preset-selection";
+
+import { productionProfiles, readActiveProductionRun } from "../../../automation/production-profile.client";
 
 const catalog = [{ id: "primero" }, { id: "default", is_default: true }, { id: "elegido" }];
 
@@ -89,5 +92,64 @@ describe("Preferencias de Producción al abrir HeyGen", () => {
       { avatar_preset_id: "elegido", voice_preset_id: "voz autorizada" },
       { avatar_preset_id: "personalizado", voice_preset_id: "voz autorizada" },
     ]);
+  });
+});
+
+describe("Perfil guardado en producción manual", () => {
+  const avatar = {
+    aspectRatio: "9:16", caption: true, engine: "avatar_v", avatarPresetId: "elegido",
+    generationMode: "single_video", resolution: "4k", outputFormat: "webm", voicePresetId: "voz",
+  } as const;
+  const slides = { appearance: "dark", generateVisuals: false, locale: "es", template: "concept-lesson" } as const;
+  const run = {
+    artifact_id: "curso",
+    configuration: { defaults: { avatar, slides }, approval_state: "DRAFT" },
+    items: [
+      { material_component_id: "uno" },
+      { material_component_id: "dos", configuration: { avatar: { ...avatar, generationMode: "scene_clips" as const, caption: false } } },
+      { material_component_id: "tres", configuration: { slides: { ...slides, appearance: "light" as const } } },
+    ],
+  };
+
+  it("restaura el borrador con dos lecturas y conserva cada sección independiente", async (t) => {
+    const paths: string[] = [];
+    t.mock.method(globalThis, "fetch", async (path: string, options: RequestInit) => {
+      assert.equal(options.method ?? "GET", "GET");
+      paths.push(path);
+      return Response.json({ data: paths.length === 1 ? { id: "revision" } : run });
+    });
+    const saved = await readActiveProductionRun("curso", new AbortController().signal);
+    assert.ok(saved);
+    assert.deepEqual(paths, ["/api/production/automation/runs?artifactId=curso", "/api/production/automation/runs/revision"]);
+    const profiles = productionProfiles(saved);
+    assert.deepEqual(profiles.get("uno"), { avatar, slides });
+    assert.deepEqual(profiles.get("dos")?.slides, slides);
+    assert.equal(profiles.get("tres")?.slides?.appearance, "light");
+    assert.deepEqual(profiles.get("tres")?.avatar, avatar);
+    assert.deepEqual(profiles.get("nueva"), { avatar, slides });
+    assert.equal(productionProfiles(null).get("uno"), undefined);
+  });
+
+  it("descarta una revisión de otro curso", async (t) => {
+    t.mock.method(globalThis, "fetch", async (path: string) =>
+      Response.json({ data: path.includes("?") ? { id: "revision" } : run }));
+    await assert.rejects(readActiveProductionRun("otro", new AbortController().signal), /no corresponde/);
+  });
+
+  it("transmite por URL el video completo y la excepción de la segunda lección", () => {
+    const profiles = productionProfiles(run);
+    for (const componentId of ["uno", "dos"]) {
+      const preference = profiles.get(componentId)?.avatar;
+      const query = buildHeygenCourseQuery({ ...preference, componentId, returnTo: "/curso" });
+      assert.deepEqual(readCourseOptions(new URLSearchParams(query.toString())), preference);
+    }
+  });
+
+  it("ignora parámetros inválidos y limita Avatar 6 a 1080p", () => {
+    const query = new URLSearchParams("source=course&componentId=a&generationMode=invalid&engine=heygen-avatar-6-turbo&resolution=4k");
+    assert.equal(readCourseOptions(query).resolution, "1080p");
+    assert.equal(readCourseOptions(query).generationMode, undefined);
+    query.delete("componentId");
+    assert.deepEqual(readCourseOptions(query), {});
   });
 });

@@ -19,6 +19,7 @@ import { toast } from 'sonner';
 import { usePathname } from 'next/navigation';
 import { PRODUCTION_COMPLETION_RECHECK_DELAY_MS } from '@/shared/constants/timing';
 import { PRODUCTION_THEME } from './production-asset-ui';
+import type { productionProfiles } from '@/domains/production/automation/production-profile.client';
 import { ProductionAutomationReviewPanel } from '@/domains/production/automation/ProductionAutomationReviewPanel';
 import { LessonProductionSection } from './LessonProductionSection';
 import { getProductionProgress } from './lesson-production-progress';
@@ -42,6 +43,7 @@ interface ProductionGroup {
 export function VisualProductionContainer({ artifactId, assetsComplete, onStatusChange, academyLessonIds, sharedLessonIds }: VisualProductionContainerProps) {
     const pathname = usePathname();
     const { materials, getArtifactComponents, refresh } = useMaterials(artifactId);
+    const [profiles, setProfiles] = useState<ReturnType<typeof productionProfiles> | null>(null);
     const [productionItems, setProductionItems] = useState<ProductionGroup[]>([]);
     const [expandedLessonIds, setExpandedLessonIds] = useState<Set<string>>(new Set());
     const [mountedLessonIds, setMountedLessonIds] = useState<Set<string>>(new Set());
@@ -73,7 +75,11 @@ export function VisualProductionContainer({ artifactId, assetsComplete, onStatus
         return `${adminBasePath}/slides?${params.toString()}`;
     }, [adminBasePath, artifactId, pathname]);
 
+    // Al volver a la pestaña se recibe una lista nueva aunque el alcance sea idéntico.
+    const academyScope = JSON.stringify(academyLessonIds ?? null);
     useEffect(() => {
+        let cancelled = false;
+        const academyIds: string[] | null = JSON.parse(academyScope);
         const fetchProductionItems = async () => {
             if (!materials?.lessons) {
                 setProductionItems([]);
@@ -84,7 +90,8 @@ export function VisualProductionContainer({ artifactId, assetsComplete, onStatus
             setIsLoading(true);
             try {
                 const artifactComponents = await getArtifactComponents();
-                const results = materials.lessons.filter(lesson => isAcademyProductionLesson(lesson.lesson_id, academyLessonIds)).map((lesson) => {
+                if (cancelled) return;
+                const results = materials.lessons.filter(lesson => isAcademyProductionLesson(lesson.lesson_id, academyIds)).map((lesson) => {
                     const components = artifactComponents.filter(
                         (component) => component.material_lesson_id === lesson.id,
                     );
@@ -133,15 +140,16 @@ export function VisualProductionContainer({ artifactId, assetsComplete, onStatus
                 knownProductionLessonIdsRef.current = nextLessonIds;
                 setProductionItems(sortedItems);
 
-            } catch (err) {
-                console.warn('Could not load production items:', err);
+            } catch {
+                if (!cancelled) toast.error('No se pudieron actualizar las lecciones de producción.');
             } finally {
-                setIsLoading(false);
+                if (!cancelled) setIsLoading(false);
             }
         };
 
-        fetchProductionItems();
-    }, [materials, getArtifactComponents, academyLessonIds]);
+        void fetchProductionItems();
+        return () => { cancelled = true; };
+    }, [materials, getArtifactComponents, academyScope]);
 
     const handleGeneratePrompts = async (
         componentId: string,
@@ -205,11 +213,10 @@ export function VisualProductionContainer({ artifactId, assetsComplete, onStatus
                 void refresh();
             }
         })().finally(() => {
-                saveQueuesRef.current.delete(componentId);
-                if (pendingAssetsRef.current[componentId]) {
-                    void handleAssetChange(componentId, {});
-                }
-            });
+            // Si falla el guardado, conservar el cambio para el próximo intento
+            // del usuario. Reenviarlo aquí generaría un bucle sin espera.
+            saveQueuesRef.current.delete(componentId);
+        });
 
         void queue.catch((error) => {
             console.error('Error auto-saving production assets:', error);
@@ -328,7 +335,8 @@ export function VisualProductionContainer({ artifactId, assetsComplete, onStatus
         setExpandedLessonIds(new Set());
     };
 
-    if (isLoading) {
+    // Una actualización en segundo plano debe conservar los formularios montados.
+    if (isLoading && productionItems.length === 0) {
         return (
             <div className={`flex flex-col items-center justify-center py-20 ${PRODUCTION_THEME.panel}`}>
                 <Loader2 className="animate-spin text-[var(--engine-info)] mb-4" size={32} />
@@ -351,7 +359,7 @@ export function VisualProductionContainer({ artifactId, assetsComplete, onStatus
 
     return (
         <div className="space-y-8">
-            <ProductionAutomationReviewPanel artifactId={artifactId} />
+            <ProductionAutomationReviewPanel key={artifactId} artifactId={artifactId} onProfiles={setProfiles} />
             {/* Header / Intro */}
             <div className="rounded-2xl border border-gray-200 bg-gradient-to-r from-white to-blue-50 p-6 dark:border-[var(--engine-muted)]/10 dark:from-[var(--engine-surface-solid)] dark:to-[var(--engine-info)]/10">
                 <div className="flex justify-between items-start mb-4">
@@ -461,9 +469,10 @@ export function VisualProductionContainer({ artifactId, assetsComplete, onStatus
                                     deliveryLabel={academyLessonIds ? sharedLessonIds?.includes(academyLessonId(group.lesson.lesson_id)) ? "Compartida · video de Academy y materiales de Hub" : "Academy · estudio asíncrono" : undefined}
                                     expanded={expandedLessonIds.has(group.lesson.id)}
                                     onToggle={() => toggleLesson(group.lesson.id)}
-                                    componentCards={mountedLessonIds.has(group.lesson.id) ? group.components.map((component) => (
+                                    componentCards={mountedLessonIds.has(group.lesson.id) && profiles ? group.components.map((component) => (
                                         <ProductionAssetCard
                                             key={component.id}
+                                            productionProfile={profiles.get(component.id)}
                                             component={component}
                                             lessonTitle={group.lesson.lesson_title}
                                             onGeneratePrompts={handleGeneratePrompts}

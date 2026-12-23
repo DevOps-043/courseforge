@@ -1,3 +1,4 @@
+import { mergeSceneStatuses, scenePollPlan } from "../heygen-scene-refresh";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { isAbsolute } from "node:path";
@@ -998,5 +999,25 @@ describe("Generación de lecciones largas", () => {
     }));
     const start = joined.indexOf("data", 12) + 8;
     assert.deepEqual(joined.subarray(start), Buffer.concat([Buffer.alloc(4800, 1), Buffer.alloc(4800, 2)]));
+  });
+});
+
+describe("Actualización de escenas sin reiniciar la edición", () => {
+  const failed = { id: "a", status: "FAILED", job_id: "j", script_text: "nuevo" };
+  it("comprueba una vez el audio de un fallo y sigue esperando otros trabajos", () => {
+    const voices = [{ clip_id: "a" }];
+    const plan = scenePollPlan([failed], voices, new Set());
+    assert.deepEqual(plan?.failures, ["j"]);
+    const checked = new Set(plan?.failures);
+    assert.equal(scenePollPlan([failed], voices, checked), null);
+    const pending = { id: "b", status: "WAITING_PROVIDER", job_id: "otro" };
+    assert.equal(scenePollPlan([failed, pending], voices, checked)?.delay, 8000);
+  });
+
+  it("mantiene los cambios locales y descarta resultados de otro trabajo", () => {
+    const draft = { ...failed, id: "insertado", status: "DRAFT" };
+    const remote = { ...failed, status: "COMPLETED", script_text: "anterior" };
+    assert.deepEqual(mergeSceneStatuses([draft, failed], [remote]), [draft, { ...failed, status: "COMPLETED" }]);
+    assert.deepEqual(mergeSceneStatuses([failed], [{ ...remote, job_id: "viejo" }]), [failed]);
   });
 });

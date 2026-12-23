@@ -308,11 +308,6 @@
         "178f118b093aa6132983ea1a51a5ca1c5d77ca8835a282fc473555bf8102a0a3": 1
       }
     },
-    "src/domains/materials/components/ProductionAssetCard.tsx": {
-      "react-hooks/set-state-in-effect": {
-        "5c3638d74a9c474ff8804c012d836e4738098da1f26e1d273af6f4eb6fdd562d": 1
-      }
-    },
     "src/domains/materials/components/ProductionMediaPreview.tsx": {
       "@next/next/no-img-element": {
         "5afaa5c6f0525319578f7c0c9b4e7bbffa5a8d7b01216c35468d2eea463c00f8": 1
@@ -327,7 +322,6 @@
       },
       "react-hooks/set-state-in-effect": {
         "2430704fedfac8f4600f9244ff8b9c93f908e7a6b29b193f5243e0cf80b5f480": 1,
-        "5ce711c529debc733b9b3f6ac186500b4f57e13f815abfe9c09f98f921b97d90": 1,
         "5fdcf6604d753da747a627068fed43845317dec2c40cfac31164fd5da6bbcb8e": 1
       }
     },

@@ -1,3 +1,5 @@
+import { courseSceneLibrary } from "@/domains/production/providers/heygen/heygen-scene-library.server";
+import { scenePresetRequest } from "@/domains/production/providers/heygen/heygen-scene-presets";
 import { z } from "zod";
 import {
   canReviewContent,
@@ -124,6 +126,7 @@ export async function GET(request: Request) {
         avatarGenerationMode:
           recoveredAssets.avatar_generation_mode || "scene_clips",
         clips,
+        sceneLibrary: await courseSceneLibrary(auth.authorizedComponent.admin, auth.authorizedComponent.artifactId, auth.tenant.organizationId),
         componentId,
         voiceAudio: recoveredAssets.voice_audio || null,
         voiceClips: recoveredAssets.voice_clips || [],
@@ -132,6 +135,21 @@ export async function GET(request: Request) {
     }, { requestId });
   } catch (error: unknown) {
     return handleScenesError(error, "consultar escenas HeyGen", requestId, logger);
+  }
+}
+
+export async function PUT(request: Request) {
+  const requestId = resolveCorrelationId(request.headers.get("x-request-id"));
+  const logger = createOperationalLogger("production.heygen.scenes", { correlationId: requestId });
+  try {
+    const parsed = await parseJsonRequest(request, scenePresetRequest, 8192);
+    if (!parsed.success) return invalidBodyResponse(parsed.reason, "guardar presets del curso", requestId);
+    const auth = await authorizeComponent(parsed.data.componentId, "guardar presets del curso", requestId);
+    if (auth.response) return auth.response;
+    const data = await courseSceneLibrary(auth.authorizedComponent.admin, auth.authorizedComponent.artifactId, auth.tenant.organizationId, parsed.data);
+    return apiSuccessResponse({ data }, { requestId });
+  } catch (error: unknown) {
+    return handleScenesError(error, "guardar presets del curso", requestId, logger);
   }
 }
 

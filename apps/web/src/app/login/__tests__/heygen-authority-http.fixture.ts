@@ -1,3 +1,4 @@
+import * as scenePresets from "../../../domains/production/providers/heygen/heygen-scene-presets";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import ts from "typescript";
@@ -11,7 +12,7 @@ export const jobId = "123e4567-e89b-42d3-a456-426614174003";
 export const clip = { id: "clip-1", order: 1, script_text: "Texto sintético", status: "DRAFT" };
 export type HeygenStage = "identity" | "role" | "tenant" | "component";
 export interface HeygenRoute {
-  path: string; method: "GET" | "POST" | "PATCH" | "DELETE"; component?: boolean;
+  path: string; method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE"; component?: boolean;
   body?: Record<string, unknown>; query?: string; status?: number;
 }
 export const heygenRoutes: HeygenRoute[] = [
@@ -24,6 +25,7 @@ export const heygenRoutes: HeygenRoute[] = [
   { path: "presets", method: "PATCH", body: { archived: true, kind: "avatar", presetId: actorId } },
   { path: "scenes", method: "GET", component: true, query: `?componentId=${componentId}` },
   { path: "scenes", method: "POST", component: true, body: { componentId } },
+  { path: "scenes", method: "PUT", component: true, body: { componentId, revision: 0, action: { kind: "default", name: null } } },
   { path: "scenes", method: "PATCH", component: true, body: { componentId, clips: [clip] } },
   { path: "scenes", method: "DELETE", component: true, body: { componentId, clipIds: [clip.id] } },
   { path: "speech", method: "POST", component: true, body: { componentId } },
@@ -128,7 +130,7 @@ export function heygenFixture(route: HeygenRoute, options: HeygenFixtureOptions 
       getAuthenticatedUser: async () => { fail("identity"); return options.missingAt === "identity" ? null : { userId: actorId }; },
       canReviewContent: async () => { fail("role"); return options.missingAt !== "role"; },
       getServiceRoleClient: () => { effects.clients++; return admin; },
-      getAuthorizedMaterialComponentAdmin: async () => { fail("component"); return options.missingAt === "component" ? null : { admin, component: { id: componentId, content: "Texto sintético", type: "VIDEO_THEORETICAL", assets: {} } }; },
+      getAuthorizedMaterialComponentAdmin: async () => { fail("component"); return options.missingAt === "component" ? null : { admin, artifactId: jobId, component: { id: componentId, content: "Texto sintético", type: "VIDEO_THEORETICAL", assets: {} } }; },
     },
     "@/lib/server/tenant-context": { resolveActiveTenantContext: async () => { fail("tenant"); return options.missingAt === "tenant" ? null : { organizationId }; } },
     "@/domains/production/jobs/production-jobs.service": {
@@ -140,6 +142,13 @@ export function heygenFixture(route: HeygenRoute, options: HeygenFixtureOptions 
       },
     },
     "@/domains/production/providers/heygen/heygen.validators": validators,
+    "@/domains/production/providers/heygen/heygen-scene-presets": scenePresets,
+    "@/domains/production/providers/heygen/heygen-scene-library.server": {
+      courseSceneLibrary: async (client: unknown, artifact: string, org: string, change?: unknown) => {
+        if (client !== admin || artifact !== jobId || org !== organizationId) throw new Error("Curso no autorizado.");
+        return perform(change ? "writes" : "reads", "scene-library", change, scenePresets.emptyLibrary);
+      },
+    },
     "@/domains/production/providers/heygen/heygen-platform.validators": platformValidators,
     "@/domains/production/types/production.types": productionTypes,
     "@/domains/production/providers/heygen/heygen.client": heygenApi,

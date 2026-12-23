@@ -34,7 +34,10 @@ import {
 import { ProductionMediaPreview } from "./ProductionMediaPreview";
 import { MaterialDownloadsPanel } from "./MaterialDownloadsPanel";
 
+import type { ProductionRunItemConfiguration } from "@/domains/production/automation/production-automation.types";
+
 interface ProductionAssetCardProps {
+  productionProfile?: ProductionRunItemConfiguration;
   component: MaterialComponent;
   hideGeneratedAssetTools?: boolean;
   hideStoryboard?: boolean;
@@ -83,6 +86,7 @@ async function loadSlideTemplateLibrary() {
 }
 
 export function ProductionAssetCard({
+  productionProfile,
   component,
   hideGeneratedAssetTools = false,
   hideStoryboard = false,
@@ -197,6 +201,7 @@ export function ProductionAssetCard({
     importGoogleDriveAsset,
     setGoogleDriveSearchResults,
   } = useProductionAssetState({
+    productionProfile,
     component,
     onAssetChange,
     onGeneratePrompts,
@@ -210,9 +215,11 @@ export function ProductionAssetCard({
   const requiresPrompts = VIDEO_SECTION_TYPES.has(component.type);
   const [slideTemplates, setSlideTemplates] = useState<SlideTemplateLibraryItem[]>([]);
   const [isLoadingSlideTemplates, setIsLoadingSlideTemplates] = useState(false);
-  const [selectedSlideTemplateRunId, setSelectedSlideTemplateRunId] = useState<string | null>(
-    slidesAsset?.selected_slide_template_run_id || null,
-  );
+  const templateDefault = productionProfile?.slides
+    ? productionProfile.slides.slideTemplateRunId ?? null
+    : slidesAsset?.selected_slide_template_run_id ?? null;
+  const [templateChoice, setTemplateChoice] = useState<{ base: string | null; value: string | null }>();
+  const selectedSlideTemplateRunId = templateChoice?.base === templateDefault ? templateChoice.value : templateDefault;
   const availableSlideTemplates = useMemo(
     () => slideTemplates.filter((template) => template.status === "PACKAGED" && template.bundle_storage_path),
     [slideTemplates],
@@ -242,13 +249,6 @@ export function ProductionAssetCard({
       isMounted = false;
     };
   }, []);
-
-  useEffect(() => {
-    if (!slidesAsset?.selected_slide_template_run_id) return;
-    setSelectedSlideTemplateRunId((current) =>
-      current || slidesAsset.selected_slide_template_run_id || null,
-    );
-  }, [slidesAsset?.selected_slide_template_run_id]);
 
   return (
     <div
@@ -355,6 +355,7 @@ export function ProductionAssetCard({
 
               <div className="mb-4 inline-block w-full break-inside-avoid align-top">
                 <SofliaHtmlSlidesSection
+                  profileAppearance={productionProfile?.slides?.appearance}
                   slides={slidesAsset}
                   isGeneratingSofliaSlides={isGeneratingSofliaSlides}
                   generationStatus={sofliaSlidesGenerationStatus}
@@ -371,7 +372,7 @@ export function ProductionAssetCard({
                   sofliaSlidesHref={sofliaSlidesHref}
                   fileRef={slidesFileRef}
                   onGenerateSofliaSlides={handleSofliaEngineSlideGeneration}
-                  onSelectSlideTemplate={setSelectedSlideTemplateRunId}
+                  onSelectSlideTemplate={(value) => setTemplateChoice({ base: templateDefault, value })}
                   onUpload={handleSlidesZipUpload}
                   onPrepareAnimatedDeck={
                     prepareUploadedHtmlSlidesAsAnimatedDeck
@@ -418,6 +419,7 @@ export function ProductionAssetCard({
                   componentId={component.id}
                   avatarClips={avatarClips}
                   avatarGenerationMode={avatarGenerationMode}
+                  hasAvatarProfile={Boolean(productionProfile?.avatar)}
                   avatarVideo={avatarVideo}
                   aspectRatio={heygenAspectRatio}
                   avatarPresets={heygenAvatarPresets}

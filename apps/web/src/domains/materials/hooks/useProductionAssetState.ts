@@ -43,7 +43,10 @@ import type {
 import { formatGammaContent } from "../lib/production-formatters";
 import { inspectLocalVideoFile } from "../media/video-file-metadata.client";
 
+import type { ProductionRunItemConfiguration } from "@/domains/production/automation/production-automation.types";
+
 interface UseProductionAssetStateParams {
+  productionProfile?: ProductionRunItemConfiguration;
   component: MaterialComponent;
   onAssetChange?: (
     componentId: string,
@@ -264,6 +267,7 @@ function assertHyperframesMediaFile(file: File, dimensions?: { height: number; w
 }
 
 export function useProductionAssetState({
+  productionProfile,
   component,
   onAssetChange,
   onGeneratePrompts,
@@ -377,6 +381,20 @@ export function useProductionAssetState({
     useState("");
   const [selectedHeygenVoicePresetId, setSelectedHeygenVoicePresetId] =
     useState("");
+  const avatarProfile = productionProfile?.avatar;
+  const [appliedProfile, setAppliedProfile] = useState<typeof avatarProfile>();
+  if (avatarProfile && avatarProfile !== appliedProfile) {
+    setAppliedProfile(avatarProfile);
+    setAvatarGenerationMode(avatarProfile.generationMode);
+    setHeygenAspectRatio(avatarProfile.aspectRatio);
+    setHeygenCaptionEnabled(avatarProfile.caption);
+    setHeygenEngine(avatarProfile.engine);
+    setHeygenOutputFormat(avatarProfile.outputFormat);
+    setHeygenResolution(avatarProfile.resolution);
+    setSelectedHeygenAvatarPresetId(avatarProfile.avatarPresetId);
+    setSelectedHeygenVoicePresetId(avatarProfile.voicePresetId);
+  }
+
   const [heygenSyncProgress, setHeygenSyncProgress] = useState(0);
   const [heygenError, setHeygenError] = useState<string | null>(null);
 
@@ -765,13 +783,14 @@ export function useProductionAssetState({
                 appearanceOnly: false,
                 forceRegenerate: Boolean(slidesAsset),
                 ...(iterationInstructions ? { iterationInstructions } : {}),
-                locale: "es",
+                locale: productionProfile?.slides?.locale ?? "es",
+                generateVisuals: productionProfile?.slides?.generateVisuals,
                 metadata: {
                   brandLabel: APP_CONFIG.name,
                 },
                 ...(slidesAsset ? { regenerationRequestId: crypto.randomUUID() } : {}),
                 ...(slideTemplateRunId ? { slideTemplateRunId } : {}),
-                template: "course-module",
+                template: productionProfile?.slides?.template ?? "course-module",
               }),
         }),
       });

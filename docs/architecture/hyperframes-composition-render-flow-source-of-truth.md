@@ -1238,3 +1238,33 @@ cada 30 segundos en WAITING_PROVIDER hasta 120 veces por ciclo de espera.
 Se detiene ante el resultado terminal. La consulta manual sigue disponible.
 El worker verifica el saldo API antes de pedir voz y antes del avatar con
 la duración de la pista importada, sin volver a presupuestar esa voz.
+
+### Perfil del curso en producción manual
+
+En Producción visual, elige avatar y voz, configura el video y pulsa **Guardar borrador**.
+Las tarjetas usan el perfil de la revisión activa al guardar y al volver al curso.
+La excepción de cada componente tiene prioridad para avatar y diapositivas por separado.
+Abrir el módulo de avatares conserva la selección visible, el modo, el motor, la resolución,
+la relación, el formato y SRT. Los enlaces del editor sin modo consultan la revisión activa.
+Los ajustes explícitos de escena conservan prioridad. La plantilla y la apariencia se aplican
+a la siguiente generación manual de diapositivas. Guardar el perfil no modifica archivos
+existentes ni inicia la producción automática o los subtítulos nativos.
+
+Las actualizaciones de materiales del mismo curso y alcance mantienen montadas
+las tarjetas de las lecciones y la revisión. Si el guardado de archivos falla,
+el siguiente cambio del componente reintenta los datos pendientes mientras
+la pantalla sigue abierta. Una consulta de estado de escenas respeta el texto
+y el orden locales. La comprobación automática de voz de un trabajo fallido
+se realiza una vez por trabajo al abrir el estudio.
+
+### Presets de escenas de HeyGen
+
+En Avatares, Por escenas, selecciona la escena de origen, define su medio esperado
+y guarda el preset con nombre. Incluye modalidad, avatar, voz, velocidad, fondo,
+motor, resolución, proporción y salida. Los valores de video de la escena tienen
+prioridad sobre el panel. La acción de volver al panel retira esa prioridad.
+Aplicar a una escena, pendientes sin modalidad o toda la lección guarda la edición
+actual, conserva nombres y guiones y excluye escenas eliminadas. El predeterminado
+se propone al abrir escenas sin modalidad y al insertar escenas. Se materializa
+al guardar la lección. Quitar el predeterminado conserva las escenas ya guardadas.
+Ninguna de estas acciones solicita una generación.

@@ -1,8 +1,11 @@
+import { applyCourseDefault, applyScenePreset, scenePresetRequest, type ScenePreset } from "../heygen-scene-presets";
+import { courseSceneLibrary } from "../heygen-scene-library.server";
+import { estimateHeygenSceneGenerationQuote } from "../heygen-cost.service";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { AvatarClip, MaterialAssets } from "../../../../materials/types/materials.types";
 import { saveHeygenSceneEdits } from "../heygen-scene-save.client";
-import { HeygenScenesService, assertSceneGenerationContract } from "../heygen-scenes.service";
+import { HeygenScenesService, assertSceneGenerationContract, mergeAuthoredSceneClip } from "../heygen-scenes.service";
 import { HeygenClient } from "../heygen.client";
 import { heygenGenerateClipsRequestSchema, heygenScenesPatchRequestSchema } from "../heygen.validators";
 
@@ -103,5 +106,92 @@ describe("Persistencia editorial y recarga", () => {
     assert.ok(service.buildSceneClips({ componentContent: {}, existingClips: saved.avatar_clips }).some((clip) => clip.id === draft.id));
     const removed = await service.saveSceneClips({ ...request, clips: [changed, { ...draft, deleted: true }] });
     assert.ok(!service.buildSceneClips({ componentContent: {}, existingClips: removed.avatar_clips }).some((clip) => clip.id === draft.id));
+  });
+});
+
+describe("Presets de escenas del curso", () => {
+  const preset: ScenePreset = {
+    name: "Estudio", expected_media_mode: "avatar", avatar_preset_id: componentId,
+    voice_preset_id: componentId, voice_speed: 1.25, background: { value: "#fff" },
+    scene_render: { engine: "heygen-avatar-6-turbo", resolution: "1080p", aspectRatio: "9:16", outputFormat: "mp4" },
+  };
+  const clips: AvatarClip[] = [{ ...complete, asset_name: "Mi nombre" }, draft, { ...draft, id: "borrada", deleted: true }];
+  it("aplica a una escena, pendientes o toda la lección sin copiar contenido", () => {
+    const one = applyScenePreset(clips, preset, "scene", complete.id);
+    assert.equal(one[0].asset_name, "Mi nombre");
+    assert.equal(one[0].script_text, complete.script_text);
+    assert.equal(one[0].voice_speed, 1.25);
+    assert.equal(one[1], draft);
+    const pending = applyScenePreset(clips, preset, "pending");
+    assert.equal(pending[0], clips[0]);
+    assert.equal(pending[1].expected_media_mode, "avatar");
+    const lesson = applyScenePreset(clips, preset, "lesson");
+    assert.equal(lesson[2], clips[2]);
+    assert.deepEqual(lesson.map(c => c.script_text), clips.map(c => c.script_text));
+    const saved = heygenScenesPatchRequestSchema.parse({ ...request, clips: lesson });
+    assert.deepEqual(saved.clips[1].scene_render, preset.scene_render);
+    assert.equal(saved.clips[0].asset_name, clips[0].asset_name);
+    assert.deepEqual(applyCourseDefault(clips, { presets: [preset], defaultName: preset.name, revision: 1 }), pending);
+  });
+
+  it("respeta espacios y saltos del contenido editorial al persistir", () => {
+    const source = { ...complete, script_text: "  Línea uno.\nLínea dos.\n", asset_name: " Mi video " };
+    const applied = applyScenePreset([source], preset, "lesson");
+    const saved = heygenScenesPatchRequestSchema.parse({ ...request, clips: applied });
+    assert.equal(saved.clips[0].asset_name, source.asset_name);
+    assert.equal(saved.clips[0].script_text, source.script_text);
+  });
+
+  it("rechaza guiones, nombres de assets, autoridad externa y resolución incompatible", () => {
+    const valid = { componentId, revision: 0, action: { kind: "save", preset } };
+    assert.ok(scenePresetRequest.safeParse(valid).success);
+    assert.ok(!scenePresetRequest.safeParse({ ...valid, organizationId: "otra" }).success);
+    for (const patch of [{ script_text: "otro" }, { asset_name: "otro" }, { scene_render: { ...preset.scene_render, resolution: "720p" } }]) {
+      assert.ok(!scenePresetRequest.safeParse({ ...valid, action: { kind: "save", preset: { ...preset, ...patch } } }).success);
+    }
+  });
+
+  it("invalida la voz modificada y admite ajustes retirados sin modificar el guion", () => {
+    const old = { ...complete, ...preset, status: "COMPLETED" as const, voice_status: "COMPLETED" as const };
+    const changed = mergeAuthoredSceneClip(old, { ...old, voice_speed: 1.1 });
+    assert.equal(changed.voice_status, "STALE");
+    assert.equal(changed.status, "STALE");
+    assert.equal(changed.generation_revision, 1);
+    const cleared = heygenScenesPatchRequestSchema.parse({ ...request, clips: [{ ...complete, background: null, scene_render: null }] });
+    assert.equal(cleared.clips[0].scene_render, undefined);
+    assert.equal(cleared.clips[0].background, undefined);
+  });
+
+  it("cotiza con motor y velocidad de la escena", () => {
+    const quote = estimateHeygenSceneGenerationQuote({
+      clips: applyScenePreset<AvatarClip>([{ ...complete, script_text: "voz ".repeat(145) }], preset, "lesson"),
+      engine: "avatar_iv", selectedClipIds: [complete.id], speed: 1,
+    });
+    assert.equal(quote.avatar.durationSeconds, 48);
+    assert.equal(quote.avatar.avatarUsd, 2.4);
+  });
+
+  it("limita lectura y escritura al curso y organización y rechaza revisiones antiguas", async () => {
+    const filters: Record<string, string> = {};
+    let metadata: Record<string, unknown> = { conservar: true };
+    let visible = true;
+    const mock = {
+      from(table: string) { assert.equal(table, "artifacts"); return this; },
+      select() { return this; },
+      eq(k: string, v: string) { filters[k] = v; return this; },
+      update(patch: { generation_metadata: Record<string, unknown> }) { metadata = patch.generation_metadata; return this; },
+      async maybeSingle() { return { data: visible ? { generation_metadata: metadata, updated_at: "hoy" } : null }; },
+    };
+    const client = mock as unknown as Parameters<typeof courseSceneLibrary>[0];
+    const silent = { ...preset, avatar_preset_id: undefined, voice_preset_id: undefined, expected_media_mode: "none" as const };
+    const change = { revision: 0, action: { kind: "save" as const, preset: silent } };
+    const saved = await courseSceneLibrary(client, "curso", "org", change);
+    assert.deepEqual(filters, { id: "curso", organization_id: "org", updated_at: "hoy" });
+    assert.equal(metadata.conservar, true);
+    await assert.rejects(courseSceneLibrary(client, "curso", "org", change), /curso cambió/);
+    const defaults = await courseSceneLibrary(client, "curso", "org", { revision: saved.revision, action: { kind: "default", name: silent.name } });
+    assert.equal(defaults.defaultName, silent.name);
+    visible = false;
+    await assert.rejects(courseSceneLibrary(client, "curso", "otra"), /no disponible/);
   });
 });
