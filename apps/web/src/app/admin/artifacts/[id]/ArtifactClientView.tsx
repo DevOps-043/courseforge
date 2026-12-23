@@ -1,5 +1,7 @@
 "use client";
 
+import { ReviewLinks } from "@/domains/course-review/ReviewLinks";
+import { REVIEWER_ROLE_SET } from "@/lib/pipeline-constants";
 import { confirmCourseNavigation } from "@/hooks/useUnsavedWarning";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -9,6 +11,7 @@ import { retryUnclaimedDocumentaryBaseAction } from "@/domains/course-sources/co
 import {
   getArtifactGenerationSnapshotAction,
   regenerateArtifactAction,
+  revalidateBaseEvidenceAction,
   updateArtifactContentAction,
   updateArtifactStatusAction,
 } from "@/domains/artifacts/actions/artifact.actions";
@@ -87,6 +90,9 @@ export default function ArtifactClientView({
   const [activeTab, setActiveTab] = useState<"content" | "validation">(
     "content",
   );
+  const [reviewError, setReviewError] = useState("");
+  const [needsEvidence, setNeedsEvidence] = useState(false);
+  const [reviewBusy, setReviewBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [isSavingBaseContent, setIsSavingBaseContent] = useState(false);
@@ -252,6 +258,8 @@ export default function ArtifactClientView({
 
       setEditingSection(null);
       setArtifact((current) => ({ ...current, ...updates, ...(result.updatedAt ? { updated_at: result.updatedAt } : {}), ...(result.validation ? { validation_report: result.validation } : {}) }));
+      setReviewError("");
+      setNeedsEvidence(false);
       showToast("Cambios guardados.", "success");
     } catch (error) {
       console.error(error);
@@ -283,15 +291,18 @@ export default function ArtifactClientView({
   };
 
   const handleRegenerate = async () => {
+    if (reviewBusy || isRegenerating || !window.confirm("¿Regenerar la Base? Se reemplazarán los nombres, objetivos y descripción actuales. Esta acción usa IA.")) return;
+    setReviewError("");
     setIsRegenerating(true);
 
     try {
-      const result = await regenerateArtifactAction(artifact.id, feedback);
+      const result = await regenerateArtifactAction(artifact.id, feedback, typeof artifact.updated_at === "string" ? artifact.updated_at : undefined);
       if (!result.success) {
-        showToast(result.error || "No se pudo iniciar la regeneración.", "error");
+        setReviewError(result.error || "No se pudo iniciar la regeneración.");
         return;
       }
-      showToast("Regeneraciҳn iniciada.", "info");
+      setNeedsEvidence(false);
+      showToast("Regeneración iniciada.", "info");
       setReviewState("pending");
       setFeedback("");
       setArtifact((current) => ({
@@ -303,43 +314,45 @@ export default function ArtifactClientView({
       }));
     } catch (error) {
       console.error(error);
-      showToast("Error al regenerar.", "error");
+      setReviewError("No se confirmó la regeneración. Comprueba el estado antes de reintentar.");
     } finally {
       setIsRegenerating(false);
     }
   };
 
-  const handleApproveBase = async () => {
+  const reviewBase = async (operation: "APPROVED" | "REJECTED" | "VERIFY") => {
+    if (reviewBusy || isRegenerating || editingSection || isSavingBaseContent) return;
+    setReviewBusy(true);
+    setReviewError("");
+    const version = typeof artifact.updated_at === "string" ? artifact.updated_at : undefined;
     try {
-      const result = await updateArtifactStatusAction(artifact.id, "APPROVED");
-      if (!result.success) {
-        showToast("Error al actualizar.", "error");
+      if (operation === "VERIFY") {
+        const result = await revalidateBaseEvidenceAction(artifact.id, version ?? "");
+        if (!result.success) {
+          setReviewError(result.error || "No se pudo comprobar el respaldo.");
+          return;
+        }
+        setArtifact(current => ({ ...current, updated_at: result.updatedAt,
+          validation_report: result.validation ?? current.validation_report }));
+        setNeedsEvidence(false);
+        showToast("Respaldo verificado. Ya puedes aprobar la Fase 1.", "success");
         return;
       }
-
-      setReviewState("approved");
-      setArtifact((current) => ({ ...current, state: "APPROVED" }));
-      showToast("Fase 1 Aprobada.", "success");
-    } catch (error) {
-      console.error(error);
-      showToast("Error de conexiҳn.", "error");
-    }
-  };
-
-  const handleRejectBase = async () => {
-    try {
-      const result = await updateArtifactStatusAction(artifact.id, "REJECTED");
+      const result = await updateArtifactStatusAction(artifact.id, operation, version);
       if (!result.success) {
-        showToast("Error al actualizar.", "error");
+        setReviewError(result.error || "No se confirmó el cambio de estado.");
+        setNeedsEvidence(Boolean(result.requiresEvidence));
         return;
       }
-
-      setReviewState("rejected");
-      setArtifact((current) => ({ ...current, state: "REJECTED" }));
-      showToast("Fase 1 Rechazada.", "info");
-    } catch (error) {
-      console.error(error);
-      showToast("Error de conexiҳn.", "error");
+      const approved = operation === "APPROVED";
+      setNeedsEvidence(false);
+      setReviewState(approved ? "approved" : "rejected");
+      setArtifact(current => ({ ...current, state: operation, updated_at: result.updatedAt }));
+      showToast(approved ? "Fase 1 aprobada." : "Fase 1 rechazada.", approved ? "success" : "info");
+    } catch {
+      setReviewError("No se confirmó la operación. Comprueba tu conexión y revisa el estado de la Base.");
+    } finally {
+      setReviewBusy(false);
     }
   };
 
@@ -418,6 +431,10 @@ export default function ArtifactClientView({
           displayState={displayState}
         />
 
+        {!isAssemblyStudio && REVIEWER_ROLE_SET.has(profile?.platform_role ?? "") && (
+          <ReviewLinks key={artifact.id} artifactId={artifact.id} />
+        )}
+
         <ArtifactWorkflowStepper
           assemblyRequired={delivery.snapshot?.readiness.assembly ?? true}
           deliveryOnly={delivery.snapshot?.workspace.document.config.mode === "SYNCHRONOUS"}
@@ -467,13 +484,16 @@ export default function ArtifactClientView({
           editingSection={editingSection}
           feedback={feedback}
           isRegenerating={isRegenerating}
-          onApproveBase={handleApproveBase}
+          reviewError={reviewError}
+          needsEvidence={needsEvidence}
+          onVerifyEvidence={() => reviewBase("VERIFY")}
+          onApproveBase={() => reviewBase("APPROVED")}
           onCancelEdit={handleCancelEdit}
           onLocalProductionStatusChange={setLocalProductionComplete}
-          onRejectBase={handleRejectBase}
+          onRejectBase={() => reviewBase("REJECTED")}
           onRegenerate={handleRegenerate}
           onSaveContent={handleSaveContent}
-          isSavingBaseContent={isSavingBaseContent}
+          isSavingBaseContent={isSavingBaseContent || reviewBusy || isRegenerating}
           baseEditError={baseEditError}
           profile={profile}
           assetsComplete={assetsComplete}

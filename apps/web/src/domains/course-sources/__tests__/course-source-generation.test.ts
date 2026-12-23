@@ -345,7 +345,7 @@ test("Academy reescribe el módulo rechazado y emite un único recibo del plan c
         : { ...grounding, citations: [{ ...grounding.citations[0], claim: second.text }] });
     const generated: number[] = [];
     const attempt = current.service.attestAcademyPlanByModule({
-      admin: current.database, context: plan, models: ["principal", "respaldo"], deadline: Date.now() + 60_000, moduleCount: 2,
+      admin: current.database, context: plan, models: ["principal", "respaldo"], deadline: Date.now() + 45_000, moduleCount: 2,
       generate: async (index: number, repair?: { explanation: string; previous: { lessonPlans: { text: string }[] } }) => {
         generated.push(index);
         if (repair) {
@@ -367,6 +367,27 @@ test("Academy reescribe el módulo rechazado y emite un único recibo del plan c
       assert.equal(current.effects.some(effect => effect.name === "attest_course_source_generation"), false);
     }
     assert.deepEqual(generated, [0, 1, 1]);
+  }
+});
+
+test("Academy limita las correcciones y vuelve a verificar antes de emitir el recibo", async () => {
+  for (const accepted of [true, false]) {
+    const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number) =>
+      accepted && attempt === 3 ? grounding : { ...grounding, supported: false, explanation: "Sin respaldo", citations: [] });
+    const rounds: number[] = [];
+    const attempt = current.service.attestAcademyPlanByModule({
+      admin: current.database, context: { ...context, stage: "PLAN" }, models: ["principal", "respaldo"],
+      deadline: Date.now() + 180_000, moduleCount: 1,
+      generate: async (_index: number, repair?: { round: number }) => {
+        rounds.push(repair?.round ?? 0);
+        return { lessonPlans: [output] };
+      },
+      validateComplete: async () => {},
+    });
+    if (accepted) assert.ok((await attempt).sourceEvidenceId);
+    else await assert.rejects(attempt, { groundingReason: "UNSUPPORTED_OUTPUT" });
+    assert.deepEqual(rounds, [0, 1, 2]);
+    assert.equal(current.effects.filter(effect => effect.name === "attest_course_source_generation").length, accepted ? 1 : 0);
   }
 });
 

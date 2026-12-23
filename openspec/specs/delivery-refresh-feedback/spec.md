@@ -2,7 +2,6 @@
 
 ## Purpose
 Mostrar el resultado de actualizar la impartición en Base y permitir reintentos sin perder la última vista disponible.
-
 ## Requirements
 ### Requirement: Estado de la consulta manual
 El panel MUST informar del progreso y resultado de actualizar la impartición del curso activo.
@@ -18,3 +17,15 @@ El panel MUST informar del progreso y resultado de actualizar la impartición de
 #### Scenario: Error recuperable
 - **WHEN** falla la consulta
 - **THEN** se informa del error, se conserva la última vista disponible y se permite reintentar
+
+### Requirement: Seguimiento del plan de Academy
+El sistema SHALL conservar el estado del envío del plan hasta confirmar el resultado.
+
+#### Scenario: Reserva lenta
+- **WHEN** un envío de Academy sigue pendiente
+- **THEN** el formulario permanece visible, sin duplicar el envío ni recuperar un fallo previo
+
+#### Scenario: Respaldo insuficiente
+- **WHEN** el contenido no supera las correcciones permitidas
+- **THEN** se informa del fallo sin emitir un recibo y se permite reintentar
+

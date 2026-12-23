@@ -41,7 +41,7 @@ interface InstructionalPlanGenerationContainerProps {
 }
 
 const PLAN_POLL_INTERVAL_MS = 3000;
-const PLAN_REFRESH_DELAY_MS = 2000;
+const PLAN_READ_ERROR = "No se pudo consultar el plan. Comprueba tu conexión y vuelve a consultar el estado.";
 
 export function InstructionalPlanGenerationContainer({
   coordinatedReview = false,
@@ -60,6 +60,10 @@ export function InstructionalPlanGenerationContainer({
     useState<InstructionalPlanRecord | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isValidating, setIsValidating] = useState(false);
+  const [requestError, setRequestError] = useState("");
+  const [readError, setReadError] = useState("");
+  const dispatching = useRef(false);
+  const readSequence = useRef({ value: 0 });
   const [loadingPlan, setLoadingPlan] = useState(true);
   const [reviewNotes, setReviewNotes] = useState("");
   const [useCustomPrompt, setUseCustomPrompt] = useState(false);
@@ -90,14 +94,15 @@ export function InstructionalPlanGenerationContainer({
 
   const fetchPlan = useCallback(
     async (silent = false) => {
-      if (!silent) {
-        setLoadingPlan(true);
-      }
+      if (dispatching.current) return;
+      const sequence = ++readSequence.current.value;
 
       try {
         const result = await getInstructionalPlanSnapshotAction(artifactId);
 
+        if (sequence !== readSequence.current.value) return;
         if (!result.success) {
+          setReadError(result.error === "Unauthorized" ? "Tu sesión expiró. Vuelve a iniciar sesión." : PLAN_READ_ERROR);
           console.error(
             "[InstructionalPlan] Error fetching plan:",
             result.error,
@@ -122,6 +127,7 @@ export function InstructionalPlanGenerationContainer({
           return;
         }
 
+        setReadError("");
         const plan = (result.plan as InstructionalPlanRecord | null) || null;
         if (result.generationPrompt && !promptInitializedRef.current) {
           setConfiguredPrompt(result.generationPrompt.content);
@@ -136,13 +142,12 @@ export function InstructionalPlanGenerationContainer({
 
         if (!plan) {
           setExistingPlan(null);
+          setIsGenerating(false);
           lastKnownPlanStateRef.current = null;
           lastKnownValidationRef.current = false;
           return;
         }
 
-        const hasLessons =
-          Array.isArray(plan.lesson_plans) && plan.lesson_plans.length > 0;
         const hasValidation = Boolean(plan.validation);
         const planReachedTerminalState = PLAN_TERMINAL_STATES.has(plan.state);
         const shouldRefreshParent =
@@ -156,45 +161,37 @@ export function InstructionalPlanGenerationContainer({
         lastKnownPlanStateRef.current = plan.state;
         lastKnownValidationRef.current = hasValidation;
 
-        if (plan.state === PLAN_STATES.PROCESSING && !isGenerating) {
-          setIsGenerating(true);
-        }
-
-        if (planReachedTerminalState || (hasLessons && !isGenerating)) {
-          setIsGenerating(false);
-        }
-
-        if (plan.state === PLAN_STATES.FAILED) {
-          setIsGenerating(false);
-          toast.error(
-            plan.last_error?.message ||
-              "La generacion fallo. Por favor, intenta de nuevo o revisa los logs.",
-          );
-        }
+        setIsGenerating(plan.state === PLAN_STATES.PROCESSING);
+        if (plan.state === PLAN_STATES.PROCESSING) setRequestError("");
+        if (plan.state === PLAN_STATES.FAILED) setIsValidating(false);
 
         if (hasValidation) {
           setIsValidating(false);
         }
 
-        if (shouldRefreshParent) {
+        if (shouldRefreshParent && plan.state !== PLAN_STATES.FAILED) {
           router.refresh();
         }
       } catch (error) {
+        if (sequence !== readSequence.current.value) return;
+        setReadError(PLAN_READ_ERROR);
         console.error(
           "[InstructionalPlan] Unexpected error fetching plan:",
           error,
         );
       } finally {
-        if (!silent) {
+        if (sequence === readSequence.current.value) {
           setLoadingPlan(false);
         }
       }
     },
-    [artifactId, isGenerating, router],
+    [artifactId, router],
   );
 
   useEffect(() => {
+    const sequence = readSequence.current;
     void fetchPlan();
+    return () => { sequence.value++; };
   }, [fetchPlan]);
 
   usePolling(() => fetchPlan(true), isGenerating || isValidating, {
@@ -202,70 +199,39 @@ export function InstructionalPlanGenerationContainer({
   });
 
   const handleGenerate = useCallback(async () => {
+    if (dispatching.current || isGenerating || readError) return false;
     if (existingPlan && !canIteratePlan(existingPlan.iteration_count)) {
-      toast.error(
-        `El plan instruccional alcanzo el limite de ${PLAN_MAX_ITERATIONS} iteraciones.`,
-      );
+      setRequestError("El plan alcanzó el límite de " + PLAN_MAX_ITERATIONS + " iteraciones.");
       return false;
     }
-
+    dispatching.current = true;
+    readSequence.current.value++;
+    setRequestError("");
     setIsGenerating(true);
-    lastKnownValidationRef.current = false;
-    lastKnownPlanStateRef.current = PLAN_STATES.PROCESSING;
-    setExistingPlan((currentPlan) =>
-      currentPlan
-        ? {
-            ...currentPlan,
-            state: PLAN_STATES.PROCESSING,
-            validation: null,
-          }
-        : currentPlan,
-    );
-
     try {
       const result = await generateInstructionalPlanAction(
-        artifactId,
-        customPrompt,
-        useCustomPrompt,
+        artifactId, customPrompt, useCustomPrompt,
         existingPlan ? reviewNotes.trim() || undefined : undefined,
       );
-
       if (!result.success) {
-        toast.error(
-          result.error === "Unauthorized"
-            ? "Sesion expirada. Recarga la pagina e inicia sesion nuevamente."
-            : `Error al generar: ${result.error}`,
-        );
+        setRequestError(result.error === "Unauthorized"
+          ? "Tu sesión expiró. Vuelve a iniciar sesión."
+          : result.error || "No se pudo iniciar el plan.");
         setIsGenerating(false);
-        await fetchPlan();
         return false;
       }
-
-      toast.info(
-        "Generacion iniciada. Esto puede tomar entre 30 a 60 segundos.",
-      );
-
-      window.setTimeout(() => {
-        void fetchPlan();
-        router.refresh();
-      }, PLAN_REFRESH_DELAY_MS);
+      lastKnownValidationRef.current = false;
+      lastKnownPlanStateRef.current = PLAN_STATES.PROCESSING;
       return true;
-    } catch (error) {
-      console.error("Error calling plan generation action:", error);
-      toast.error("Error de conexion. Intenta de nuevo.");
+    } catch {
+      setRequestError("No se confirmó el envío. Comprueba el estado antes de reintentar.");
       setIsGenerating(false);
-      await fetchPlan();
       return false;
+    } finally {
+      dispatching.current = false;
+      void fetchPlan(true);
     }
-  }, [
-    artifactId,
-    customPrompt,
-    existingPlan,
-    fetchPlan,
-    reviewNotes,
-    router,
-    useCustomPrompt,
-  ]);
+  }, [artifactId, customPrompt, existingPlan, fetchPlan, isGenerating, readError, reviewNotes, useCustomPrompt]);
 
   const handleValidate = useCallback(async () => {
     setIsValidating(true);
@@ -425,9 +391,25 @@ export function InstructionalPlanGenerationContainer({
   }
 
   const failedWithoutPlan = existingPlan?.state === "STEP_FAILED" && !existingPlan.lesson_plans?.length;
-  if (existingPlan && !failedWithoutPlan) {
+  const failure = !isGenerating && existingPlan?.state === PLAN_STATES.FAILED ? existingPlan.last_error : null;
+  const feedback = <>
+    {readError && <div role="alert" className="mb-4 rounded-xl border border-amber-400 p-4">
+      {readError} <button type="button" className="underline" onClick={() => void fetchPlan(true)}>Consultar estado</button>
+    </div>}
+    {!isGenerating && (requestError || failure || failedWithoutPlan) && (
+      <div role="alert" className="mb-4 space-y-2 rounded-xl border border-red-400/60 bg-red-500/5 p-4 text-sm">
+        <p className="font-semibold">No se completó el plan instruccional</p>
+        <p>{requestError || failure?.message || "Revisa la configuración antes de reintentar."}</p>
+        {!requestError && failure?.code === "UNSUPPORTED_OUTPUT" && <p>Revisa los documentos del curso en Base y comprueba que cubran los temas del temario. También puedes ajustar el prompt para limitar el plan a lo documentado.</p>}
+      </div>
+    )}
+    {isGenerating && <p role="status" className="mb-4 rounded-xl border border-teal-500/50 p-4 text-sm">
+      Generación en curso. El estado se actualizará automáticamente. No necesitas volver a enviar la solicitud.
+    </p>}
+  </>;
+  if (existingPlan && existingPlan.lesson_plans?.length) {
     return (
-      <InstructionalPlanResultsView
+      <>{feedback}<InstructionalPlanResultsView
         canReview={canReview}
         editedLesson={editedLesson}
         editingLessonId={editingLessonId}
@@ -454,16 +436,15 @@ export function InstructionalPlanGenerationContainer({
         reviewNotes={reviewNotes}
         videoDurationPolicy={videoDurationPolicy}
         onVideoDurationPolicySave={handleVideoDurationPolicySave}
-      />
+      /></>
     );
   }
 
   return (
     <>
-      {failedWithoutPlan && <p role="alert" className="mb-4 rounded-xl border border-red-300 p-4">
-        {existingPlan?.last_error?.message || "No se pudo generar el plan. Revisa el prompt antes de reintentar."}
-      </p>}
+      {feedback}
       <InstructionalPlanSetupView
+        blocked={Boolean(readError)}
         academyOnly={coordinatedReview}
         configuredPrompt={configuredPrompt}
         customPrompt={customPrompt}

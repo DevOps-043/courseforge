@@ -334,6 +334,7 @@ async function generateModulePlans(params: {
 }
 
 export const handler: Handler = async (event) => {
+  let currentModuleNumber: number | undefined;
   const documentaryDeadline = Date.now() + 13 * 60_000;
   if (event.httpMethod !== "POST") {
     return methodNotAllowedResponse();
@@ -465,6 +466,7 @@ export const handler: Handler = async (event) => {
       moduleCount: modulesWithLessons.length,
       generate: async (index, repair) => {
         const { module, moduleIndex } = modulesWithLessons[index];
+        currentModuleNumber = (module.delivery_module_index ?? moduleIndex) + 1;
 
         console.log(
           `[Background Job] ${repair ? "Rewriting" : "Processing"} Module ${moduleIndex + 1}/${syllabusModules.length}`,
@@ -472,8 +474,8 @@ export const handler: Handler = async (event) => {
 
         try {
           await assertCourseGenerationCurrent(generationAdmin, sourceContext);
-          const repairInstructions = repair ? `\n\n${buildAcademyDocumentaryRepair(repair.explanation, repair.previous.lessonPlans)}` : "";
-          const moduleResult = await withTextModelFallback(repair ? modelConfig.fallbackModel : modelName, repair ? modelName : modelConfig.fallbackModel, selectedModel => generateModulePlans({
+          const repairInstructions = repair ? `\n\n${buildAcademyDocumentaryRepair(repair.explanation, repair.previous.lessonPlans, repair.round)}` : "";
+          const moduleResult = await withTextModelFallback(repair?.round === 1 ? modelConfig.fallbackModel : modelName, repair?.round === 1 ? modelName : modelConfig.fallbackModel, selectedModel => generateModulePlans({
             artifactId: generationArtifactId,
             attempt: iterationNumber,
             artifact,
@@ -482,7 +484,7 @@ export const handler: Handler = async (event) => {
             moduleIndex: module.delivery_module_index ?? moduleIndex,
             modelName: selectedModel,
             systemPromptTemplate,
-            temperature: modelConfig.temperature,
+            temperature: repair ? Math.min(0.2, modelConfig.temperature) : modelConfig.temperature,
             videoDurationPolicy,
             privateSources: Boolean(sourceContext),
             sourceInstructions: sourceInstructions + repairInstructions,
@@ -520,6 +522,7 @@ export const handler: Handler = async (event) => {
         }
       },
       validateComplete: async (plans) => {
+        currentModuleNumber = undefined;
         if (!plans.length) throw new Error("La generación no produjo ninguna lección para el plan.");
         const completenessIssues = getInstructionalPlanCompletenessIssues(syllabusModules, plans);
         if (completenessIssues.length) throw new Error(`La generación produjo un plan incompleto: ${completenessIssues.join(" ")}`);
@@ -576,7 +579,9 @@ export const handler: Handler = async (event) => {
         state: "STEP_FAILED",
         last_error: {
           code: grounding?.code || "INSTRUCTIONAL_PLAN_GENERATION_FAILED",
-          message: grounding?.message || errorMessage,
+          message: grounding?.code === "UNSUPPORTED_OUTPUT" && currentModuleNumber
+            ? "El módulo " + currentModuleNumber + " contiene afirmaciones que no se pudieron respaldar con los documentos del curso."
+            : grounding?.message || errorMessage,
           occurred_at: new Date().toISOString(),
         },
         updated_at: new Date().toISOString(),

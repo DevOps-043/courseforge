@@ -1,5 +1,6 @@
 "use server";
 
+import { artifactStatusErrorMessage } from "../lib/artifact-status-error";
 import { dispatchBackgroundFunctionJson } from "@/lib/server/background-function-client";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -212,7 +213,11 @@ export async function generateArtifactAction(formData: {
 export async function updateArtifactStatusAction(
   artifactId: string,
   status: string,
+  expectedUpdatedAt?: string,
 ) {
+  if (!["APPROVED", "REJECTED", "READY_FOR_QA"].includes(status)) {
+    return { success: false, error: "Estado de revisión no permitido." };
+  }
   const supabase = await createClient();
   const authUser = await getAuthenticatedUser(supabase);
   if (!authUser) return { success: false, error: "Unauthorized" };
@@ -230,23 +235,23 @@ export async function updateArtifactStatusAction(
     return { success: false, error: "Artifact not found or inaccessible" };
   }
 
-  const { admin } = authorized;
-  const { error } = await admin
-    .from("artifacts")
-    .update({ state: status })
-    .eq("id", artifactId);
-
+  const { admin, artifact } = authorized;
+  let query = admin.from("artifacts").update({ state: status }).eq("id", artifactId);
+  query = artifact.organization_id ? query.eq("organization_id", artifact.organization_id) : query.is("organization_id", null);
+  if (expectedUpdatedAt) query = query.eq("updated_at", expectedUpdatedAt);
+  const { data, error } = await query.select("id, updated_at").maybeSingle();
   if (error) {
-    console.error("[ArtifactActions] Error updating artifact status:", error);
-    return { success: false, error: error.message };
+    return { success: false, error: artifactStatusErrorMessage(error),
+      requiresEvidence: status === "APPROVED" && error.message === "SOURCE_GENERATION_STALE" };
   }
-
-  return { success: true };
+  if (!data) return { success: false, error: "La Base cambió. Recarga y revisa la última versión antes de continuar." };
+  return { success: true, updatedAt: data.updated_at };
 }
 
 export async function regenerateArtifactAction(
   artifactId: string,
   feedback?: string,
+  expectedUpdatedAt?: string,
 ) {
   const supabase = await createClient();
   const authUser = await getAuthenticatedUser(supabase);
@@ -256,16 +261,17 @@ export async function regenerateArtifactAction(
   if (!activeOrgId) return { success: false, error: "No tienes permiso para editar cursos en esta organización." };
   const { data: artifact } = await supabase
     .from("artifacts")
-    .select("generation_metadata, state")
+    .select("generation_metadata, state, updated_at")
     .eq("id", artifactId)
     .eq("organization_id", activeOrgId)
     .single();
   if (!artifact) return { success: false, error: "Artifact not found" };
+  if (expectedUpdatedAt && expectedUpdatedAt !== artifact.updated_at) return { success: false, error: "La Base cambió. Recarga antes de regenerarla." };
   if (artifact.state === "GENERATING") return { success: false, error: "La generación ya está en curso." };
   const runId = randomUUID();
 
   const originalInput = artifact.generation_metadata?.original_input;
-  if (!originalInput) return { success: false, error: "Original input lost" };
+  if (!originalInput) return { success: false, error: "No se encontró la configuración original de la Base." };
   const originalMetadata = { ...artifact.generation_metadata };
   delete originalMetadata.base_queue;
 
@@ -290,10 +296,11 @@ export async function regenerateArtifactAction(
     })
     .eq("id", artifactId)
     .eq("state", artifact.state)
+    .eq("updated_at", artifact.updated_at)
     .eq("organization_id", activeOrgId)
     .select("id")
     .maybeSingle();
-  if (resetError) return { success: false, error: resetError.message };
+  if (resetError) return { success: false, error: artifactStatusErrorMessage(resetError) };
   if (!resetArtifact) return { success: false, error: "Otra solicitud ya inició la generación." };
 
   try {
@@ -335,9 +342,23 @@ export async function updateArtifactContentAction(
   updates: ArtifactContentUpdates,
   expectedUpdatedAt?: string,
 ) {
+  return persistBase(artifactId, updates, expectedUpdatedAt, false);
+}
+
+export async function revalidateBaseEvidenceAction(artifactId: string, expectedUpdatedAt: string) {
+  if (!expectedUpdatedAt || typeof expectedUpdatedAt !== "string") {
+    return { success: false, error: "Recarga la Base antes de comprobarla." };
+  }
+  return persistBase(artifactId, {}, expectedUpdatedAt, true);
+}
+
+async function persistBase(artifactId: string, updates: ArtifactContentUpdates, expectedUpdatedAt: string | undefined, evidenceOnly: boolean) {
   const supabase = await createClient();
   const authUser = await getAuthenticatedUser(supabase);
   if (!authUser) return { success: false, error: "Unauthorized" };
+  if (evidenceOnly && !await canReviewContent(authUser.userId)) {
+    return { success: false, error: "No tienes permiso para revisar esta Base." };
+  }
   const parsed = z.object({
     nombres: z.array(z.string().max(500)).max(20).optional(),
     objetivos: z.array(z.string().max(2000)).max(30).transform(normalizeBaseObjectives).optional(),
@@ -361,9 +382,9 @@ export async function updateArtifactContentAction(
       const { data: current, error } = await admin.from("artifacts")
         .select("nombres, objetivos, descripcion, state, updated_at, generation_metadata, source_evidence_id")
         .eq("id", artifactId).eq("organization_id", artifact.organization_id).maybeSingle();
-      if (error || !current || !current.source_evidence_id || current.state === "GENERATING") return { success: false, error: "Genera una Base documental antes de editarla." };
+      if (error || !current || (!evidenceOnly && !current.source_evidence_id) || current.state === "GENERATING" || (evidenceOnly && current.state === "APPROVED")) return { success: false, error: "Genera una Base documental antes de editarla." };
       if (expectedUpdatedAt && expectedUpdatedAt !== current.updated_at) return { success: false, error: "La Base cambió. Recarga antes de editarla." };
-      const candidate = { nombres: parsed.data.nombres ?? current.nombres, objetivos: parsed.data.objetivos ?? normalizeBaseObjectives(current.objetivos ?? []),
+      const candidate = { nombres: parsed.data.nombres ?? current.nombres, objetivos: evidenceOnly ? current.objetivos : parsed.data.objetivos ?? normalizeBaseObjectives(current.objetivos ?? []),
         descripcion: parsed.data.descripcion ? { ...current.descripcion, ...parsed.data.descripcion } : current.descripcion };
       if (JSON.stringify(candidate).length > SOURCE_GENERATION_LIMITS.outputCharacters) return { success: false, error: "El contenido editado supera el límite permitido." };
       const validation = validateArtifactBase(candidate);
@@ -374,20 +395,21 @@ export async function updateArtifactContentAction(
       const receipt = await attestCourseGeneration(admin, context, candidate, [model.model_name, model.fallback_model].filter((name): name is string => Boolean(name)), Date.now() + 25_000);
       if (!receipt) return { success: false, error: "No se confirmó el respaldo de la Base editada." };
       const updatedAt = new Date().toISOString();
-      const result = await admin.from("artifacts").update({ ...candidate, source_evidence_id: receipt,
+      const result = await admin.from("artifacts").update({ ...(evidenceOnly ? {} : candidate), source_evidence_id: receipt,
         validation_report: validation, generation_metadata: { ...current.generation_metadata, source_configuration_dirty: false, course_source_snapshot_id: context.snapshotId }, updated_at: updatedAt })
         .eq("id", artifactId).eq("organization_id", artifact.organization_id).eq("updated_at", current.updated_at).eq("state", current.state)
         .select("id, updated_at").maybeSingle();
       if (result.error || !result.data) return { success: false, error: "La Base o sus fuentes cambiaron durante la revisión. Recarga antes de guardar." };
-      await markDownstreamDirtyAction(artifactId, 1, "Idea Central");
+      if (!evidenceOnly) await markDownstreamDirtyAction(artifactId, 1, "Idea Central");
       return { success: true, updatedAt: result.data.updated_at, validation };
     }
+    if (evidenceOnly) return { success: false, error: "La configuración de fuentes cambió. Recarga la Base." };
     let query = authorized.admin.from("artifacts").update(parsed.data).eq("id", artifactId);
     query = authorized.artifact.organization_id ? query.eq("organization_id", authorized.artifact.organization_id) : query.is("organization_id", null);
-    const result = await query.select("id").maybeSingle();
+    const result = await query.select("id, updated_at").maybeSingle();
     if (result.error || !result.data) return { success: false, error: "No se pudo guardar el contenido. Actualiza antes de reintentar." };
     await markDownstreamDirtyAction(artifactId, 1, "Idea Central");
-    return { success: true };
+    return { success: true, updatedAt: result.data.updated_at };
   } catch (error) {
     return { success: false, error: error instanceof CourseSourceError ? error.baseMessage : "No se pudo guardar el contenido de forma segura. Actualiza antes de reintentar." };
   }

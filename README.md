@@ -1,6 +1,6 @@
 # SofLIA Architect
 
-> Plataforma multi-tenant de ingenieria instruccional con IA.
+> Plataforma multiempresa de ingeniería instruccional con IA. El repositorio `courseforge` también se conoce como CourseGen.
 
 El [arnés de desarrollo](docs/architecture/development-harness.md) organiza el
 trabajo asistido por agentes. Lee [AGENTS.md](AGENTS.md), la
@@ -11,13 +11,21 @@ herramienta apuntan a esas fuentes; el estado de cambios vive en OpenSpec.
 La [auditoría de deuda técnica](TECHNICAL_DEBT_AUDIT.md) registra la línea base,
 la cobertura efectiva, los hallazgos priorizados y las verificaciones pendientes.
 
-SofLIA Architect crea cursos completos a partir de una idea o de un paquete SCORM: investiga, estructura, planifica, cura fuentes, genera materiales, produce assets visuales, ensambla videos con Remotion y publica el resultado hacia SofLIA.
+SofLIA Architect crea cursos a partir de una idea, documentos propios o un paquete SCORM. Permite estructurar el temario, desarrollar el plan instruccional, curar fuentes, generar materiales y producir recursos audiovisuales. Los cursos se entregan a SofLIA Academy. En los talleres híbridos, Academy gestiona la revisión y la programación, y Hub ejecuta las sesiones en directo.
 
 El producto es un flujo operativo con aprobaciones humanas, contratos de datos versionados, configuracion por organizacion, importacion de assets externos, monitoreo de consumo de IA y una capa de produccion audiovisual (editor de composicion, HeyGen, slides, efectos de sonido y procesamiento de audio).
 
 Las [fuentes documentales propias](docs/architecture/course-owned-document-sources.md) incorporan borradores sin IA, recepción privada, extracción, historial, conciliación y revisión curricular. La fase 4 integra contexto documental en Base, Temario, Plan, Materiales y sesiones, con snapshots, comprobación de respaldo/citas y guardas de vigencia en generación, producción y publicación. Los cursos históricos conservan su flujo. La implementación está preparada localmente: requiere aplicar las cinco migraciones, desplegar coordinadamente y completar la aceptación operativa; todavía no se acredita operación en producción.
 
 El código incorpora autoría sincrónica e híbrida bajo habilitación explícita, desactivada por defecto: agenda, plan y materiales por sesión dentro de las ocho etapas, con modelos/prompts configurables y entrega HTML imprimible desde Engine. Requiere migración y piloto autorizado; no se presenta como capacidad ya desplegada. Ver [operación y límites](docs/operations/synchronous-hybrid-courses.md).
+
+## Cambios recientes
+
+- **Respaldo documental de la Base.** Cuando la evidencia deja de estar vigente, el revisor puede usar **Comprobar respaldo** para contrastar los textos guardados con las fuentes actuales. Si la revisión es favorable, puede aprobar la Base en una acción posterior. [Fuentes documentales propias](docs/architecture/course-owned-document-sources.md#comprobar-el-respaldo-de-fase-1).
+- **Vista previa externa.** El revisor puede compartir una copia de las lecciones y sesiones que marque en el temario y las agendas. El enlace permite consultar la copia sin cuenta, caduca a los siete días y puede revocarse o reemplazarse. La puesta en servicio requiere la migración correspondiente. [Vista previa externa del curso](docs/architecture/course-review-links.md).
+- **Talleres híbridos.** La entrega envía el recorrido, las lecciones de Academy y la preparación de Hub para revisión en Academy. La recepción confirma que la revisión privada está disponible. La puesta en servicio requiere la configuración y la aceptación coordinadas de los tres componentes. [Puente híbrido Architect–Academy](docs/architecture/hybrid-publication-bridge.md).
+- **Producción.** Las diapositivas de lecciones y sesiones admiten iteraciones con fuentes documentales del curso. Si la iteración se interrumpe o el proveedor agota su saldo, se conserva la presentación anterior. El perfil guardado del curso se aplica al abrir Producción y Avatares, con presets de escenas de HeyGen por curso. [Iteración de diapositivas](openspec/specs/slide-iteration/spec.md) y [presets de escenas](openspec/specs/heygen-scene-presets/spec.md).
+- **Plan de Academy.** El formulario permanece visible durante la generación y permite volver a consultar el estado tras un error de lectura. Si un módulo carece de respaldo documental, la generación admite hasta dos correcciones antes de volver a la revisión editorial. [Seguimiento del plan de Academy](docs/architecture/course-owned-document-sources.md#seguimiento-del-plan-de-academy).
 
 ## Tabla De Contenidos
 
@@ -88,6 +96,9 @@ Dominios en `apps/web/src/domains`:
 
 - `admin-dashboard`
 - `artifacts`
+- `course-sources`
+- `course-delivery`
+- `course-review`
 - `syllabus`
 - `plan`
 - `curation`
@@ -120,6 +131,7 @@ npm run typecheck
 npm run verify
 npm run db:migrations:check
 npm run docs:audit
+npm run docs:check
 npm run compliance:verify
 npm run dev:legacy-api
 npm run start:audio-worker --workspace=apps/api

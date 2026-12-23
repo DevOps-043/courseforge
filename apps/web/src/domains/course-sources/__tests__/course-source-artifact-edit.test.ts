@@ -6,10 +6,11 @@ import { CourseSourceError } from "../course-source-error";
 import { canRetryUnclaimedDocumentaryBase } from "../course-source-base-progress";
 import { SOURCE_GENERATION_LIMITS } from "../course-source-generation";
 import { BASE_OBJECTIVE_LIMITS, normalizeBaseObjectives, validateArtifactBase } from "../../artifacts/lib/artifact-base-validation";
+import * as statusError from "../../artifacts/lib/artifact-status-error";
 const course = "10000000-0000-4000-8000-000000000001";
 const updatedAt = "2026-01-01T00:00:00.000Z";
 const currentBase = { nombres: ["Curso inicial", "Curso alternativo", "Curso práctico"], objetivos: ["Aplicar el manual", "Analizar los criterios", "Describir el proceso"], descripcion: { texto: "Descripción suficientemente extensa para el curso documental.", resumen: null } };
-function fixture(documentary = false, authorized = true, reject = false, stale = false) {
+function fixture(documentary = false, authorized = true, reject = false, stale = false, escalated = false, statusErrorCode = "") {
   const writes: Record<string, unknown>[] = [];
   const filters: Record<string, unknown> = {};
   let selection = "";
@@ -29,12 +30,14 @@ function fixture(documentary = false, authorized = true, reject = false, stale =
       return query;
     },
     select: (columns: string) => { selection = columns; return query; },
-    maybeSingle: async () => ({ data: selection.includes("source_evidence_id") ? { ...currentBase, state: "APPROVED", updated_at: updatedAt, generation_metadata: {}, source_evidence_id: course } : stale && documentary ? null : { id: course, updated_at: updatedAt }, error: null }),
+    maybeSingle: async () => statusErrorCode ? { data: null, error: { message: statusErrorCode } } : ({ data: selection.includes("source_evidence_id") ? { ...currentBase, state: escalated ? "ESCALATED" : "APPROVED", updated_at: updatedAt, generation_metadata: {}, source_evidence_id: escalated ? null : course } : stale && documentary ? null : { id: course, updated_at: updatedAt }, error: null }),
     single: async () => ({ data: { state: "GENERATING", generation_metadata: {
       run_id: course, started_at: "2026-01-01T00:00:00.000Z", base_queue: { invocations: 0 },
     } }, error: null }),
   };
   const action = load<{
+    revalidateBaseEvidenceAction: (id: string, version: string) => Promise<{ success: boolean; error?: string }>;
+    updateArtifactStatusAction: (id: string, status: string, version: string) => Promise<{ success: boolean; error?: string; requiresEvidence?: boolean }>;
     getArtifactGenerationSnapshotAction: (id: string) => Promise<{
       success: boolean; artifact?: { can_retry_documentary_base: boolean };
     }>;
@@ -59,9 +62,10 @@ function fixture(documentary = false, authorized = true, reject = false, stale =
         },
       }),
     },
-    "@/utils/auth/session": {},
+    "@/utils/auth/platform-role": { CANONICAL_PLATFORM_ROLES: [] },
     "@/lib/server/tenant-context": {},
     "@/lib/server/artifact-action-auth": {
+      canReviewContent: async () => true,
       getAuthenticatedUser: async () => ({ userId: course }),
       getAuthorizedArtifactAdmin: async () =>
         authorized
@@ -101,6 +105,7 @@ function fixture(documentary = false, authorized = true, reject = false, stale =
     },
     "@/lib/server/model-settings": { getPipelineModelSettings: async () => ({ model_name: "principal", fallback_model: "respaldo" }) },
     "../lib/artifact-base-validation": { BASE_OBJECTIVE_LIMITS, normalizeBaseObjectives, validateArtifactBase },
+    "../lib/artifact-status-error": statusError,
   });
   return { action, writes, reviews, filters, dirty: () => dirty, selection: () => selection };
 }
@@ -217,3 +222,49 @@ for (const documentary of [false, true]) {
     }
   });
 }
+
+test("comprobar respaldo conserva los textos y no aprueba ni invalida fases posteriores", async () => {
+  const current = fixture(true, true, false, false, true);
+  assert.equal((await current.action.revalidateBaseEvidenceAction(course, updatedAt)).success, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(current.reviews)), [currentBase]);
+  assert.deepEqual(Object.keys(current.writes[0]).sort(), ["generation_metadata", "source_evidence_id", "updated_at", "validation_report"]);
+  assert.equal(current.dirty(), 0);
+  assert.equal(current.filters.state, "ESCALATED");
+  assert.equal(current.filters.organization_id, course);
+  assert.equal(current.filters.updated_at, updatedAt);
+});
+
+test("no emite respaldo sin autorización, con cambios, sin documentos o ante rechazo", async () => {
+  for (const current of [fixture(true, false), fixture(true), fixture(false), fixture(true, true, true, false, true)]) {
+    assert.equal((await current.action.revalidateBaseEvidenceAction(course, updatedAt)).success, false);
+    assert.equal(current.writes.length, 0);
+  }
+  const changed = fixture(true, true, false, false, true);
+  assert.equal((await changed.action.revalidateBaseEvidenceAction(course, "anterior")).success, false);
+  assert.equal(changed.reviews.length, 0);
+});
+
+test("aprobar exige una fila actualizada en la versión y organización esperadas", async () => {
+  const current = fixture(true, true, false, true);
+  assert.equal((await current.action.updateArtifactStatusAction(course, "APPROVED", updatedAt)).success, false);
+  assert.equal(current.filters.updated_at, updatedAt);
+  assert.equal(current.filters.organization_id, course);
+  assert.doesNotMatch(statusError.artifactStatusErrorMessage({ message: "dato reservado" }), /reservado/);
+  assert.match(statusError.artifactStatusErrorMessage({ message: "SOURCE_GENERATION_STALE" }), /Comprueba/);
+});
+
+test("solo ofrece comprobar respaldo ante una aprobación con evidencia obsoleta", async () => {
+  const current = fixture(true, true, false, false, false, "SOURCE_GENERATION_STALE");
+  const approval = await current.action.updateArtifactStatusAction(course, "APPROVED", updatedAt);
+  assert.equal(approval.success, false);
+  assert.equal(approval.requiresEvidence, true);
+  const rejected = await current.action.updateArtifactStatusAction(course, "REJECTED", updatedAt);
+  assert.equal(rejected.requiresEvidence, false);
+  const other = fixture(true, true, false, false, false, "SOURCE_REVIEW_REQUIRED");
+  const missing = await other.action.updateArtifactStatusAction(course, "APPROVED", updatedAt);
+  assert.equal(missing.requiresEvidence, false);
+  assert.match(missing.error!, /política de fuentes/);
+  const denied = fixture(true, false);
+  assert.equal((await denied.action.revalidateBaseEvidenceAction(course, updatedAt)).success, false);
+  assert.equal(denied.reviews.length, 0);
+});

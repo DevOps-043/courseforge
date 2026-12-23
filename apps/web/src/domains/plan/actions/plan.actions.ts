@@ -56,6 +56,7 @@ export async function generateInstructionalPlanAction(
 
   const { admin } = authorized;
   let reservedIteration: number | undefined;
+  let reserved = false;
 
   try {
     const academy = await readAcademyScope(admin, artifactId, authorized.artifact.organization_id || undefined);
@@ -102,6 +103,7 @@ export async function generateInstructionalPlanAction(
           updated_at: new Date().toISOString(),
         })
         .eq("id", currentPlan.id)
+        .eq("state", currentPlan.state)
         .eq("iteration_count", currentPlan.iteration_count || 0)
         .select("id")
         .maybeSingle();
@@ -142,6 +144,7 @@ export async function generateInstructionalPlanAction(
       }
     }
 
+    reserved = true;
     await callBackgroundFunctionJson(
       "instructional-plan-background",
       {
@@ -162,7 +165,7 @@ export async function generateInstructionalPlanAction(
     return { success: true };
   } catch (error: unknown) {
     console.error("[PlanActions] Generation trigger error:", error);
-    if (reservedIteration !== undefined) {
+    if (reserved && reservedIteration !== undefined) {
       const errorMessage = getErrorMessage(error).slice(0, 500);
       await admin
         .from("instructional_plans")
@@ -177,6 +180,7 @@ export async function generateInstructionalPlanAction(
           updated_at: new Date().toISOString(),
         })
         .eq("artifact_id", artifactId)
+        .eq("state", "STEP_PROCESSING")
         .eq("iteration_count", reservedIteration);
     }
     return { success: false, error: getErrorMessage(error) };
