@@ -27,10 +27,11 @@ import {
   BRollClipsSection,
   AvatarVideoSection,
 } from "./ProductionStructuredAssetSections";
+import type { SlideTemplateLibraryItem } from "@/domains/production/slides/slide-template-library.actions";
 import {
-  getSlideTemplatePackagesAction,
-  type SlideTemplateLibraryItem,
-} from "@/domains/production/slides/slide-template-library.actions";
+  loadSlideTemplateLibrary,
+  usableSlideTemplates,
+} from "@/domains/production/slides/components/slide-template-library.client";
 import { ProductionMediaPreview } from "./ProductionMediaPreview";
 import { MaterialDownloadsPanel } from "./MaterialDownloadsPanel";
 
@@ -60,30 +61,6 @@ const VIDEO_SECTION_TYPES = new Set([
   "VIDEO_DEMO",
   "VIDEO_GUIDE",
 ]);
-
-let slideTemplateLibraryCache: SlideTemplateLibraryItem[] | null = null;
-let slideTemplateLibraryRequest: Promise<SlideTemplateLibraryItem[]> | null = null;
-
-async function loadSlideTemplateLibrary() {
-  if (slideTemplateLibraryCache) {
-    return slideTemplateLibraryCache;
-  }
-
-  slideTemplateLibraryRequest ||= getSlideTemplatePackagesAction()
-    .then((response) => {
-      if (!response.success) {
-        throw new Error(response.error || "No se pudieron cargar las plantillas de slides");
-      }
-      slideTemplateLibraryCache = response.slideTemplates || [];
-      return slideTemplateLibraryCache;
-    })
-    .catch((error) => {
-      slideTemplateLibraryRequest = null;
-      throw error;
-    });
-
-  return slideTemplateLibraryRequest;
-}
 
 export function ProductionAssetCard({
   productionProfile,
@@ -221,7 +198,7 @@ export function ProductionAssetCard({
   const [templateChoice, setTemplateChoice] = useState<{ base: string | null; value: string | null }>();
   const selectedSlideTemplateRunId = templateChoice?.base === templateDefault ? templateChoice.value : templateDefault;
   const availableSlideTemplates = useMemo(
-    () => slideTemplates.filter((template) => template.status === "PACKAGED" && template.bundle_storage_path),
+    () => usableSlideTemplates(slideTemplates),
     [slideTemplates],
   );
 

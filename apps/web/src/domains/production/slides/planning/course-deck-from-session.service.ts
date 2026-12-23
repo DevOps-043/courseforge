@@ -9,7 +9,7 @@ export interface SessionDeckSource {
   slides: ReadonlyArray<{ title: string; points: string[]; sourceRefs: string[] }>;
 }
 
-const sessionDeckSchema = courseDeckSpecSchema.omit({ materialComponentId: true }).extend({
+export const sessionDeckSchema = courseDeckSpecSchema.omit({ materialComponentId: true }).extend({
   sessionId: z.uuid(), slides: z.array(courseSlideSpecSchema).min(1).max(400),
 });
 

@@ -1,6 +1,5 @@
 import { authorizationUnavailableResponse } from "@/lib/server/authorization-unavailable-response";
 import { createHash, randomUUID } from "node:crypto";
-import { normalizeImportedSlideDesign } from "@/domains/production/slides/import/imported-slide-design.service";
 import { detachedImportedDesign, hydrateImportedDesignForOrganization } from "@/domains/production/slides/import/imported-slide-bundle-assets.server";
 import { z } from "zod";
 import { createClient } from "@/utils/supabase/server";
@@ -54,7 +53,7 @@ import { API_ERROR_CODE, parseJsonRequest } from "@/lib/server/api-contract";
 import { apiErrorResponse, apiSuccessResponse } from "@/lib/server/api-response";
 import { createOperationalLogger, resolveCorrelationId } from "@/lib/server/operational-logger";
 import { ORGANIZATION_FONT_TABLE } from "@/domains/production/fonts/organization-font.types";
-import { googleFontNativePinSchema } from "@/domains/production/fonts/google-font-native-face.contract";
+import { applySlideTemplateToDeck, resolveSlideTemplateDesignSystem } from "@/domains/production/slides/templates/slide-template-design-system.server";
 import { assertCourseDeckEditorialFontReady } from "@/domains/production/slides/generation/course-deck-editorial-fonts.server";
 
 export const runtime = "nodejs";
@@ -156,93 +155,6 @@ function canReusePreparedDeckSpec(params: {
   }
 
   return Boolean(getPreparedDeckSpec(params.assets, params.componentId));
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : null;
-}
-
-async function resolveSlideTemplateDesignSystem(params: {
-  admin: NonNullable<Awaited<ReturnType<typeof getAuthorizedMaterialComponentAdmin>>>["admin"];
-  organizationId: string;
-  slideTemplateRunId?: string;
-}) {
-  if (!params.slideTemplateRunId) return null;
-
-  const { data: run, error } = await params.admin
-    .from("soflia_bundle_generation_runs")
-    .select("id, organization_id, spec_id, status, bundle_storage_path, validation_report")
-    .eq("id", params.slideTemplateRunId)
-    .eq("organization_id", params.organizationId)
-    .maybeSingle();
-
-  if (error) throw error;
-  if (!run) {
-    throw new Error("Plantilla de slides no encontrada para esta organizacion.");
-  }
-  if (run.status !== "PACKAGED" || !run.bundle_storage_path) {
-    throw new Error("La plantilla seleccionada aun no esta lista para generar slides.");
-  }
-
-  const validationInfo = asRecord(asRecord(run.validation_report)?.info);
-  if (validationInfo?.artifactKind && validationInfo.artifactKind !== "slide_template") {
-    throw new Error("La plantilla seleccionada no es una plantilla HTML de slides.");
-  }
-
-  const { data: specRow, error: specError } = await params.admin
-    .from("soflia_bundle_specs")
-    .select("spec_json")
-    .eq("id", run.spec_id)
-    .eq("organization_id", params.organizationId)
-    .maybeSingle();
-
-  if (specError) throw specError;
-  const spec = asRecord(specRow?.spec_json);
-  if (spec?.artifactKind !== "slide_template") {
-    throw new Error("La spec de la plantilla seleccionada no es valida para slides HTML.");
-  }
-
-  const blueprint = asRecord(spec.templateBlueprint);
-  const designTokens = asRecord(blueprint?.designTokens);
-  const modifiers = asRecord(blueprint?.modifiers);
-  const visualSlots = Object.fromEntries(
-    (Array.isArray(blueprint?.layouts) ? blueprint.layouts : [])
-      .flatMap((rawLayout) => {
-        const layout = asRecord(rawLayout);
-        return layout && typeof layout.id === "string" && Array.isArray(layout.imageSlots)
-          ? [[layout.id, layout.imageSlots]]
-          : [];
-      }),
-  );
-
-  return {
-    importedDesign: spec.importedDesign ? await hydrateImportedDesignForOrganization(normalizeImportedSlideDesign(spec.importedDesign), params) : undefined,
-    accent: typeof designTokens?.accent === "string" ? designTokens.accent : undefined,
-    accent2: typeof designTokens?.accent2 === "string" ? designTokens.accent2 : undefined,
-    background: typeof designTokens?.background === "string" ? designTokens.background : undefined,
-    fontPairing: typeof modifiers?.fontPairing === "string" ? modifiers.fontPairing : undefined,
-    font: asRecord(modifiers?.font) && typeof asRecord(modifiers?.font)?.family === "string"
-      ? {
-          family: asRecord(modifiers?.font)?.family as string,
-          fontAssetId: typeof asRecord(modifiers?.font)?.fontAssetId === "string" ? asRecord(modifiers?.font)?.fontAssetId as string : undefined,
-          googleNativePin: asRecord(modifiers?.font)?.googleNativePin !== undefined
-            ? googleFontNativePinSchema.parse(asRecord(modifiers?.font)?.googleNativePin) : undefined,
-          source: asRecord(modifiers?.font)?.source === "uploaded" ? "uploaded" as const : "google" as const,
-          cssUrl: typeof asRecord(modifiers?.font)?.cssUrl === "string" ? asRecord(modifiers?.font)?.cssUrl as string : undefined,
-        }
-      : undefined,
-    muted: typeof designTokens?.muted === "string" ? designTokens.muted : undefined,
-    selectedSlideTemplateRunId: run.id as string,
-    surface: typeof designTokens?.surface === "string" ? designTokens.surface : undefined,
-    text: typeof designTokens?.text === "string" ? designTokens.text : undefined,
-    title: typeof spec.title === "string" ? spec.title : null,
-    visualSlots: Object.keys(visualSlots).length > 0 ? visualSlots : undefined,
-    visualStyleGuide: typeof blueprint?.visualStyleGuide === "string"
-      ? blueprint.visualStyleGuide
-      : undefined,
-  };
 }
 
 async function resolveDeckFontForRender(params: {
@@ -623,31 +535,9 @@ export async function runSlideDeckGeneration(params: {
               `El deck produjo ${generatedDeckSpec.slides.length} diapositivas; el contrato requiere al menos ${context.videoDurationContract.minimumSlideCount}.`,
             );
           }
-          const deckSpecWithTemplateCandidate = selectedSlideTemplate
-            ? courseDeckSpecSchema.parse({
-                ...generatedDeckSpec,
-                importedDesign: selectedSlideTemplate.importedDesign,
-                slides: selectedSlideTemplate.importedDesign
-                  ? generatedDeckSpec.slides.map(slide => ({ ...slide, visualAssets: undefined })) : generatedDeckSpec.slides,
-                appearance: input.appearance,
-                designSystem: {
-                  ...generatedDeckSpec.designSystem,
-                  accent: selectedSlideTemplate.accent || generatedDeckSpec.designSystem.accent,
-                  accent2: selectedSlideTemplate.accent2 || generatedDeckSpec.designSystem.accent2,
-                  background: selectedSlideTemplate.background || generatedDeckSpec.designSystem.background,
-                  fontPairing: selectedSlideTemplate.fontPairing || generatedDeckSpec.designSystem.fontPairing,
-                  font: selectedSlideTemplate.font || generatedDeckSpec.designSystem.font,
-                  muted: selectedSlideTemplate.muted || generatedDeckSpec.designSystem.muted,
-                  surface: selectedSlideTemplate.surface || generatedDeckSpec.designSystem.surface,
-                  text: selectedSlideTemplate.text || generatedDeckSpec.designSystem.text,
-                  visualSlots: selectedSlideTemplate.visualSlots || generatedDeckSpec.designSystem.visualSlots,
-                  visualStyleGuide: selectedSlideTemplate.visualStyleGuide || generatedDeckSpec.designSystem.visualStyleGuide,
-                },
-              })
-            : courseDeckSpecSchema.parse({
-                ...generatedDeckSpec,
-                appearance: input.appearance,
-              });
+          const deckSpecWithTemplateCandidate = courseDeckSpecSchema.parse(
+            applySlideTemplateToDeck(generatedDeckSpec, selectedSlideTemplate, input.appearance),
+          );
           return resolveDeckFontForRender({
             admin: authorizedComponent.admin,
             deckSpec: deckSpecWithTemplateCandidate,

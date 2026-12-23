@@ -9,6 +9,11 @@ import type {
 
 const MAX_BACKGROUND_ASSETS_PER_DECK = 3;
 const MAX_SUPPORTING_ASSETS_PER_DECK = 4;
+// Las sesiones síncronas usan tipos en español, visibles como kicker del deck.
+const SUPPORTING_SLIDE_TYPES = new Set(["concept", "explanation", "worked_example", "exercise", "concepto", "ejemplo", "ejercicio"]);
+
+/** Subconjunto común a decks de componente (Academy) y de sesión (Hub). */
+export type VisualPlannableDeck = Pick<CourseDeckSpec, "designSystem" | "importedDesign" | "slides" | "sourceSnapshot">;
 
 const GENERIC_SLOTS: Record<string, CourseVisualAssetSlot[]> = {
   center: [{
@@ -51,7 +56,7 @@ function assetId(slideId: string, purpose: CourseVisualAssetPurpose, prompt: str
   return `${slideId}-${purpose}-${promptHash(prompt).slice(0, 16)}`;
 }
 
-function slotsForSlide(deck: CourseDeckSpec, slide: CourseSlideSpec) {
+function slotsForSlide(deck: VisualPlannableDeck, slide: CourseSlideSpec) {
   if (deck.importedDesign) return [];
   const layout = slide.renderHints?.layout;
   if (!layout) return [];
@@ -59,7 +64,7 @@ function slotsForSlide(deck: CourseDeckSpec, slide: CourseSlideSpec) {
 }
 
 function slotForPurpose(
-  deck: CourseDeckSpec,
+  deck: VisualPlannableDeck,
   slide: CourseSlideSpec,
   purpose: CourseVisualAssetPurpose,
 ) {
@@ -85,7 +90,7 @@ function isBackgroundCandidate(slide: CourseSlideSpec) {
 function isSupportingCandidate(slide: CourseSlideSpec) {
   if (slide.chart || slide.type === "data_explainer") return false;
   if (externalSourceRefs(slide).length === 0) return false;
-  if (!["concept", "explanation", "worked_example", "exercise"].includes(slide.type)) return false;
+  if (!SUPPORTING_SLIDE_TYPES.has(slide.type)) return false;
   return slide.renderHints?.layout === "split" || slide.renderHints?.layout === "split_reverse";
 }
 
@@ -97,7 +102,7 @@ function visualAssetsForSlide(slide: CourseSlideSpec) {
   return slide.visualAssets || { background: null, supporting: null };
 }
 
-function buildBackgroundAsset(deck: CourseDeckSpec, slide: CourseSlideSpec, slot: CourseVisualAssetSlot): CourseVisualAsset {
+function buildBackgroundAsset(deck: VisualPlannableDeck, slide: CourseSlideSpec, slot: CourseVisualAssetSlot): CourseVisualAsset {
   const styleGuide = compactText(deck.designSystem.visualStyleGuide) ||
     "Editorial educational visual, refined abstract forms, restrained palette and calm contrast.";
   const theme = truncate(compactText(deck.sourceSnapshot.title) || slide.title, 180);
@@ -122,7 +127,7 @@ function buildBackgroundAsset(deck: CourseDeckSpec, slide: CourseSlideSpec, slot
   };
 }
 
-function buildSupportingAsset(deck: CourseDeckSpec, slide: CourseSlideSpec, slot: CourseVisualAssetSlot): CourseVisualAsset {
+function buildSupportingAsset(deck: VisualPlannableDeck, slide: CourseSlideSpec, slot: CourseVisualAssetSlot): CourseVisualAsset {
   const styleGuide = compactText(deck.designSystem.visualStyleGuide) ||
     "Editorial educational visual, polished and realistic, with a restrained corporate palette.";
   const educationalContext = truncate([
@@ -152,7 +157,7 @@ function buildSupportingAsset(deck: CourseDeckSpec, slide: CourseSlideSpec, slot
   };
 }
 
-function planBackgrounds(deck: CourseDeckSpec, forceRegenerate: boolean) {
+function planBackgrounds(deck: VisualPlannableDeck, forceRegenerate: boolean) {
   let plannedCount = 0;
   return deck.slides.map((slide) => {
     if (!forceRegenerate && hasReadyAsset(visualAssetsForSlide(slide).background)) return slide;
@@ -171,7 +176,7 @@ function planBackgrounds(deck: CourseDeckSpec, forceRegenerate: boolean) {
   });
 }
 
-function planSupportingVisuals(deck: CourseDeckSpec, forceRegenerate: boolean) {
+function planSupportingVisuals(deck: VisualPlannableDeck, forceRegenerate: boolean) {
   let plannedCount = 0;
   return deck.slides.map((slide) => {
     if (!forceRegenerate && hasReadyAsset(visualAssetsForSlide(slide).supporting)) return slide;
@@ -194,10 +199,10 @@ function planSupportingVisuals(deck: CourseDeckSpec, forceRegenerate: boolean) {
  * Backgrounds intentionally use only deck/template data. Supporting visuals use
  * source-backed slide content and must run only after the visible copy is ready.
  */
-export function planDeckVisualAssets(params: {
-  deckSpec: CourseDeckSpec;
+export function planDeckVisualAssets<T extends VisualPlannableDeck>(params: {
+  deckSpec: T;
   forceRegenerate?: boolean;
-}): CourseDeckSpec {
+}): T {
   if (params.deckSpec.importedDesign) return { ...params.deckSpec, slides: params.deckSpec.slides.map(slide => ({ ...slide, visualAssets: undefined })) };
   const forceRegenerate = Boolean(params.forceRegenerate);
   const withBackgrounds = {
@@ -211,7 +216,7 @@ export function planDeckVisualAssets(params: {
   };
 }
 
-export function visualAssetPlanSummary(deckSpec: CourseDeckSpec) {
+export function visualAssetPlanSummary(deckSpec: Pick<CourseDeckSpec, "slides">) {
   const assets = deckSpec.slides.flatMap((slide) => [
     visualAssetsForSlide(slide).background,
     visualAssetsForSlide(slide).supporting,

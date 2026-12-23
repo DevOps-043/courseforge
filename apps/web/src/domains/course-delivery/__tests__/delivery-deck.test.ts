@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { load } from "cheerio";
 import { documentFixture } from "./delivery-documents.fixture";
-import { buildSessionDeck, sessionDeckIdentity } from "../services/delivery-deck";
+import { buildSessionDeck, sessionDeckIdentity, SESSION_DECK_VERSION } from "../services/delivery-deck";
 import type { CourseSlideSpec } from "../../production/slides/specs/course-deck.schema";
 
 function slideText(slide: CourseSlideSpec) {
@@ -75,7 +75,7 @@ test("regresión de staging: la diapositiva 7 no deja aislado su tercer punto", 
   const result = await buildSessionDeck(workspace, id);
   assert.equal(result.qa.status, "PASS", JSON.stringify(result.qa.findings));
   assert.equal(result.deck.slides.map(slideText).join(" "), material.slides[0].points.join(" "));
-  assert.equal(result.version, "session-deck-v4");
+  assert.equal(result.version, SESSION_DECK_VERSION);
 });
 
 test("conserva el denominador en la oración de la misma lámina cuando cabe", async () => {
