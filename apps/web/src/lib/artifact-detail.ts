@@ -68,6 +68,7 @@ const ARTIFACT_DETAIL_SELECT = `
   organization_id,
   course_id,
   created_at,
+  updated_at,
   descripcion,
   generation_metadata,
   idea_central,

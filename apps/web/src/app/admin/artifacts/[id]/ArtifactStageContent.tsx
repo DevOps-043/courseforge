@@ -47,6 +47,9 @@ interface ArtifactStageContentProps {
   feedback: string;
   isRegenerating: boolean;
   isSavingBaseContent: boolean;
+  reviewError: string;
+  needsEvidence: boolean;
+  onVerifyEvidence: () => Promise<void>;
   baseEditError: string | null;
   onApproveBase: () => Promise<void>;
   onCancelEdit: () => void;
@@ -82,6 +85,9 @@ export function ArtifactStageContent({
   feedback,
   isRegenerating,
   isSavingBaseContent,
+  reviewError,
+  needsEvidence,
+  onVerifyEvidence,
   baseEditError,
   onApproveBase,
   onCancelEdit,
@@ -134,6 +140,9 @@ export function ArtifactStageContent({
         reviewState={reviewState}
         isRegenerating={isRegenerating}
         isSavingBaseContent={isSavingBaseContent}
+        reviewError={reviewError}
+        needsEvidence={needsEvidence}
+        onVerifyEvidence={onVerifyEvidence}
         baseEditError={baseEditError}
         validation={validation}
         onSaveContent={onSaveContent}

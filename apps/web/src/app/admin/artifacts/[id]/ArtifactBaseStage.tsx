@@ -40,6 +40,9 @@ interface ArtifactBaseStageProps {
   reviewState: "pending" | "approved" | "rejected";
   isRegenerating: boolean;
   isSavingBaseContent?: boolean;
+  reviewError: string;
+  needsEvidence: boolean;
+  onVerifyEvidence: () => Promise<void>;
   baseEditError?: string | null;
   validation: ArtifactValidationReport;
   onSaveContent: () => Promise<void>;
@@ -65,6 +68,9 @@ export function ArtifactBaseStage({
   reviewState,
   isRegenerating,
   isSavingBaseContent = false,
+  reviewError,
+  needsEvidence,
+  onVerifyEvidence,
   baseEditError,
   validation,
   onSaveContent,
@@ -312,23 +318,32 @@ export function ArtifactBaseStage({
                 placeholder="Escribe tus comentarios o feedback para la IA..."
                 value={feedback}
                 onChange={(e) => setFeedback(e.target.value)}
-                disabled={reviewState === "approved" || isRegenerating}
+                disabled={reviewState === "approved" || isRegenerating || isSavingBaseContent}
               />
 
-              {reviewState === "pending" && artifact.state === "ESCALATED" && (
-                <div role="status" className="mt-4 flex flex-col gap-3 rounded-xl bg-amber-500/10 p-4 text-sm text-gray-800 dark:text-gray-100 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="leading-relaxed">
-                    Esta Base quedó escalada. Si aprobarla indica que falta respaldo de tus documentos, vuelve a generarla:
-                    se usan tus documentos y los comentarios que escribas arriba.
-                  </p>
-                  <button
-                    onClick={onRegenerate}
-                    disabled={isRegenerating || Boolean(editingSection) || isSavingBaseContent}
-                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--engine-action)] px-4 py-2.5 font-semibold text-[var(--engine-on-action)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <RotateCw size={16} className={isRegenerating ? "animate-spin" : undefined} aria-hidden="true" />
-                    {isRegenerating ? "Regenerando…" : "Regenerar Base"}
-                  </button>
+              {reviewError && (
+                <p role="alert" className="mt-4 rounded-xl border border-red-400/40 bg-red-500/10 p-4 text-sm text-red-800 dark:text-red-200">
+                  {reviewError}
+                </p>
+              )}
+              {reviewState === "pending" && (needsEvidence || artifact.state === "ESCALATED") && (
+                <div className="mt-4 space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
+                  <p>{needsEvidence
+                    ? "La comprobación usa IA para contrastar la Base con tus documentos. Conserva el texto y deja la aprobación en tus manos."
+                    : "Revisa los nombres, objetivos y descripción antes de aprobar. Puedes regenerarlos con los comentarios de arriba."}</p>
+                  <div className="flex flex-wrap gap-3">
+                    {needsEvidence && <button type="button" onClick={onVerifyEvidence}
+                      disabled={isRegenerating || Boolean(editingSection) || isSavingBaseContent}
+                      className="rounded-xl bg-[var(--engine-action)] px-4 py-2 font-semibold text-[var(--engine-on-action)] disabled:opacity-50">
+                      Comprobar respaldo
+                    </button>}
+                    <button type="button" onClick={onRegenerate}
+                      disabled={isRegenerating || Boolean(editingSection) || isSavingBaseContent}
+                      className="inline-flex items-center gap-2 rounded-xl border border-current px-4 py-2 font-semibold disabled:opacity-50">
+                      <RotateCw size={16} className={isRegenerating ? "animate-spin" : undefined} aria-hidden="true" />
+                      {isRegenerating ? "Regenerando…" : "Regenerar Base"}
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -337,14 +352,14 @@ export function ArtifactBaseStage({
                   <>
                     <button
                       onClick={onApprove}
-                      disabled={Boolean(editingSection) || isSavingBaseContent}
+                      disabled={isRegenerating || Boolean(editingSection) || isSavingBaseContent}
                       className="flex-1 bg-[var(--engine-accent)]/10 hover:bg-[var(--engine-accent)]/20 text-[var(--engine-accent)] border border-[var(--engine-accent)]/20 py-3 rounded-xl font-medium transition-all"
                     >
                       Aprobar Fase 1
                     </button>
                     <button
                       onClick={onReject}
-                      disabled={Boolean(editingSection) || isSavingBaseContent}
+                      disabled={isRegenerating || Boolean(editingSection) || isSavingBaseContent}
                       className="flex-1 bg-[#EF4444]/10 hover:bg-[#EF4444]/20 text-[#EF4444] border border-[#EF4444]/20 py-3 rounded-xl font-medium transition-all"
                     >
                       Rechazar Fase 1

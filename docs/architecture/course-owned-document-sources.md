@@ -276,3 +276,7 @@ La reversión operativa conserva datos y bloquea nuevas llamadas a estas rutas e
 - `npm run qa:course-sources`: navegador local con React/CSS reales, APIs sintéticas y solicitudes externas bloqueadas; captura escritorio y móvil oscuro, comprueba sustitución/historial, texto seguro y confirmación explícita de purga. No utiliza datos tenant ni acredita Storage desplegado.
 
 Diseño de las fases siguientes y criterios de aceptación: [OpenSpec](../../openspec/changes/course-owned-document-sources/tasks.md). La cobertura por contenido, citas y elección de política por curso se implementarán después de esta base.
+
+## Comprobar el respaldo de Fase 1
+
+Si la aprobación devuelve SOURCE_GENERATION_STALE, **Comprobar respaldo** solicita una revisión con IA sobre la Base almacenada y las fuentes actuales. Conserva nombres, objetivos y descripción. Un resultado favorable permite volver a pulsar **Aprobar Fase 1**. La comprobación exige permisos de revisión y una versión vigente. Si se detecta contenido sin respaldo, revisa el campo indicado y las fuentes antes de reintentar. **Regenerar Base** requiere confirmación porque reemplaza el contenido.

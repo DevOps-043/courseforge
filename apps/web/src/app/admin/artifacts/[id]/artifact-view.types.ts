@@ -74,6 +74,7 @@ export interface ArtifactViewRecord {
   courseId?: string | null;
   course_id?: string | null;
   created_at: string;
+  updated_at?: string;
   curation?: ArtifactStageRelation | null;
   descripcion?: ArtifactDescription | null;
   generation_metadata?: ArtifactGenerationMetadata | null;

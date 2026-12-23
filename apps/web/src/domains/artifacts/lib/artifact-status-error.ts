@@ -1,7 +1,7 @@
 // Excepciones de los guards documentales de public.artifacts (course_source_*).
 const STATUS_MESSAGES: Record<string, string> = {
   SOURCE_GENERATION_STALE:
-    "La Base no tiene respaldo vigente de tus documentos: su generación falló o las fuentes cambiaron después. Vuelve a generarla para poder aprobarla.",
+    "El respaldo documental de esta versión no está vigente. Comprueba la Base actual con las fuentes del curso antes de aprobarla.",
   SOURCE_REVIEW_REQUIRED: "Configura la política de fuentes y procesa al menos un documento antes de continuar.",
   SOURCE_CONTEXT_INTEGRATION_REQUIRED: "Integra el contexto documental del curso antes de continuar.",
 };
