@@ -1,6 +1,6 @@
 # Vista previa externa del curso
 
-En el detalle del curso, los perfiles de revisión pueden abrir **Compartir vista previa**, elegir Temario, Agendas o ambos y pulsar **Crear enlace**. El enlace se muestra al emitirlo. Copiarlo antes de cerrar el panel. **Ver copia** abre la vista del destinatario. Para recuperar un enlace perdido o actualizar los contenidos, seleccionar el mismo alcance y reemplazarlo. Cada alcance conserva un único enlace independiente.
+En el detalle del curso, los perfiles de revisión pueden abrir **Compartir vista previa**, elegir Temario, Agendas o ambos y marcar las lecciones o sesiones antes de pulsar **Crear enlace**. La casilla del módulo selecciona todas sus lecciones. La selección empieza vacía y el servidor descarta los elementos no marcados. Una sesión incluye sus propios objetivos, temas y evidencia. Si el contenido cambió, hay que abrir el panel y seleccionarlo de nuevo. El enlace se muestra al emitirlo. Copiarlo antes de cerrar el panel. **Ver copia** abre la vista del destinatario. Para recuperar un enlace perdido o actualizar los contenidos, seleccionar el mismo alcance y reemplazarlo. Cada alcance conserva un único enlace independiente.
 
 La copia refleja lo guardado al crearla. Si el temario ha cambiado hay que actualizar la agenda para compartirla. Cualquier persona con el enlace puede leerla sin cuenta y reenviarla. No contiene comentarios, acciones de edición ni acceso al resto del curso. Revisar el texto antes de distribuirlo, porque puede incluir datos confidenciales introducidos por el autor.
 

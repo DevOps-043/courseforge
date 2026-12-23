@@ -5,16 +5,16 @@ import { z } from "zod";
 import { resolveActiveTenantContext } from "@/lib/server/tenant-context";
 import { canReviewContent, getAuthorizedArtifactAdminForTenant, getServiceRoleClient } from "@/lib/server/artifact-action-auth";
 import { deliveryHash } from "../course-delivery/lib/delivery-hash";
-import { projectReview, snapshotSchema, type Scope } from "./review";
+import { projectReview, reviewChoices, selectedReview, selectionSchema, snapshotSchema, type Scope, type Selection } from "./review";
 
 const request = z.object({
   artifactId: z.uuid(), scope: z.enum(["syllabus", "agenda", "both"]),
-  operation: z.enum(["status", "create", "revoke"]),
+  operation: z.enum(["status", "choices", "create", "revoke"]),
 }).strict();
 const digest = (token: string) => createHash("sha256").update(token).digest("hex");
-type Result = { error: string } | { expires: string | null; token?: string };
+type Result = { error: string } | { expires: string | null; token?: string; choices?: ReturnType<typeof reviewChoices>; version?: string };
 
-export async function manageReview(artifactId: string, scope: Scope, operation: "status" | "create" | "revoke"): Promise<Result> {
+export async function manageReview(artifactId: string, scope: Scope, operation: "status" | "choices" | "create" | "revoke", selection?: Selection): Promise<Result> {
   if (!request.safeParse({ artifactId, scope, operation }).success) return { error: "Solicitud inválida." };
   try {
     const tenant = await resolveActiveTenantContext();
@@ -55,12 +55,19 @@ export async function manageReview(artifactId: string, scope: Scope, operation: 
     const title = Array.isArray(names) && typeof names[0] === "string" ? names[0] : "Curso";
     const view = projectReview(scope, title, modules, sessions);
     if (!view.success) return { error: "Completa y guarda el contenido seleccionado antes de compartirlo." };
+    const version = deliveryHash(view.data);
+    if (operation === "choices") return { expires: null, choices: reviewChoices(view.data), version };
+    const parsed = selectionSchema.safeParse(selection);
+    if (!parsed.success) return { error: "Selecciona el contenido que quieres compartir." };
+    if (parsed.data.version !== version) return { error: "El contenido cambió. Vuelve a abrir el panel y revisa tu selección." };
+    const snapshot = selectedReview(view.data, scope, parsed.data.keys);
+    if (!snapshot) return { error: "Selecciona al menos un elemento de cada sección que vas a compartir." };
     const token = randomBytes(32).toString("hex");
     const now = Date.now();
     const expires = new Date(now + 7 * 86400000).toISOString();
     const result = await admin.from(table).upsert({
       ...key, token_hash: digest(token), created_at: new Date(now).toISOString(),
-      expires_at: expires, snapshot: view.data,
+      expires_at: expires, snapshot,
     }, { onConflict: "artifact_id,organization_id,scope" });
     if (result.error) throw result.error;
     return { token, expires };

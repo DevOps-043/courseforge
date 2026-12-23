@@ -75,7 +75,11 @@ test("rechaza rol y curso ajenos antes de consultar el contenido", async () => {
 test("rotación, revocación, vencimiento y cambio de organización cierran la lectura", async () => {
   const f = fixture();
   async function create() {
-    const response = await f.manageReview(id, "both", "create");
+    const options = await f.manageReview(id, "both", "choices");
+    assert.ok("version" in options && options.version);
+    const response = await f.manageReview(id, "both", "create", {
+      version: options.version, keys: ["lesson-0-0", "session-0"],
+    });
     assert.ok("token" in response && response.token);
     assert.equal(JSON.stringify(f.row()).includes(response.token), false);
     return response.token;
@@ -94,4 +98,31 @@ test("rotación, revocación, vencimiento y cambio de organización cierran la l
   const fourth = await create();
   f.move();
   assert.equal(await f.readReview(fourth), null);
+});
+
+test("la copia solo incluye los elementos marcados y conserva su numeración", () => {
+  const result = review.projectReview("both", "Curso", [
+    { title: "Oculto", lessons: [{ title: "Oculta" }] },
+    { title: "Visible", lessons: [{ title: "Oculta" }, { title: "Elegida" }] },
+  ], [{ ...agenda[0], title: "Oculta" }, ...agenda]);
+  assert.ok(result.success);
+  const selected = review.selectedReview(result.data, "both", ["lesson-1-1", "session-1"]);
+  assert.ok(selected);
+  assert.doesNotMatch(JSON.stringify(selected), /Ocult/);
+  assert.equal(selected.modules?.[0].position, 2);
+  assert.equal(selected.modules?.[0].lessons[0].position, 2);
+  assert.equal(selected.agenda?.[0].position, 2);
+  assert.equal(review.selectedReview(result.data, "both", ["session-1"]), null);
+  assert.equal(review.selectedReview(result.data, "both", ["lesson-1-1", "session-77"]), null);
+});
+
+test("sin selección explícita o con una versión antigua no se publica nada", async () => {
+  const f = fixture();
+  assert.ok("error" in await f.manageReview(id, "syllabus", "create"));
+  const keys = ["lesson-0-0"];
+  assert.ok("error" in await f.manageReview(id, "syllabus", "create", { version: "0".repeat(64), keys }));
+  const options = await f.manageReview(id, "syllabus", "choices");
+  assert.ok("version" in options && options.version);
+  assert.ok("error" in await f.manageReview(id, "syllabus", "create", { version: options.version, keys: [] }));
+  assert.equal(f.row(), undefined);
 });

@@ -47,10 +47,10 @@ export function Preview() {
     <div className="mx-auto max-w-4xl space-y-6 px-6">
       {modules && <h2 className="pt-10 text-2xl font-semibold">Temario</h2>}
       {modules?.map((module, i) => <section key={i} className="rounded-2xl border border-slate-200 bg-white px-6 py-5">
-        <p className="text-sm font-semibold text-teal-700">Módulo {i + 1}</p>
+        <p className="text-sm font-semibold text-teal-700">Módulo {module.position ?? i + 1}</p>
         <h3 className="mb-4 text-xl font-semibold">{module.title}</h3>
         {module.lessons.map((lesson, j) => <article key={j} className="space-y-2 border-t border-slate-200 py-4">
-          <h4 className="font-semibold">{i + 1}.{j + 1} · {lesson.title}</h4>
+          <h4 className="font-semibold">{module.position ?? i + 1}.{lesson.position ?? j + 1} · {lesson.title}</h4>
           {lesson.estimated_minutes && <p className="text-sm text-teal-700">{lesson.estimated_minutes} min</p>}
           <p>{lesson.objective_specific}</p>
           <ul className="list-disc space-y-1 pl-6 text-slate-600">{lesson.topics?.map((topic, k) => <li key={k}>{topic}</li>)}</ul>
@@ -58,7 +58,7 @@ export function Preview() {
       </section>)}
       {agenda && <h2 className="pt-10 text-2xl font-semibold">Agendas de sesiones</h2>}
       {agenda?.map((session, i) => <section key={i} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-6">
-        <p className="flex items-center gap-2 text-sm font-semibold text-teal-700">Sesión {i + 1} · <Clock3 size={15}/> {session.minutes} min</p>
+        <p className="flex items-center gap-2 text-sm font-semibold text-teal-700">Sesión {session.position ?? i + 1} · <Clock3 size={15}/> {session.minutes} min</p>
         <h3 className="text-xl font-semibold">{session.title}</h3>
         <h4 className="font-semibold">Objetivos</h4>
         <ul className="list-disc pl-6">{session.objectives.map((goal, j) => <li key={j}>{goal}</li>)}</ul>

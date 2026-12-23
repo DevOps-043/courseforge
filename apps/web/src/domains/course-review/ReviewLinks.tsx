@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Link2, Copy, ExternalLink } from "lucide-react";
 import { manageReview } from "./review.actions";
-import { scopes, type Scope } from "./review";
+import { scopes, type Scope, type reviewChoices } from "./review";
 
 export function ReviewLinks({ artifactId }: { artifactId: string }) {
   const [open, setOpen] = useState(false);
@@ -26,14 +26,26 @@ export function ReviewLinks({ artifactId }: { artifactId: string }) {
 function LinkControls({ artifactId, scope }: { artifactId: string; scope: Scope }) {
   const [busy, setBusy] = useState(true);
   const [expires, setExpires] = useState<string | null>();
+  const [groups, setGroups] = useState<ReturnType<typeof reviewChoices>>([]);
+  const [version, setVersion] = useState("");
+  const [keys, setKeys] = useState<string[]>([]);
   const [url, setUrl] = useState("");
   const [notice, setNotice] = useState("");
   useEffect(() => {
     let active = true;
-    void manageReview(artifactId, scope, "status").then(result => {
+    void manageReview(artifactId, scope, "status").then(async result => {
       if (!active) return;
       if ("error" in result) setNotice(result.error);
-      else setExpires(result.expires);
+      else {
+        setExpires(result.expires);
+        const options = await manageReview(artifactId, scope, "choices");
+        if (!active) return;
+        if ("error" in options) setNotice(options.error);
+        else {
+          setVersion(options.version ?? "");
+          setGroups(options.choices ?? []);
+        }
+      }
     }).catch(() => { if (active) setNotice("No se pudo consultar el enlace. Vuelve a abrir el panel."); })
       .finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
@@ -44,7 +56,7 @@ function LinkControls({ artifactId, scope }: { artifactId: string; scope: Scope 
     setBusy(true);
     setNotice("");
     try {
-      const result = await manageReview(artifactId, scope, operation);
+      const result = await manageReview(artifactId, scope, operation, operation === "create" ? { version, keys } : undefined);
       if ("error" in result) return setNotice(result.error);
       setExpires(result.expires);
       setUrl(result.token ? window.location.origin + "/revision#" + result.token : "");
@@ -54,7 +66,44 @@ function LinkControls({ artifactId, scope }: { artifactId: string; scope: Scope 
     } finally { setBusy(false); }
   }
 
+  const all = groups.flatMap(group => group.items.map(item => item.key));
+  const canShare = (scope === "agenda" || keys.some(key => key.startsWith("lesson-")))
+    && (scope === "syllabus" || keys.some(key => key.startsWith("session-")));
+  function toggle(items: string[], checked: boolean) {
+    setKeys(current => checked ? [...new Set([...current, ...items])] : current.filter(key => !items.includes(key)));
+    setUrl("");
+    setNotice(expires ? "La selección nueva se aplicará al reemplazar el enlace." : "");
+  }
+
   return <div className="space-y-3">
+    {groups.length > 0 && <fieldset disabled={busy} className="space-y-3">
+      <legend className="font-semibold">Elige qué podrá ver la persona invitada</legend>
+      <p>Se incluirán el título del curso y los elementos marcados con todos sus detalles.{scope === "both" && " Marca al menos una lección y una sesión."}</p>
+      <div className="flex flex-wrap items-center gap-4">
+        <button type="button" onClick={() => toggle(all, true)} className="underline">Seleccionar todo</button>
+        <button type="button" onClick={() => toggle(all, false)} className="underline">Limpiar selección</button>
+        <span aria-live="polite">{keys.length} de {all.length} seleccionados</span>
+      </div>
+      <div className="max-h-80 divide-y divide-slate-400/30 overflow-y-auto rounded-xl border border-slate-400/30">
+        {groups.map(group => {
+          const ids = group.items.map(item => item.key);
+          const total = ids.filter(id => keys.includes(id)).length;
+          return <div key={ids[0]} className="p-3">
+            <label className="flex items-center gap-2 font-semibold">
+              <input type="checkbox" checked={total === ids.length}
+                ref={node => { if (node) node.indeterminate = total > 0 && total < ids.length; }}
+                onChange={event => toggle(ids, event.target.checked)}/>
+              {group.title}
+            </label>
+            {group.items.map(item => <label key={item.key} className="ml-6 mt-2 flex items-center gap-2">
+              <input type="checkbox" checked={keys.includes(item.key)}
+                onChange={event => toggle([item.key], event.target.checked)}/>
+              {item.title}
+            </label>)}
+          </div>;
+        })}
+      </div>
+    </fieldset>}
     <p className="text-slate-600 dark:text-slate-300">{expires
       ? "Enlace activo hasta el " + new Date(expires).toLocaleString("es-MX") + ". Reemplázalo para compartir cambios posteriores."
       : "Se compartirá la última versión guardada. Los cambios posteriores quedarán fuera de la copia."}</p>
@@ -67,7 +116,7 @@ function LinkControls({ artifactId, scope }: { artifactId: string; scope: Scope 
       <a href={url} target="_blank" rel="noopener noreferrer"><ExternalLink className="inline" size={16}/> Ver copia</a>
     </div>}
     <div className="flex items-center gap-4">
-      <button type="button" disabled={busy || expires === undefined} onClick={() => change("create")}
+      <button type="button" disabled={busy || expires === undefined || !canShare} onClick={() => change("create")}
         className="rounded-xl bg-[#00d4b3] px-4 py-2 font-semibold text-slate-950 disabled:opacity-50">
         {busy ? "Consultando…" : expires ? "Reemplazar enlace" : "Crear enlace"}</button>
       {expires && <button type="button" disabled={busy} className="text-red-700 dark:text-red-300" onClick={() => change("revoke")}>Revocar enlace</button>}
