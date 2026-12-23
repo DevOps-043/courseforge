@@ -317,6 +317,11 @@ export async function POST(request: Request) {
     });
   }
   const manualSlideError = validateManualSlideContent(parsed.data.customSlides);
+  if (parsed.data.iterationInstructions && (!parsed.data.forceRegenerate || !parsed.data.regenerationRequestId || parsed.data.customSlides?.length)) {
+    return apiErrorResponse({ code: API_ERROR_CODE.invalidRequest,
+      message: "La iteración requiere regeneración con un identificador de solicitud y no admite texto manual simultáneo.",
+      requestId, status: 400 });
+  }
   if (manualSlideError) {
     return apiErrorResponse({
       code: API_ERROR_CODE.invalidRequest,
@@ -570,7 +575,7 @@ export async function runSlideDeckGeneration(params: {
         assets: currentAssets,
         componentId,
         copySynthesisSignature: synthesisSignature,
-        forceRegenerate: forceRegenerate && !appearanceOnly,
+        forceRegenerate: forceRegenerate && !appearanceOnly && !input.iterationInstructions,
         slideTemplateRunId,
       })
       ? null
@@ -586,8 +591,7 @@ export async function runSlideDeckGeneration(params: {
           organizationId: context.organizationId || "",
         })
       : null;
-    const { deckSpec, html, qaReport, stages, visuals: { backgroundVisuals, supportingVisuals } } = await generateCourseDeck(
-      preparedDeckSpec ? { kind: "prepared", deckSpec: preparedDeckSpec } : {
+    const generationSource = {
         kind: "component",
         importedDesign: selectedSlideTemplate?.importedDesign,
         artifactId: authorizedComponent.artifactId,
@@ -599,7 +603,11 @@ export async function runSlideDeckGeneration(params: {
           sourcePack,
         },
         input,
-      },
+      } as const;
+    const { deckSpec, html, qaReport, stages, visuals: { backgroundVisuals, supportingVisuals } } = await generateCourseDeck(
+      preparedDeckSpec ? { kind: "prepared", deckSpec: preparedDeckSpec,
+        ...(input.iterationInstructions ? { copyContext: generationSource } : {}),
+      } : generationSource,
       {
         onQa: (report, stages) => {
           diagnostics.qaReport = report;
@@ -674,6 +682,7 @@ export async function runSlideDeckGeneration(params: {
       },
     );
 
+    await sourcePack.assertCurrent?.();
     const basePath = deckBasePath(componentId);
     if (!context.organizationId) throw new Error("COURSE_DECK_EDITORIAL_TENANT_REQUIRED");
     const editableDeck = deckSpec.importedDesign?.editingMode === "html-text" ? null : await storeGeneratedCourseDeckEditorial({ deck: deckSpec,

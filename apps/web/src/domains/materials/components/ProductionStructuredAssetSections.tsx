@@ -1,5 +1,6 @@
 import { HEYGEN_AVATAR_ENGINE_OPTIONS, getHeygenAvatarResolutionOptions, isHeygenAvatar6, type HeygenAvatarVideoEngine, type HeygenAvatarVideoOutputFormat } from "@/domains/production/providers/heygen/heygen.types";
 import { APP_CONFIG } from "../../../config/app";
+import { SlideIterationControl } from "../../production/slides/components/SlideIterationControl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Volume2,
@@ -669,7 +670,8 @@ interface SofliaHtmlSlidesSectionProps {
     slideTemplateRunId?: string | null,
     appearance?: "light" | "dark",
     appearanceOnly?: boolean,
-  ) => void;
+    iterationInstructions?: string,
+  ) => void | Promise<boolean | void>;
   onSelectSlideTemplate?: (slideTemplateRunId: string | null) => void;
   onUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onPrepareAnimatedDeck: (htmlContentPath: string) => Promise<boolean>;
@@ -806,7 +808,7 @@ export function SofliaHtmlSlidesSection({
               className="flex items-center gap-1 px-2.5 py-1.5 text-[10px] font-bold rounded-lg bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-sm transition-all disabled:cursor-not-allowed disabled:opacity-70"
             >
               {isGeneratingSofliaSlides ? <Loader2 size={10} className="animate-spin" /> : <Sparkles size={10} />}
-              <span>{isGeneratingSofliaSlides ? "Generando..." : "Generar HTML"}</span>
+              <span>{isGeneratingSofliaSlides ? "Generando..." : slides ? "Regenerar HTML" : "Generar HTML"}</span>
             </button>
           )}
 
@@ -869,6 +871,10 @@ export function SofliaHtmlSlidesSection({
           </button>
         </div>
       </div>
+
+      {showSofliaGeneration && slides && <SlideIterationControl
+        disabled={isGeneratingSofliaSlides || isUploading || isPreparingAnimatedDeck}
+        onIterate={async instructions => onGenerateSofliaSlides(selectedSlideTemplateRunId || null, selectedAppearance, false, instructions)} />}
 
       <div className="mt-2 grid gap-1.5 rounded-lg border border-gray-100 bg-white/75 p-2 dark:border-[var(--engine-muted)]/10 dark:bg-[var(--engine-surface-solid)]/50">
         <div className="flex items-center justify-between gap-2">

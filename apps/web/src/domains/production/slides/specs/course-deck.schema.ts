@@ -214,6 +214,7 @@ export const customSlideInputSchema = z.object({
 });
 
 export const slideDeckGenerateInputSchema = z.object({
+  iterationInstructions: z.string().trim().min(1).max(2000).optional(),
   appearance: courseDeckAppearanceSchema.default("light"),
   customSlides: z.array(customSlideInputSchema).max(24).optional(),
   generateVisuals: z.boolean().optional(),

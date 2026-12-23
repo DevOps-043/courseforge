@@ -13,6 +13,67 @@ import { renderCourseDeckHtml } from "../render/html-deck-renderer.service";
 import { summarizeCourseDeckQaErrors, validateCourseDeckQuality } from "../validation/course-deck-qa.service";
 import { planDeckVisualAssets } from "../visuals/slide-visual-asset-planning.service";
 import { prepareAnimatedDeckForRemotion } from "../../validation/animated-deck-preprocessor.service";
+import { load } from "../../../../app/login/__tests__/source-test-loader";
+import * as sourceMaterialSet from "../../../course-sources/course-source-material-set";
+import * as sourceGeneration from "../../../course-sources/course-source-generation";
+import * as slideSourcePack from "../content/slide-source-pack.service";
+
+describe("fuentes documentales aprobadas de Academy", () => {
+  const dependencies = {
+    "../../../course-sources/course-source-material-set": sourceMaterialSet,
+    "../../../course-sources/course-source-generation": sourceGeneration,
+    "../content/slide-source-pack.service": slideSourcePack,
+  };
+  it("usa la preparación canónica y no consulta curación cuando hay documentos", async () => {
+    const source = { id: "10000000-0000-4000-8000-000000000001", kind: "DOCUMENT", title: "Caso Áurea",
+      text: "A: 15/150 = 10 %. B: 9/150 = 6 %.", hash: "a".repeat(64), locator: {}, lessonIds: ["lesson-14"] };
+    let context = { sources: [source], policy: "DOCUMENTS_ONLY", revision: 2, fingerprint: "b".repeat(32), scope: ["lesson-14"] };
+    const settings = { policy: "DOCUMENTS_ONLY", revision: 2, organization_id: "org-approved" };
+    const { loadSlideSourcePack } = load<typeof import("../data/slide-source-pack-loader.service")>(
+      "src/domains/production/slides/data/slide-source-pack-loader.service.ts", {
+        ...dependencies,
+        "../../../course-sources/course-source-review.service": { readCourseSourcePolicy: async () => settings,
+          readSourceReview: async () => ({ policy: settings.policy, planReady: true,
+            lessons: [{ id: "lesson-14", title: "Regla", webRequired: 0 }], evidence: [{ type: "DOCUMENT", text: source.text }] }) },
+      });
+    const admin = { from() { throw new Error("No debe usar el cargador web."); },
+      async rpc(name: string, args: unknown) {
+        assert.equal(name, "course_source_all_material_context");
+        assert.deepEqual(JSON.parse(JSON.stringify(args)), { p_artifact: "artifact-approved", p_organization: "org-approved", p_lessons: ["lesson-14"] });
+        return { data: context, error: null };
+      } };
+    const pack = await loadSlideSourcePack({ artifactId: "artifact-approved", lessonId: "lesson-14",
+      supabase: admin as never });
+    assert.equal(pack.items[0].excerpt, source.text);
+    assert.equal(pack.sourceRefs[0], source.id);
+    assert.ok(pack.insights?.some(insight => insight.bodyItems.join(" ").includes("15/150")));
+    await pack.assertCurrent?.();
+    context = { ...context, sources: [{ ...source, text: "Una fuente modificada durante la generación." }] };
+    await assert.rejects(pack.assertCurrent!(), /cambiaron durante/);
+  });
+  it("propaga un rechazo de fuentes sin convertirlo en evidencia vacía", async () => {
+    const { loadSlideSourcePack } = load<typeof import("../data/slide-source-pack-loader.service")>(
+      "src/domains/production/slides/data/slide-source-pack-loader.service.ts", {
+        ...dependencies,
+        "../../../course-sources/course-source-review.service": { readCourseSourcePolicy: async () => {
+          throw new Error("Las fuentes no están vigentes.");
+        } },
+      });
+    await assert.rejects(loadSlideSourcePack({ artifactId: "artifact-approved", supabase: {} as never }), /no están vigentes/);
+  });
+  it("conserva la ruta de curación para cursos sin política documental", async () => {
+    const { loadSlideSourcePack } = load<typeof import("../data/slide-source-pack-loader.service")>(
+      "src/domains/production/slides/data/slide-source-pack-loader.service.ts", {
+        ...dependencies,
+        "../../../course-sources/course-source-review.service": { readCourseSourcePolicy: async () => null },
+      });
+    let table = "";
+    const query = { select() { return this; }, eq() { return this; }, async maybeSingle() { return { data: null, error: null }; } };
+    const pack = await loadSlideSourcePack({ artifactId: "legacy", supabase: { from(name: string) { table = name; return query; } } as never });
+    assert.equal(table, "curation");
+    assert.equal(pack.items.length, 0);
+  });
+});
 
 describe("slide copy duplication regressions", () => {
   it("uses the same normalized comparison as QA for title and bullets", () => {
@@ -307,6 +368,36 @@ describe("slide copy duplication regressions", () => {
     const result = await synthesizeDeckVisibleCopy({ deckSpec: deck });
     assert.equal(prompts.length, 1);
     assert.deepEqual(result.deckSpec.slides.map((slide) => slide.title), ["Concepto educativo 1", "Concepto educativo 2", "Concepto educativo 3"]);
+  });
+
+  it("itera un spec preparado usando la síntesis común y conserva su identidad", async t => {
+    const deck = synthesisDraft();
+    const response = validResponse(deck);
+    const prompts = mockProvider(t, [response]);
+    const result = await generateCourseDeck({ kind: "prepared", deckSpec: deck, copyContext: {
+      artifactId: deck.artifactId, component: { id: deck.materialComponentId },
+      input: { locale: "es", template: "course-module", iterationInstructions: "Aclara los criterios sin cambiar las fuentes." },
+    } }, {
+      prepareSpec: async spec => spec,
+      addVisuals: async spec => ({ deckSpec: spec, backgroundVisuals: { generatedCount: 0, jobId: null }, supportingVisuals: { generatedCount: 0, jobId: null } }),
+      onQa: () => {},
+    });
+    assert.equal(prompts.length, 1);
+    assert.match(prompts[0], /Aclara los criterios sin cambiar las fuentes/);
+    assert.equal(result.deckSpec.materialComponentId, deck.materialComponentId);
+    assert.equal(result.deckSpec.slides.length, deck.slides.length);
+    assert.ok(result.stages.some(stage => "id" in stage && stage.id === "visible_copy_synthesis"));
+  });
+
+  it("rechaza una iteración preparada con identidad distinta antes de llamar al proveedor", async () => {
+    const deck = synthesisDraft();
+    const academy = { prepareSpec: async (spec: typeof deck) => spec,
+      addVisuals: async (spec: typeof deck) => ({ deckSpec: spec, backgroundVisuals: { generatedCount: 0, jobId: null }, supportingVisuals: { generatedCount: 0, jobId: null } }),
+      onQa: () => {},
+    };
+    await assert.rejects(generateCourseDeck({ kind: "prepared", deckSpec: deck, copyContext: {
+      artifactId: "curso-ajeno", component: { id: deck.materialComponentId }, input: { locale: "es", template: "course-module", iterationInstructions: "Mejorar" },
+    } }, academy), /no corresponde/);
   });
 
   it("preserves mandatory language repair using the shared QA rules", async (t) => {

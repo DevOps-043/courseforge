@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import type { SessionDeckResult } from "../services/delivery-deck";
 import styles from "./delivery-ui.module.css";
+import { SlideIterationControl } from "../../production/slides/components/SlideIterationControl";
 
-export function DeliverySessionDeck({ artifactId, sessionId, revision, approved }: {
+export function DeliverySessionDeck({ artifactId, sessionId, revision, approved, onIterate, iterationBusy = false }: {
   artifactId: string; sessionId: string; revision: number; approved: boolean;
+  onIterate?: (instructions: string) => Promise<unknown>; iterationBusy?: boolean;
 }) {
   const [deck, setDeck] = useState<SessionDeckResult | null>(null);
   const [busy, setBusy] = useState(approved);
@@ -33,11 +35,13 @@ export function DeliverySessionDeck({ artifactId, sessionId, revision, approved 
     } catch (failure) { setError(failure instanceof Error && failure.name !== "TimeoutError" ? failure.message : "La confirmación tardó demasiado. Reintenta para consultar la misma presentación."); }
     finally { setBusy(false); }
   }
-  return <DeliverySessionDeckView approved={approved} busy={busy} error={error} deck={deck} endpoint={endpoint} onGenerate={() => void generate()} />;
+  return <DeliverySessionDeckView approved={approved} busy={busy} error={error} deck={deck} endpoint={endpoint}
+    onGenerate={() => void generate()} onIterate={onIterate} iterationBusy={iterationBusy} />;
 }
 
-export function DeliverySessionDeckView({ approved, busy, error, deck, endpoint, onGenerate }: {
+export function DeliverySessionDeckView({ approved, busy, error, deck, endpoint, onGenerate, onIterate, iterationBusy = false }: {
   approved: boolean; busy: boolean; error: string; deck: SessionDeckResult | null; endpoint: string; onGenerate: () => void;
+  onIterate?: (instructions: string) => Promise<unknown>; iterationBusy?: boolean;
 }) {
   return <section aria-label="Deck de la sesión" className={styles.previewSection}>
     <h4>Presentación de la sesión</h4>
@@ -47,6 +51,8 @@ export function DeliverySessionDeckView({ approved, busy, error, deck, endpoint,
       {busy ? "Consultando presentación…" : deck ? "Deck guardado" : "Producir presentación"}
     </button>}
     {error && <p role="alert">{error}</p>}
+    {approved && onIterate && <SlideIterationControl disabled={busy || iterationBusy} onIterate={onIterate}
+      description="Mejora solo las diapositivas de esta sesión. Revisa y aprueba nuevamente los materiales al terminar. Si falla, se conserva el contenido anterior." />}
     {approved && deck && <>
       <p role="status">{deck.qa.summary.slideCount} {deck.qa.summary.slideCount === 1 ? "diapositiva" : "diapositivas"} · QA: {deck.qa.status}{deck.status === "QA_FAILED" ? " · Corrige el contenido en Materiales antes de continuar." : " · Presentación producida"}</p>
       {deck.qa.findings.length > 0 && <details><summary>Diagnóstico de QA ({deck.qa.findings.length})</summary>

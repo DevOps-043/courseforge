@@ -74,10 +74,11 @@ type SessionSource = SessionDeckSource & {
     narratives: string[];
     agentModels?: SlideAgentModelConfig;
     deadlineAt?: number;
+    iterationInstructions?: string;
   };
 };
 type ComponentSource = GenerateCourseDeckParams & { kind: "component"; synthesizeCopy?: boolean };
-type PreparedSource = { kind: "prepared"; deckSpec: CourseDeckSpec };
+type PreparedSource = { kind: "prepared"; deckSpec: CourseDeckSpec; copyContext?: GenerateCourseDeckParams };
 
 interface PreparedStage {
   durationMs: number;
@@ -356,6 +357,7 @@ async function synthesizeCourseDeckCopy<TDeck extends RenderableCourseDeck>(
         prompt: params.agentPrompts?.visibleCopy,
         sourcePack: params.component.sourcePack,
         deadlineAt: params.deadlineAt,
+        iterationInstructions: params.input.iterationInstructions,
       });
   const manualCopy = synthesis.trace.model === "manual-input";
   const modelExecuted = synthesis.trace.batches.some((batch) => batch.attempts > 0);
@@ -412,7 +414,7 @@ async function planCourseDeck(source: SessionSource | ComponentSource | Prepared
         agentModels: copyContext.agentModels,
         deadlineAt: copyContext.deadlineAt,
         component: { id: source.sessionId, sourcePack: copyContext.sourcePack },
-        input: slideDeckGenerateInputSchema.parse({}),
+        input: slideDeckGenerateInputSchema.parse({ iterationInstructions: copyContext.iterationInstructions }),
       }, { stages: [], deckSpec: { ...deckSpec,
         slides: deckSpec.slides.map((slide, index) => ({ ...slide, speakerNotes: copyContext.narratives[index] })),
       } });
@@ -421,7 +423,13 @@ async function planCourseDeck(source: SessionSource | ComponentSource | Prepared
       }, stages: synthesized.stages };
     }
     case "prepared":
-      return { deckSpec: source.deckSpec, stages: [] };
+      if (source.copyContext && (source.copyContext.artifactId !== source.deckSpec.artifactId ||
+        source.copyContext.component.id !== source.deckSpec.materialComponentId)) {
+        throw new Error("El deck de la iteración no corresponde al componente autorizado.");
+      }
+      return source.copyContext
+        ? synthesizeCourseDeckCopy(source.copyContext, { deckSpec: source.deckSpec, stages: [] })
+        : { deckSpec: source.deckSpec, stages: [] };
     case "component": {
       const draft = planCourseDeckFromComponent(source);
       return source.synthesizeCopy === false ? draft : synthesizeCourseDeckCopy(source, draft);
@@ -443,7 +451,7 @@ export async function generateCourseDeck(
   const initial = compileCourseDeck(deckSpec);
   const stages = source.kind === "component"
     ? [...planningStages, ...compilationStages(source, initial)]
-    : source.kind === "prepared" ? preparedStages(source.deckSpec, initial.qaReport) : planningStages;
+    : source.kind === "prepared" ? [...planningStages, ...preparedStages(source.deckSpec, initial.qaReport)] : planningStages;
   if (!academy || !("materialComponentId" in deckSpec)) {
     return { deckSpec, html: initial.html, qaReport: initial.qaReport, stages };
   }

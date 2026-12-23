@@ -13,13 +13,18 @@ export async function synthesizeSessionSlideCopy(params: {
   material: SessionMaterials;
   agentModels: SlideAgentModelConfig;
   deadlineAt: number;
+  iterationInstructions?: string;
+  sourceEvidence?: ReadonlyArray<{ id: string; title: string; text: string }>;
 }) {
   const { material } = params;
-  // Solo conceptos públicos. No se envían notas, preparación, respuestas ni instrumentos.
+  // Solo evidencia aprobada y conceptos públicos. Nunca respuestas ni notas del facilitador.
   const sourcePack: SlideSourcePack = {
     items: [],
-    sourceRefs: [...new Set(material.concepts.flatMap(concept => concept.sourceRefs))],
-    insights: material.concepts.flatMap(concept => concept.sourceRefs.map(sourceRef => ({
+    sourceRefs: [...new Set([...(params.sourceEvidence || []).map(source => source.id), ...material.concepts.flatMap(concept => concept.sourceRefs)])],
+    // Si hay extractos autorizados, son la evidencia; los conceptos siguen como narrativa.
+    insights: params.sourceEvidence?.length ? params.sourceEvidence.map(source => ({
+      sourceRef: source.id, title: source.title, type: "concept" as const, bodyItems: [source.text],
+    })) : material.concepts.flatMap(concept => concept.sourceRefs.map(sourceRef => ({
       sourceRef, title: concept.title, type: "concept" as const,
       bodyItems: [concept.explanation, concept.example].filter(Boolean),
     }))),
@@ -29,6 +34,7 @@ export async function synthesizeSessionSlideCopy(params: {
     slides: material.slides.map(({ title, points, sourceRefs }) => ({ title, points, sourceRefs })),
     copyContext: {
       sourcePack, agentModels: params.agentModels, deadlineAt: params.deadlineAt,
+      iterationInstructions: params.iterationInstructions,
       narratives: material.slides.map(slide => material.concepts
         .filter(concept => slide.blockId && concept.blockId
           ? slide.blockId === concept.blockId

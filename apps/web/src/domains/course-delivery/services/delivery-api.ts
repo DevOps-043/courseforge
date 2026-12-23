@@ -22,6 +22,7 @@ export const deliveryCommandSchema = z.discriminatedUnion("action", [
   z.object({action:z.literal("DELIVER"),revision:z.number().int().nonnegative(),sourceSessionId:z.uuid(),target:z.object({organization_slug:z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(100),session_id:z.uuid(),course_id:z.uuid()}).strict()}).strict(),
   z.object({ action: z.literal("SAVE"), revision: z.number().int().nonnegative(), kind: z.enum(["CONFIG", "AGENDA", "HYBRID_ROUTE", "PLAN", "MATERIALS"]), sessionId: z.uuid().optional(), syllabusHash: z.string().regex(/^[a-f0-9]{64}$/).optional(), value: z.unknown() }).strict(),
   z.object({ action: z.literal("GENERATE"), revision: z.number().int().nonnegative(), operation: z.enum(["AGENDA", "PLAN", "MATERIALS"]), locked: z.array(z.uuid()).max(24).optional() }).strict(),
+  z.object({ action: z.literal("ITERATE_SLIDES"), revision: z.number().int().nonnegative(), sessionId: z.uuid(), instructions: z.string().trim().min(1).max(2000) }).strict(),
   z.object({ action: z.literal("RETRY_UNIT"), revision: z.number().int().nonnegative(), runId: z.uuid(), unitId: z.uuid() }).strict(),
   z.object({ action: z.literal("APPROVE"), revision: z.number().int().nonnegative(), operation: z.enum(["PLAN", "MATERIALS"]) }).strict(),
   z.object({ action: z.enum(["RESUME", "CANCEL"]), revision: z.number().int().nonnegative(), runId: z.uuid() }).strict(),
@@ -129,9 +130,11 @@ export async function executeDeliveryCommand(artifactId: string, input: z.infer<
     document.staleMaterials = [...new Set([...document.staleMaterials, input.sessionId])]; document.materialsApproval = null;
     return { revision: await saveDeliveryWorkspace(admin, workspace, document) };
   }
-  if (input.action === "GENERATE") {
+  if (input.action === "GENERATE" || input.action === "ITERATE_SLIDES") {
     if (!workspace.revision) throw new Error("Guarda la modalidad antes de generar.");
-    const runId = await reserveDeliveryRun(admin, workspace, input.operation, input.locked);
+    const runId = input.action === "ITERATE_SLIDES"
+      ? await reserveDeliveryRun(admin, workspace, "MATERIALS", [], { sessionId: input.sessionId, instructions: input.instructions })
+      : await reserveDeliveryRun(admin, workspace, input.operation, input.locked);
     try {
       // Coordinación autorizada por el usuario: validar y reservar antes de gastar.
       await dispatch(runId);

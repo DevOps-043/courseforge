@@ -213,11 +213,22 @@ async function applyMaterialsUnit(step: UnitStep, session: AgendaSession, genera
   const develop = async (output: unknown) => {
     const draft = validate(output);
     const model = run.snapshot.settings.model;
+    const sourceEvidence = [...new Map(sessionSources(session, run.snapshot.context.sources).flatMap(source => {
+      const text = source.evidence && typeof source.evidence === "object" && !Array.isArray(source.evidence)
+        ? source.evidence.content_excerpt : undefined;
+      return typeof text === "string" && text.trim() && sourceIds.includes(source.id)
+        ? [[source.id, { id: source.id, title: source.title, text }] as const] : [];
+    })).values()];
+    const editorialContext = { slides: draft.slides.map(({ title, points, sourceRefs }) => ({ title, points, sourceRefs })),
+      concepts: draft.concepts, sourceEvidence };
+    assertDeliveryPromptBudget(measureDeliveryPrompt(JSON.stringify(editorialContext), editorialContext), DELIVERY_LIMITS.promptCharacters);
     step.setStage("GENERATION");
     try {
       draft.slides = await synthesizeSessionSlideCopy({
         artifactId: run.artifact_id, sessionId: unit.id, title: session.title, material: draft,
         deadlineAt: generationDeadline,
+        iterationInstructions: run.snapshot.slideIteration?.instructions,
+        sourceEvidence,
         agentModels: { visibleCopy: { modelName: model.model_name, fallbackModel: model.fallback_model,
           temperature: model.temperature, thinkingLevel: model.thinking_level,
           scope: "Modulos: Slides", settingType: "SLIDES_VISIBLE_COPY_AGENT" } },
@@ -233,6 +244,7 @@ async function applyMaterialsUnit(step: UnitStep, session: AgendaSession, genera
     material = await develop(generated.output);
     sourceReceipt = await step.review(material, generated.model);
   } catch (failure) {
+    if (run.snapshot.slideIteration) throw failure;
     const editorial = failure instanceof SessionReviewError || failure instanceof SessionSlideCopyError;
     if (!editorial && (!(failure instanceof CourseSourceError) || failure.groundingReason !== "UNSUPPORTED_OUTPUT")) throw failure;
     if (Date.now() + deliveryGenerationTimeout(run.operation) > generationDeadline) throw failure;
@@ -321,7 +333,13 @@ export async function executeDeliveryRun(admin: SupabaseClient, runId: string, g
         logger.info("generacion_iniciada", { unitId: unit.id, operation: run.operation, model: run.snapshot.settings.model.model_name, timeoutMs: deliveryGenerationTimeout(run.operation) });
         const groundingDeadline = deadline - DELIVERY_LIMITS.persistenceReserveMs;
         const generationDeadline = sourceContext ? groundingDeadline - DELIVERY_LIMITS.groundingBudgetMs : groundingDeadline;
-        const first = await generate(admin, run, unit, generationDeadline);
+        const iteration = run.snapshot.slideIteration;
+        if (iteration && (run.operation !== "MATERIALS" || iteration.sessionId !== unit.id || !workspace.document.materials[unit.id])) {
+          throw new Error("La sesión de la iteración no corresponde a la unidad autorizada.");
+        }
+        const first = iteration
+          ? { output: workspace.document.materials[unit.id], model: run.snapshot.settings.model.model_name }
+          : await generate(admin, run, unit, generationDeadline);
         stage = "VALIDATION";
         const document = structuredClone(workspace.document);
         const step: UnitStep = { admin, run, unit, workspace, context, document, generate, generationDeadline, hasFallback, logger, readable,

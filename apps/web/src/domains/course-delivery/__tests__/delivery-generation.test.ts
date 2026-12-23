@@ -93,8 +93,9 @@ test("worker conserva unidades guardadas y reanuda solo pendientes con la config
   }
 });
 
-for (const scenario of ["editorial", "respaldo", "continuación", "cancelación", "cancelación durante síntesis"]) test(`el worker de materiales gestiona ${scenario}`, async (testContext) => {
+for (const scenario of ["editorial", "respaldo", "continuación", "cancelación", "cancelación durante síntesis", "iteración diapositivas"]) test(`el worker de materiales gestiona ${scenario}`, async (testContext) => {
   const editorial = scenario === "editorial";
+  const slidesOnly = scenario === "iteración diapositivas";
   const cancelDuringCopy = scenario === "cancelación durante síntesis";
   let cancelled = false;
   const limited = scenario === "continuación" || scenario === "cancelación";
@@ -105,13 +106,18 @@ for (const scenario of ["editorial", "respaldo", "continuación", "cancelación"
   const repository = requireSibling("../services/delivery-repository");
   // Esta prueba aísla la reparación y el commit del worker. La síntesis tiene regresiones propias.
   testContext.mock.method(requireSibling("../services/session-slide-copy"), "synthesizeSessionSlideCopy",
-    async ({ material }: { material: { slides: unknown[] } }) => {
+    async ({ material, iterationInstructions }: { material: { slides: { title: string }[] }; iterationInstructions?: string }) => {
       if (cancelDuringCopy) cancelled = true;
+      if (slidesOnly) {
+        assert.equal(iterationInstructions, "Desarrolla mejor los criterios.");
+        return material.slides.map(slide => ({ ...slide, title: "Criterios desarrollados" }));
+      }
       return material.slides;
     });
   const { id, context, workspace, material } = editorial ? hybridDocumentFixture() : documentFixture();
   const run = { id, operation: "MATERIALS", artifact_id: id, organization_id: id,
     expected_revision: workspace.revision, units: [{ id, ready: false }], snapshot: { document: workspace.document,
+      ...(slidesOnly ? { slideIteration: { sessionId: id, instructions: "Desarrolla mejor los criterios." } } : {}),
       context: structuredClone(context), settings: { model: { model_name: "gpt-4o", fallback_model: null } } } };
   const rest = limited ? [{ id: "siguiente", ready: false }] : [];
   run.units.push(...rest);
@@ -144,7 +150,9 @@ for (const scenario of ["editorial", "respaldo", "continuación", "cancelación"
       assert.equal(payload.p_receipt, receipt);
       assert.deepEqual(payload.p_units, [{ id, ready: true, model: "gpt-4o", generating: false, attempts: 1 }, ...rest]);
       if (limited) now += 300_000;
-      assert.deepEqual((payload.p_document as typeof workspace.document).materials[id], material);
+      assert.deepEqual((payload.p_document as typeof workspace.document).materials[id], slidesOnly
+        ? { ...material, slides: material.slides.map(slide => ({ ...slide, title: "Criterios desarrollados" })) }
+        : material);
       return { data: workspace.revision + 1, error: null };
     },
   } as unknown as SupabaseClient;
@@ -153,6 +161,12 @@ for (const scenario of ["editorial", "respaldo", "continuación", "cancelación"
     corrections.push(correction);
     return { output: correction || cancelDuringCopy ? material : rejected, model: "gpt-4o" };
   });
+  if (slidesOnly) {
+    assert.equal(corrections.length, 0, "La iteración de slides no regenera conceptos ni actividades");
+    assert.equal(result.status, "COMPLETED");
+    assert.equal(run.units[0].ready, true);
+    return;
+  }
   if (cancelDuringCopy) {
     assert.equal(result.status, "NOT_CLAIMED");
     assert.equal(corrections.length, 1);

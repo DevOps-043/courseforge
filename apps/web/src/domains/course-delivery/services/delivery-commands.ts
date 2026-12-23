@@ -230,14 +230,19 @@ export async function approveDelivery(admin: SupabaseClient, workspace: Delivery
 }
 export interface DeliveryRunUnit { id: string; ready: boolean; model?: string; error?: string; attempts?: number; generating?: boolean; retryable?: boolean }
 export interface DeliveryRunSnapshot {
+  slideIteration?: { sessionId: string; instructions: string };
   locked?: string[];
   document: DeliveryWorkspace["document"];
   context: Pick<DeliveryContext, "title" | "modules" | "lessons" | "syllabusHash" | "nexusHash" | "sourcesHash" | "sources">;
   settings: Awaited<ReturnType<typeof resolveDeliverySettings>>;
 }
-export async function reserveDeliveryRun(admin: SupabaseClient, workspace: DeliveryWorkspace, operation: DeliveryOperation, locked: string[] = []) {
+export async function reserveDeliveryRun(admin: SupabaseClient, workspace: DeliveryWorkspace, operation: DeliveryOperation, locked: string[] = [], slideIteration?: DeliveryRunSnapshot["slideIteration"]) {
   const context = await readDeliveryContext(admin, workspace.artifact_id, workspace.organization_id);
   const document = workspace.document;
+  if (slideIteration && (operation !== "MATERIALS" ||
+    !document.agenda.some(session => session.id === slideIteration.sessionId) || !document.materials[slideIteration.sessionId])) {
+    throw new Error("La sesión no tiene diapositivas disponibles para iterar.");
+  }
   if (document.config.mode === "NEXUS") throw new Error("Selecciona modalidad sincrónica o híbrida antes de generar sesiones.");
   if (!context.syllabusApproved) throw new Error("Aprueba el temario antes de generar sesiones.");
   if (locked.length && (operation !== "AGENDA" || document.syllabusHash !== context.syllabusHash ||
@@ -256,13 +261,14 @@ export async function reserveDeliveryRun(admin: SupabaseClient, workspace: Deliv
     }
   }
   const snapshot: DeliveryRunSnapshot = {
+    ...(slideIteration ? { slideIteration } : {}),
     locked,
     document: structuredClone(document),
     context: { title: context.title, modules: context.modules, lessons: context.lessons, syllabusHash: context.syllabusHash, nexusHash: context.nexusHash, sourcesHash: context.sourcesHash, sources: context.sources },
     settings: await resolveDeliverySettings(admin, workspace.organization_id, operation),
   };
   const units: DeliveryRunUnit[] = operation === "AGENDA" ? [{ id: randomUUID(), ready: false }] :
-    document.agenda.map(session => ({ id: session.id, ready: operation === "PLAN"
+    document.agenda.map(session => ({ id: session.id, ready: slideIteration ? session.id !== slideIteration.sessionId : operation === "PLAN"
       ? Boolean(document.plans[session.id]) && !document.stalePlans.includes(session.id) && document.planInputHashes[session.id] === sessionPlanInputHash(document, session, context)
         && !planIssues(session, document.plans[session.id], document.config, context.lessons).length && !hybridPlanIssues(document, session, document.plans[session.id]).length
       : Boolean(document.materials[session.id]?.documents) && !document.staleMaterials.includes(session.id) && document.materialInputHashes[session.id] === sessionMaterialInputHash(document, session, context) &&

@@ -24,7 +24,7 @@ async function respond(request: Request, context: Context) {
     }
     const parsed = await parseJsonRequest(request, deliveryCommandSchema, DELIVERY_LIMITS.requestBytes);
     if (!parsed.success) return apiErrorResponse({ code: parsed.reason === "too_large" ? API_ERROR_CODE.payloadTooLarge : API_ERROR_CODE.invalidRequest, message: "Solicitud de impartición inválida.", requestId, status: parsed.reason === "too_large" ? 413 : 400 });
-    return apiSuccessResponse(await executeDeliveryCommand(artifactId, parsed.data), { requestId, status: parsed.data.action === "GENERATE" || parsed.data.action === "RESUME" ? 202 : 200 });
+    return apiSuccessResponse(await executeDeliveryCommand(artifactId, parsed.data), { requestId, status: ["GENERATE", "RESUME", "ITERATE_SLIDES"].includes(parsed.data.action) ? 202 : 200 });
   } catch (error) {
     // Indisponibilidad de identidad o tenant: 503 reintentable, nunca un conflicto.
     const unavailable = authorizationUnavailableResponse(error, requestId);

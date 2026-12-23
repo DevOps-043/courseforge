@@ -112,5 +112,15 @@ async function main() {
     if(state==='error')assert.equal($('[role=alert]').length,1);
   }
   console.log('PASS UI: pendiente, carga, error, deck listo, QA rechazado y materiales sin aprobar');
+  for (const iterationBusy of [false, true]) {
+    const $ = load(render({ approved:true, busy:false, error:'', deck, endpoint:'/api/deck',
+      onGenerate:()=>{}, onIterate:async()=>{}, iterationBusy }));
+    assert.ok($.text().includes('Iterar diapositivas'));
+    assert.equal($('textarea').attr('maxlength'),'2000');
+    assert.equal($('textarea').is(':disabled'),iterationBusy);
+    assert.equal($('label').attr('for'),$('textarea').attr('id'));
+    assert.equal($('iframe').length,1,'La versión anterior permanece visible durante la iteración');
+  }
+  console.log('PASS UI: iteración con indicaciones, etiqueta accesible, límite y bloqueo durante ejecución');
 }
 main().catch(error=>{console.error(error);process.exitCode=1});

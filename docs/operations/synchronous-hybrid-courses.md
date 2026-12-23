@@ -291,6 +291,11 @@ reservadas quedan fuera de la síntesis de diapositivas. Producir o descargar un
 presentación aprobada no vuelve a llamar al modelo. Si un material antiguo
 presenta rótulos de «Contenido base:» o indicaciones internas de organización,
 regenera y revisa sus materiales; no se reescriben versiones aprobadas al leerlas.
+En Producción puedes abrir «Iterar diapositivas», indicar mejoras y solicitar
+una nueva versión. En Hub cambia solo las láminas de la sesión elegida y exige
+revisar y aprobar nuevamente Materiales. En Academy usa la cola de slides y
+marca el ensamble para revisión. Los fallos conservan el contenido anterior.
+Las indicaciones admiten hasta 2000 caracteres y deben respetar las fuentes.
 La paginación v4 conserva las ideas largas como párrafos y prioriza oraciones
 completas dentro de los límites de diseño. Los archivos anteriores se conservan
 con la identidad de su versión.

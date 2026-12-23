@@ -20,6 +20,9 @@ function denseFixture() {
 
 test("desarrolla el caso denso con el sintetizador compartido sin enviar material reservado", async t => {
   const { workspace, material, id } = denseFixture();
+  const dossier = material.concepts[0].explanation + " " + material.concepts[0].example;
+  material.concepts[0].explanation = "Divide los recuentos entre los pedidos de cada cohorte y comprueba si la comparación es válida.";
+  material.concepts[0].example = "Revisa el dossier aprobado antes de decidir.";
   t.mock.method(serverEnv, "getOptionalOpenAIApiKey", () => "test-key");
   const requests: string[] = [];
   t.mock.method(globalThis, "fetch", async (_url: unknown, init: RequestInit) => {
@@ -38,10 +41,12 @@ test("desarrolla el caso denso con el sintetizador compartido sin enviar materia
     ] }) }), { status: 200, headers: { "content-type": "application/json" } });
   });
   material.slides = await synthesizeSessionSlideCopy({ artifactId: id, sessionId: id, title: "Evaluar puntualidad",
-    material, agentModels: {}, deadlineAt: Date.now() + 180_000 });
+    material, agentModels: {}, deadlineAt: Date.now() + 180_000, iterationInstructions: "Desarrolla tasas y criterios con mayor claridad.",
+    sourceEvidence: [{ id: "source", title: "Dossier aprobado de Áurea", text: dossier }] });
   assert.equal(requests.length, 1);
   assert.match(requests[0], /15\/150/);
   assert.match(requests[0], /insumos, no texto final/);
+  assert.match(requests[0], /Desarrolla tasas y criterios con mayor claridad/);
   assert.doesNotMatch(requests[0], /RESERVAD|Criterio reservado|facilitator/);
   assert.equal(material.slides[0].notes, "NOTA_RESERVADA");
   assert.ok(material.slides.every(slide => slide.sourceRefs[0] === "source"));

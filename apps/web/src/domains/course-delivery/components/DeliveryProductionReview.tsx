@@ -9,6 +9,7 @@ import { DeliveryPreviewSections } from "./DeliveryPreviewSections";
 import { DeliverySessionDeck } from "./DeliverySessionDeck";
 import { DeliverySessionBrolls } from "./DeliverySessionBrolls";
 import styles from "./delivery-ui.module.css";
+import type { DeliveryRunUnit } from "../services/delivery-commands";
 
 const AUDIENCES: Array<{ id: DeliveryAudience; label: string }> = [
   { id: "presentation", label: "Presentación" },
@@ -21,6 +22,8 @@ function SessionPreview({ controller, sessionId, expanded }: { controller: Cours
   const [phase, setPhase] = useState<typeof phases[number]>(phases[0]);
   const panelId = useId();
   const workspace = controller.snapshot!.workspace;
+  const run = controller.snapshot!.run;
+  const unit = Array.isArray(run?.units) ? (run.units as DeliveryRunUnit[]).find(item => item.id === sessionId) : undefined;
   const sections = deliverySessionPreview(workspace, sessionId, audience, { lessons: controller.snapshot!.lessons, sources: controller.snapshot!.sourceOptions });
   const label = AUDIENCES.find(item => item.id === audience)!.label;
   const content = <DeliveryPreviewSections key={audience} sections={sections.filter(item => !item.phase || item.phase === phase)} />;
@@ -34,7 +37,14 @@ function SessionPreview({ controller, sessionId, expanded }: { controller: Cours
         {phases.map(item => <button key={item} type="button" aria-pressed={phase === item} onClick={() => setPhase(item)}>{item}</button>)}
       </div>}
       {expanded && audience === "presentation" && <DeliverySessionDeck key={workspace.revision} artifactId={controller.artifactId} sessionId={sessionId}
-        revision={workspace.revision} approved={controller.snapshot!.readiness.materialsReady} />}
+        revision={workspace.revision} approved={controller.snapshot!.readiness.materialsReady}
+        iterationBusy={controller.busy || Boolean(controller.snapshot!.run && ["QUEUED", "RUNNING"].includes(controller.snapshot!.run.status))}
+        onIterate={instructions => controller.command({ action: "ITERATE_SLIDES", sessionId, instructions })} />}
+      {expanded && audience === "presentation" && run?.operation === "MATERIALS" && unit && <>
+        {["QUEUED", "RUNNING"].includes(run.status) && !unit.ready && <p role="status">Diapositivas en generación. Puedes consultar el progreso y cancelar desde Materiales.</p>}
+        {unit.error && <p role="alert">{unit.error}</p>}
+        {run.status === "COMPLETED" && !controller.snapshot!.readiness.materialsReady && <p role="status">Revisa y aprueba la nueva versión en Materiales para producir la presentación.</p>}
+      </>}
       {!sections.length && <p role="status">Falta generar el plan o los materiales de esta sesión. Vuelve a Materiales para revisar el diagnóstico.</p>}
       {audience === "presentation" && sections.length > 0
         ? <details><summary>Ver texto de las diapositivas</summary>{content}</details> : content}

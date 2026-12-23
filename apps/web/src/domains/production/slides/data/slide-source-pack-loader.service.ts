@@ -1,4 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { readCourseSourcePolicy, readSourceReview } from "../../../course-sources/course-source-review.service";
+import { allMaterialSnapshotSchema, materialSourceSetAvailability } from "../../../course-sources/course-source-material-set";
+import { checkGenerationBudget } from "../../../course-sources/course-source-generation";
 import {
   buildSourceInsights,
   type SlideSourcePack,
@@ -77,7 +80,38 @@ export async function loadSlideSourcePack(params: {
   lessonId?: string | null;
   sourceRefs?: unknown;
   supabase: SupabaseClient;
-}): Promise<SlideSourcePack> {
+}): Promise<SlideSourcePack & { assertCurrent?: () => Promise<void> }> {
+  // El llamante autoriza el componente; el lector comprueba su organización.
+  const settings = await readCourseSourcePolicy(params.supabase, params.artifactId);
+  if (settings && settings.policy !== "WEB_ONLY") {
+    const review = await readSourceReview(params.supabase, params.artifactId);
+    const availability = materialSourceSetAvailability(review.policy, review.planReady, review.lessons, review.evidence);
+    if (!availability.ready) throw new Error(availability.issues.join(" "));
+    const scope = params.lessonId ? [params.lessonId.replace(/-G\d+$/i, "")] : null;
+    // Mismo contrato SQL de texto completo que alimenta los snapshots de Hub.
+    // Es una lectura: no crea otra ejecución ni un recibo de respaldo ficticio.
+    const read = async () => {
+      const result = await params.supabase.rpc("course_source_all_material_context", {
+        p_artifact: params.artifactId, p_organization: settings.organization_id, p_lessons: scope,
+      });
+      if (result.error) throw new Error("No se pudieron leer las fuentes aprobadas de las diapositivas.");
+      const context = allMaterialSnapshotSchema.omit({ snapshotId: true, artifactId: true, stage: true, lessonId: true }).parse(result.data);
+      if (context.revision !== settings.revision || context.policy !== settings.policy ||
+        (scope && JSON.stringify(context.scope) !== JSON.stringify(scope))) throw new Error("Las fuentes cambiaron. Actualiza antes de generar.");
+      checkGenerationBudget(context.sources, true);
+      return context;
+    };
+    const documentary = await read();
+    const items = documentary.sources.map(source => ({ ref: source.id,
+      title: source.title, excerpt: source.text }));
+    // Los recuentos breves también son evidencia; no aplicar el extractor de
+    // prosa web, que descarta frases cortas o reduce cada fuente a tres ideas.
+    return { items, insights: items.map(item => ({ sourceRef: item.ref,
+      title: item.title, type: "concept" as const, bodyItems: [item.excerpt] })),
+      sourceRefs: items.map(item => item.ref), assertCurrent: async () => {
+        if (JSON.stringify(await read()) !== JSON.stringify(documentary)) throw new Error("Las fuentes cambiaron durante la generación. Actualiza antes de reintentar.");
+      } };
+  }
   const { data: curation, error: curationError } = await params.supabase
     .from("curation")
     .select("id")

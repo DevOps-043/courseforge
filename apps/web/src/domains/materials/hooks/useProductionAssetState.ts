@@ -738,6 +738,7 @@ export function useProductionAssetState({
     slideTemplateRunId?: string | null,
     appearance: "light" | "dark" = slidesAsset?.appearance || "light",
     appearanceOnly = false,
+    iterationInstructions?: string,
   ) => {
     let didFail = false;
     slideGenerationAbort.current?.abort();
@@ -763,6 +764,7 @@ export function useProductionAssetState({
                 appearance,
                 appearanceOnly: false,
                 forceRegenerate: Boolean(slidesAsset),
+                ...(iterationInstructions ? { iterationInstructions } : {}),
                 locale: "es",
                 metadata: {
                   brandLabel: APP_CONFIG.name,
@@ -828,6 +830,7 @@ export function useProductionAssetState({
         if (!didFail) setSofliaSlidesGenerationStatus(null);
       }
     }
+    return !didFail && !generationController.signal.aborted;
   };
 
   const handleOpenDesignExport = async () => {
