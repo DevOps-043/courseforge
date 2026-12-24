@@ -399,7 +399,9 @@ export function InstructionalPlanGenerationContainer({
     {!isGenerating && (requestError || failure || failedWithoutPlan) && (
       <div role="alert" className="mb-4 space-y-2 rounded-xl border border-red-400/60 bg-red-500/5 p-4 text-sm">
         <p className="font-semibold">No se completó el plan instruccional</p>
-        <p>{requestError || failure?.message || "Revisa la configuración antes de reintentar."}</p>
+        <p>{requestError || (failure?.code === "SOURCE_NOT_IN_CONTEXT"
+          ? "No se pudo vincular una cita del plan con los documentos usados. Vuelve a generar el plan. Si se repite, reporta el nombre del curso a soporte."
+          : failure?.message || "Revisa la configuración antes de reintentar.")}</p>
         {!requestError && failure?.code === "UNSUPPORTED_OUTPUT" && <p>Revisa los documentos del curso en Base y comprueba que cubran los temas del temario. También puedes ajustar el prompt para limitar el plan a lo documentado.</p>}
       </div>
     )}

@@ -52,16 +52,16 @@ test("el respaldo de Plan comprueba hechos y citas sin exigir una fuente para el
   assert.throws(() => generation.validateSourceGrounding(plan, output, { ...grounding, citations: [] }), { groundingReason: "MISSING_CITATIONS" });
 });
 
-test("Plan recupera una cita parafraseada usando el texto exacto del campo seleccionado", async () => {
+test("Plan corrige un índice inválido y recupera el texto exacto del campo seleccionado", async () => {
   const plan = { ...context, stage: "PLAN" as const };
   const original = { activities: [{ details: `Práctica guiada.\n${output.text}` }] };
   for (const claimIndex of [1, 2]) {
     const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number, prompt: string) => {
-      if (attempt === 1) return { ...grounding, citations: [{ ...grounding.citations[0], claim: "Confirmar identidad antes de permitir el ingreso." }] };
-      assert.match(prompt, /CLAIM_NOT_IN_OUTPUT/);
-      assert.match(prompt, /Cada claimIndex es el índice/);
-      assert.deepEqual(JSON.parse(prompt.split("\n").at(-1)!).indexedClaims, ["Práctica guiada.", output.text]);
-      return { ...grounding, citations: [{ sourceId: source.id, quote: text, claimIndex }] };
+      if (attempt === 2) assert.match(prompt, /CLAIM_NOT_IN_OUTPUT/);
+      assert.deepEqual(JSON.parse(prompt.split("\n").at(-1)!).indexedClaims, [
+        { claimIndex: 0, text: "Práctica guiada." }, { claimIndex: 1, text: output.text },
+      ]);
+      return { ...grounding, citations: [{ quoteIndex: 0, claimIndex: attempt === 1 ? 99 : claimIndex }] };
     });
     const review = current.service.attestCourseGeneration(current.database, plan, original, "modelo");
     if (claimIndex === 1) {
@@ -73,6 +73,27 @@ test("Plan recupera una cita parafraseada usando el texto exacto del campo selec
       assert.equal(current.effects.some(effect => effect.name === "attest_course_source_generation"), false);
     }
     assert.equal(current.calls(), 2);
+  }
+});
+
+test("Academy resuelve la segunda fuente sin copiar identificadores y rechaza índices ajenos", async () => {
+  const first = { ...source, id: id(8), text: "Este fragmento pertenece a otro tema." };
+  const plan = { ...context, stage: "PLAN" as const, sources: [first, source] };
+  for (const recover of [true, false]) {
+    const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number, prompt: string) => {
+      assert.deepEqual(JSON.parse(prompt.split("\n").at(-1)!).sources, [
+        { quoteIndex: 0, text: first.text }, { quoteIndex: 1, text },
+      ]);
+      if (attempt === 2) assert.match(prompt, /SOURCE_NOT_IN_CONTEXT/);
+      return { ...grounding, citations: [{ claimIndex: 0, quoteIndex: recover && attempt === 2 ? 1 : 99 }] };
+    });
+    const review = current.service.attestCourseGeneration(current.database, plan, output, "modelo");
+    if (recover) assert.equal(await review, id(3));
+    else await assert.rejects(review, { groundingReason: "SOURCE_NOT_IN_CONTEXT" });
+    assert.equal(current.calls(), 2);
+    const receipts = current.effects.filter(effect => effect.name === "attest_course_source_generation");
+    assert.equal(receipts.length, recover ? 1 : 0);
+    if (recover) assert.deepEqual(receipts[0].payload.p_citations, grounding.citations);
   }
 });
 
@@ -340,9 +361,9 @@ test("Academy reescribe el módulo rechazado y emite un único recibo del plan c
   const invalid = { text: "Exigir una certificación no contemplada en el manual." };
   for (const acceptRepair of [true, false]) {
     const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number) => attempt === 1
-      ? grounding : attempt === 2 || !acceptRepair
+      ? indexedGrounding : attempt === 2 || !acceptRepair
         ? { ...grounding, supported: false, explanation: "Certificación no respaldada", citations: [] }
-        : { ...grounding, citations: [{ ...grounding.citations[0], claim: second.text }] });
+        : indexedGrounding);
     const generated: number[] = [];
     const attempt = current.service.attestAcademyPlanByModule({
       admin: current.database, context: plan, models: ["principal", "respaldo"], deadline: Date.now() + 45_000, moduleCount: 2,
@@ -373,7 +394,7 @@ test("Academy reescribe el módulo rechazado y emite un único recibo del plan c
 test("Academy limita las correcciones y vuelve a verificar antes de emitir el recibo", async () => {
   for (const accepted of [true, false]) {
     const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number) =>
-      accepted && attempt === 3 ? grounding : { ...grounding, supported: false, explanation: "Sin respaldo", citations: [] });
+      accepted && attempt === 3 ? indexedGrounding : { ...grounding, supported: false, explanation: "Sin respaldo", citations: [] });
     const rounds: number[] = [];
     const attempt = current.service.attestAcademyPlanByModule({
       admin: current.database, context: { ...context, stage: "PLAN" }, models: ["principal", "respaldo"],
@@ -600,7 +621,7 @@ test("Base corrige una cita literal una sola vez y nunca acepta contenido sin re
 for (const stage of ["BASE", "SYLLABUS", "PLAN"] as const) {
   test(stage + " corrige solo una cita y respeta el plazo", async () => {
     const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number) =>
-      attempt === 1 ? { ...grounding, citations: [] } : stage === "PLAN" ? grounding : indexedGrounding);
+      attempt === 1 ? { ...grounding, citations: [] } : indexedGrounding);
     const review = (deadline: number) => current.service.attestCourseGeneration(
       current.database, { ...context, stage }, output, "modelo", deadline);
     await assert.rejects(review(Date.now()), { status: 503 });
