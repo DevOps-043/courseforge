@@ -1,3 +1,4 @@
+import { importedFitIsGrounded, type ImportedFitReviewer } from "./imported-slide-fit-grounding.service";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CourseSlideSpec, RenderableCourseDeck } from "../specs/course-deck.schema";
@@ -9,9 +10,10 @@ import {
 const FIT_TIMEOUT_MS = 60_000;
 const FIT_RESPONSE_MAX_BYTES = 512 * 1024;
 const FIT_ATTEMPTS = 2;
+const FIT_TOTAL_BUDGET_MS = 7 * 60_000;
 
 /** Devuelve el JSON propuesto por el modelo; las pruebas inyectan un proveedor simulado. */
-export type ImportedFitProvider = (prompt: string) => Promise<unknown>;
+export type ImportedFitProvider = ((prompt: string) => Promise<unknown>) & { review?: ImportedFitReviewer };
 
 const responseSchema = z.object({
   slides: z.array(z.object({
@@ -69,8 +71,10 @@ function applyProposal(slide: CourseSlideSpec, layout: ImportedSlideLayout, prop
  * informan; nunca se truncan en silencio.
  */
 export async function fitImportedDeckWithModel<T extends Pick<RenderableCourseDeck, "slides">>(params: {
-  deck: T; design: ImportedSlideDesign; provider: ImportedFitProvider;
+  deck: T; design: ImportedSlideDesign; provider: ImportedFitProvider; deadlineAt?: number;
 }) {
+  const deadline = Math.min(params.deadlineAt ?? Infinity, Date.now() + FIT_TOTAL_BUDGET_MS);
+  const rejections = new Map<string, string>();
   let deck = params.deck;
   let feedback: string[] = [];
   let rewritten = 0;
@@ -79,6 +83,10 @@ export async function fitImportedDeckWithModel<T extends Pick<RenderableCourseDe
       .filter(({ slide }) => !slide.chart)
       .flatMap(({ slide }) => { const layout = targetLayout(params.design, slide); return layout ? [{ slide, layout }] : []; });
     if (!pending.length) break;
+    if (Date.now() + FIT_TIMEOUT_MS > deadline) {
+      for (const { slide } of pending) rejections.set(slide.id, "Se agotó el plazo de ajuste y respaldo. Se conserva el contenido original; reintenta.");
+      break;
+    }
     let parsed: z.infer<typeof responseSchema>;
     try { parsed = responseSchema.parse(await params.provider(buildPrompt(pending, feedback))); }
     catch { feedback = ["La respuesta anterior no era JSON válido con el contrato pedido."]; continue; }
@@ -88,12 +96,23 @@ export async function fitImportedDeckWithModel<T extends Pick<RenderableCourseDe
     for (const { slide, layout } of pending) {
       const proposal = proposals.get(slide.id);
       const updated = proposal && applyProposal(slide, layout, proposal);
-      if (updated && importedLayoutCandidates(params.design, updated).some(candidate => candidate.fit.fits)) { updates.set(slide.id, updated); rewritten++; }
+      if (updated && importedLayoutCandidates(params.design, updated).some(candidate => candidate.fit.fits)) {
+        const original = params.deck.slides.find(item => item.id === slide.id)!;
+        if (Date.now() + FIT_TIMEOUT_MS > deadline) {
+          rejections.set(slide.id, "Se agotó el plazo para verificar el respaldo. Se conserva el contenido original.");
+          continue;
+        }
+        if (await importedFitIsGrounded(original, updated, params.provider.review)) { updates.set(slide.id, updated); rewritten++; rejections.delete(slide.id); }
+        else {
+          const reason = `${slide.id}: la propuesta no superó la revisión de respaldo; conserva hechos, condiciones e ideas del original.`;
+          rejections.set(slide.id, reason); feedback.push(reason);
+        }
+      }
       else feedback.push(`${slide.id}: no cabe en «${layout.label}»; respeta la cantidad de bullets y los máximos.`);
     }
     deck = { ...deck, slides: deck.slides.map(slide => updates.get(slide.id) ?? slide) };
   }
-  return { deck, rewritten, remaining: importedDeckMisfits(deck, params.design).map(({ slide, message }) => ({ slideId: slide.id, message })) };
+  return { deck, rewritten, remaining: importedDeckMisfits(deck, params.design).map(({ slide, message }) => ({ slideId: slide.id, message: rejections.get(slide.id) ?? message })) };
 }
 
 /** Proveedor OpenAI con el modelo de copy visible configurado para la organización. */
@@ -108,7 +127,7 @@ export async function defaultImportedFitProvider(admin: SupabaseClient, organiza
   ]);
   const configured = (await resolveSlideAgentModelConfig(admin, organizationId)).visibleCopy;
   const { model } = resolveOpenAiTextModels(configured?.modelName, configured?.fallbackModel);
-  return async prompt => {
+  const request: ImportedFitProvider = async prompt => {
     const response = await http.fetchWithDeadline("https://api.openai.com/v1/responses", {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
@@ -120,4 +139,7 @@ export async function defaultImportedFitProvider(admin: SupabaseClient, organiza
     const text = payload.output_text || payload.output?.flatMap(item => item.content || []).find(content => typeof content.text === "string")?.text || "";
     return JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
   };
+  // Petición separada de la propuesta; sin auditor disponible el ajuste se rechaza.
+  request.review = request;
+  return request;
 }

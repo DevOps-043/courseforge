@@ -1,3 +1,4 @@
+import { importedFitIsGrounded } from "../import/imported-slide-fit-grounding.service";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -129,19 +130,27 @@ describe("propósitos semánticos y selección exacta de diseños importados", (
   });
 });
 
+async function reviewFixture(prompt: string) {
+  const original = JSON.parse(prompt.split("ORIGINAL: ")[1].split("\nPROPUESTA:")[0]) as string;
+  const proposed = JSON.parse(prompt.split("PROPUESTA: ")[1]) as string[];
+  return { supported: true, explanation: "Revisión simulada", citations: proposed.map(claim => ({
+    sourceId: "00000000-0000-4000-8000-000000000001", quote: original.slice(0, 2000), claim,
+  })) };
+}
+
 describe("ajuste de texto con IA a la plantilla importada", () => {
   const overflowing = () => ({ slides: [slide({ type: "concept", id: "ajustar", bodyBlocks: paragraphs("x".repeat(400)) })] });
 
   function proposal(bullets: string[], title = "Título ajustado"): ImportedFitProvider {
-    return async prompt => {
+    return Object.assign(async (prompt: string) => {
       const slides = JSON.parse(prompt.slice(prompt.indexOf("DIAPOSITIVAS:") + 13).trim()) as Array<{ id: string; capacidad: { bullets: number[] } }>;
-      return { slides: slides.map(item => ({ id: item.id, title, bullets: bullets.length ? bullets : item.capacidad.bullets.map((_, index) => `Idea ajustada ${index + 1} con contexto suficiente.`) })) };
-    };
+      return { slides: slides.map(item => ({ id: item.id, title, bullets: bullets.length ? bullets : item.capacidad.bullets.map((_, index) => `Idea ajustada con contexto ${["primero", "segundo", "tercero"][index % 3]}.`) })) };
+    }, { review: reviewFixture });
   }
 
   it("reescribe solo lo que no cabe y el resultado ya encaja", async () => {
     let prompts = 0;
-    const provider: ImportedFitProvider = async prompt => { prompts++; return proposal([])(prompt); };
+    const provider: ImportedFitProvider = Object.assign(async (prompt: string) => { prompts++; return proposal([])(prompt); }, { review: reviewFixture });
     const result = await fitImportedDeckWithModel({ deck: overflowing(), design, provider });
     assert.equal(prompts, 1);
     assert.equal(result.rewritten, 1);
@@ -169,4 +178,31 @@ describe("ajuste de texto con IA a la plantilla importada", () => {
     assert.equal(result.rewritten, 0);
     assert.equal(result.remaining.length, 1);
   });
+});
+
+
+it("el ajuste rechaza cifras nuevas, auditor ausente, rechazo y citas incompletas", async () => {
+  const original = slide({ type: "concept", title: "Criterio documentado", bodyBlocks: paragraphs("Compara el impacto y la urgencia antes de reservar bloques en tu agenda.") });
+  const invented = { ...original, bodyBlocks: paragraphs("La eficacia aumenta siempre un 99 %.") };
+  let called = false;
+  assert.equal(await importedFitIsGrounded(original, invented, async () => { called = true; return {}; }), false);
+  assert.equal(called, false);
+  const proposed = { ...original, bodyBlocks: paragraphs("Reserva bloques según impacto y urgencia.") };
+  assert.equal(await importedFitIsGrounded(original, proposed), false);
+  assert.equal(await importedFitIsGrounded(original, proposed, async () => ({ supported: false, explanation: "No respaldado", citations: [] })), false);
+  assert.equal(await importedFitIsGrounded(original, proposed, async () => ({ supported: true, explanation: "Sin citas", citations: [] })), false);
+  assert.equal(await importedFitIsGrounded(original, proposed, async () => ({ supported: true, explanation: "Solo cita el título", citations: [
+    { sourceId: "00000000-0000-4000-8000-000000000001", quote: "Compara el impacto y la urgencia", claim: original.title },
+  ] })), false);
+  assert.equal(await importedFitIsGrounded(original, proposed, reviewFixture), true);
+  assert.equal(await importedFitIsGrounded(original, original), true);
+});
+
+
+it("un presupuesto agotado no inicia ajuste ni auditoría ni cambia el original", async () => {
+  const deck = { slides: [slide({ type: "concept", bodyBlocks: paragraphs("Texto original que excede la capacidad. ".repeat(20)) })] };
+  let called = false;
+  const result = await fitImportedDeckWithModel({ deck, design, deadlineAt: Date.now(), provider: async () => { called = true; return {}; } });
+  assert.equal(called, false); assert.equal(result.deck, deck);
+  assert.match(result.remaining[0].message, /plazo/);
 });

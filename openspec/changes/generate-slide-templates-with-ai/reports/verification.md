@@ -48,3 +48,300 @@ campo ajeno al esquema estricto y no se reconocía. Se corrigió antes de entreg
   generación y la calidad visual no se han medido; el plazo del cliente OpenAI
   es de 240 s por intento.
 - `npm run verify:pr` completo no se ejecutó.
+
+## Auditoría local de los tres commits — 2026-12-23
+
+Revisión sobre `bbdf93c6`, sin cambios de producto, proveedores reales ni escrituras
+remotas. Se aplicaron `ai-specs/skills/adversarial-review/SKILL.md` y
+`ai-specs/skills/verify-change/SKILL.md`. La revisión la realizó el mismo agente;
+no se presenta como revisión independiente. Los dos archivos ajenos del cambio
+archivado de iteración se conservaron intactos.
+
+### Comprobaciones ejecutadas
+
+| Comando | Código | Resultado |
+|---|---:|---|
+| `npm run verify:pr` desde la raíz | 1 | 1409 pruebas declaradas en 62 resúmenes de Node sin fallos; se detiene después por una aserción del script de integración de decks |
+| `npm run test:slide-template-import` en apps/web | 0 | 65 pruebas, 7 suites, 65 pasan |
+| `npm run test:course-delivery` en apps/web | 0 | 250 pruebas, 250 pasan |
+| `npm run test:coverage-gaps` en apps/web | 0 | 118 pruebas en 10 ejecuciones de Node, 0 fallos |
+| `npm run test:auth-bridge` en apps/web | 0 | 709 pruebas: 15 de contrato y 694 de autoridad/sesión; 0 fallos |
+| Smoke de fidelidad con Chrome del sistema | 1 | Cierre del navegador durante la primera captura |
+| Misma smoke con Chromium y Playwright 1.60.0 | 0 | 13 diseños: 1 al 0,033 %; 2–13 al 0 %; errors: [] |
+
+Salida exacta del fallo de Chrome:
+
+```text
+locator.waitFor: Target page, context or browser has been closed
+Call log:
+  - waiting for locator('iframe').contentFrame().locator('meta[name="qa-capture"][content="original-1"]')
+```
+
+Comando de fidelidad desde la raíz:
+
+```powershell
+node apps/web/tools/qa/import-slide-template-fidelity.smoke.mjs 'D:/Pulse Hub/SofLIA-Learning/node_modules' apps/web/tools/qa/fixtures/SofLIA_en_vivo.html
+# Segundo intento, después del fallo de Chrome:
+$env:SLIDE_IMPORT_QA_BROWSER_CHANNEL='chromium'
+# Repetir el comando anterior.
+```
+
+Runtime: Node 24.19.0, Playwright 1.60.0 y Chromium revisión 1223 ya instalados.
+La preparación produjo 13 144 bytes y 11 recursos únicos (490 715 bytes).
+BD/storage simulados; preparación, ZIP, recarga y comparación de píxeles reales.
+Esto acredita fidelidad de importación del fixture; no calidad de generación real.
+Se inspeccionó además la captura del diseño 7, sin observar cortes del texto de muestra.
+
+Logs y reproducciones locales en `.tmp/slide-review/`; capturas y JSON visual en
+`apps/web/.tmp/html-template-fidelity-qa/`. Son artefactos temporales, no evidencia
+de producción. Los mensajes de error de casos negativos simulados no se cuentan
+como fallos de una suite cuyo código es 0.
+
+### Fallo de verify:pr: regresión del fixture introducida por 324c8d0a
+
+El comando completo terminó con código 1. Lint: 0 errores, 542 warnings y 0
+diferencias con baseline; tipos pasan; grafo: 2591 módulos, 10453 aristas, 0
+ciclos y 0 referencias sin resolver; migraciones: 245 archivos aprobados.
+Las suites anteriores a producción híbrida pasaron. Dentro de esa última etapa,
+las 250 pruebas de course-delivery también pasaron y después falló el script
+no TAP `scripts/test-session-decks.cjs`. El total 1409 suma los resúmenes de
+Node de la ejecución completa, no pruebas únicas ni todas las aserciones de los
+scripts. No hubo fallos TAP; sí esta aserción externa, por eso el comando NO pasa.
+
+Salida exacta relevante:
+
+```text
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
++ actual - expected
+
++ undefined
+- null
+
+    at main (D:\Pulse Hub\courseforge\scripts\test-session-decks.cjs:60:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: undefined,
+  expected: null,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+```
+
+Causa: el GET sin deck ahora llama a `previousSessionDeckOptions`
+(`delivery-deck.server.ts:131`), que encadena order/limit/maybeSingle. El mock de
+`scripts/test-session-decks.cjs:43` solo implementa select/eq/maybeSingle/upsert;
+no tiene order/limit. La ruta devuelve 500 por TypeError, sin propiedad deck,
+y la aserción espera null. El mock también conserva el contrato antiguo de
+ignoreDuplicates en su upsert; no se corrigió ninguna de estas discrepancias.
+
+Atribución ejecutada sin checkout, worktree ni modificación de fuentes:
+
+| Fuentes usadas por el mismo script | Código | Salida |
+|---|---:|---|
+| anteriores a 324c8d0a (a483533f) | 0 | los cuatro bloques PASS de API/UI |
+| exactamente 324c8d0a | 1 | misma aserción en línea 60 |
+| main bbdf93c6, dentro de verify:pr | 1 | misma aserción en línea 60 |
+
+El probe intercepta esbuild y carga con git show las fuentes web modificadas
+respecto a cada referencia, conservando script, dependencias y fixtures compilados
+actuales. No es una ejecución de verify:pr completo sobre la rama anterior.
+Evidencia: `.tmp/slide-review/baseline-session-probe.cjs`,
+`baseline-session-probe.log` y `first-commit-session-probe.log`.
+El fallo es del fixture de integración no actualizado con el cambio 324c8d0a;
+no hay evidencia de que sea una regresión funcional de Supabase real por order.
+No se llegó a los scripts posteriores test-production-review-ui ni
+test-hybrid-assignment-ui debido al encadenamiento con &&.
+
+Comprobación documental adicional: `npm run docs:check`, código 0,
+722 documentos; `git diff --check` de los tres informes, sin errores.
+
+### Base de datos: pendiente por acceso
+
+No se ejecutaron consultas remotas. No hay conector Supabase disponible y no se
+leyeron credenciales ni archivos `.env` para conseguir acceso. Por tanto, no se
+certifican filas globales activas, procedencia de specs reales, ausencia de la
+instrucción en registros reales, ni estados terminales/diagnósticos de trabajos.
+La aplicación de la migración es información aportada por el usuario, no una
+comprobación de esta auditoría. No se alteró su casilla histórica en tasks.md.
+La migración y las pruebas simuladas no sustituyen esta comprobación.
+
+### Revisión adversarial de a3bac9e4
+
+**P2 — La reserva no es atómica y admite dos trabajos simultáneos.**
+`apps/web/src/domains/production/slides/import/slide-template-ai-design-job.server.ts:97`
+lee el estado; las líneas 100–108 comprueban y luego insertan, sin reserva atómica.
+Con dos `requestSlideTemplateAiDesign` en `Promise.allSettled`, el fixture aceptó
+2 solicitudes, despachó 2 trabajos y dejó 2 PENDING. Esto permite gasto duplicado,
+además de carreras con la restricción UNIQUE de versión. La prueba existente hace
+la segunda solicitud después de terminar la primera; no cubre simultaneidad.
+Confirmación local: `adversarial-repro.cjs`, caso `solicitudes_simultaneas`.
+
+**P2 — Un trabajo sustituido puede volver a convertirse en el último vigente.**
+`apps/web/src/domains/production/slides/import/slide-template-ai-design-job.server.ts:148`.
+La vigencia solo se comprueba antes de llamar al proveedor (línea 127). Si un
+trabajo se proyecta como caducado y se inicia otro mientras el proveedor anterior
+sigue activo, el primero inserta su spec y un DONE posterior sin volver a
+comprobar identidad/vigencia. Reproducción: iniciar A y pausar su proveedor,
+simular 16 minutos de antigüedad, solicitar B y liberar A. A devuelve DONE,
+inserta un spec y `latestSlideTemplateAiDesignJob` devuelve A en lugar de B.
+Además, la proyección de caducidad no persiste un terminal para el trabajo antiguo.
+Confirmación local: `adversarial-repro.cjs`, caso `trabajo_sustituido_durante_ia`.
+
+**P2 — Se aceptan plantillas que ocultan todas sus diapositivas.**
+`apps/web/src/domains/production/slides/import/slide-template-ai-design.service.ts:187`.
+La comprobación final construye HTML de muestra; no comprueba geometría ni
+visibilidad en navegador. Añadir `display:none` a `.slide` en el fixture válido
+produce `design != null`, `issues: []` y conserva el CSS que oculta el contenido.
+El paquete puede guardarse aunque la presentación aparezca en blanco. No es un
+bypass del saneamiento: es una falta de validación funcional de la salida IA.
+Confirmación local: `adversarial-repro.cjs`, caso `html_invisible`.
+
+**P2 — Hay fallos terminales que no incluyen metadata.issues.**
+`apps/web/src/domains/production/slides/import/slide-template-ai-design-job.server.ts:131`.
+`fail()` omite issues cuando la lista está vacía; ausencia de proveedor, error de
+infraestructura y fallo al despachar también registran FAILED sin issues
+(líneas 112, 137 y 162). Reproducción sin proveedor: FAILED con `hasIssues: false`.
+Incumple la condición de diagnóstico pedida; la prueba solo exige issues cuando
+el HTML es inválido, no en todos los tipos de fallo.
+Confirmación local: `adversarial-repro.cjs`, caso `fallo_sin_proveedor`.
+
+### Controles revisados sin bypass confirmado
+
+- La ruta de specs resuelve identidad/organización en servidor antes de solicitar
+  el trabajo; el servicio exige ADMIN/SUPERADMIN y filtra conversación, mensajes
+  y specs por organización. El worker acepta únicamente un sobre firmado; su rol
+  procede del despacho autorizado, no del JSON directo de un usuario.
+- Los workers pasan por el guard compartido de firma, antigüedad y nonce. No se
+  hizo una prueba de revocación de membresía durante un trabajo en producción.
+- El HTML pasa por el sanitizador compartido; scripts/recursos generan problemas,
+  eventos y atributos peligrosos se filtran, y CSS de red se descarta. La falta
+  de validación visual anterior no acredita ejecución de código.
+- La ruta del deck conserva sandbox sin allow-same-origin, default-src none,
+  connect-src implícitamente bloqueado, imágenes limitadas a data y al origen
+  de Supabase, fuentes data y frame-ancestors self. El iframe también tiene
+  sandbox allow-scripts. Las aserciones de ruta pasaron; no se certifica aquí
+  comportamiento de un despliegue ni apertura de archivos descargados.
+
+### Pendientes y responsables
+
+- Ingeniería: actualizar el fixture de integración con autorización y repetir verify:pr completo; completar los scripts que no llegaron a ejecutarse. Confirmar autorización antes de corregir los hallazgos. Esta
+  auditoría no modifica la implementación ni debilita QA.
+- Administrador con acceso Supabase: ejecutar solo consultas de lectura para
+  comprobar las filas y los registros reales solicitados; devolver únicamente
+  conteos, estados e identificadores, sin instrucciones ni contenido de clientes.
+- QA/producto y operador autorizado: importar la plantilla con los límites de su
+  ficha y hacer las pruebas reales de dos estilos y de Academy/Hub, incluyendo
+  preview, descarga, imágenes, ajuste y recuperación. Requiere autorización para
+  proveedores con costo; no se hizo en esta auditoría.
+- Mantener abiertos los tres cambios; no archivar todavía. No hubo commit, push,
+  despliegue ni cambios en Supabase.
+
+
+## Correcciones autorizadas y verificación final — 2026-12-23
+
+Se corrigieron los seis hallazgos de la auditoría anterior y el fixture de
+integración. La evidencia de rechazo anterior se mantiene como historial, no
+como estado actual. No hubo commit, push, despliegue, SQL remoto ni llamadas a
+proveedores reales. Las pruebas de IA usan simulaciones.
+
+### Correcciones y regresiones
+
+| Hallazgo | Corrección | Evidencia ejecutada |
+|---|---|---|
+| P1: copy inventado con QA PASS | Revisión en petición separada contra el original aprobado; validateSourceGrounding valida supported y citas; cobertura de cada campo modificado; cifras nuevas rechazadas; sin auditor no se acepta una paráfrasis | Caso 99 %: no llega al HTML; fit FAILED y sin QA PASS. También rechazo, citas parciales y presupuesto agotado |
+| P1: snapshot pendiente sobrescrito | backgroundJobId aleatorio en snapshot, metadata y despacho; CAS por checksum + jobId; confirma fila actualizada | Dos plantillas con el mismo checksum vacío: el worker válido antiguo devuelve SKIPPED y se conserva la nueva en PREPARING |
+| P2: dos reservas simultáneas | RPC con lock por actor/organización y conversación; cupo y reserva transaccionales | Una sola solicitud aceptada y un solo despacho; 7 pruebas SQL reales locales |
+| P2: resultado tardío tapa al vigente | Cierre atómico que vuelve a comprobar job, actor, plazo y spec de partida; actualiza el mensaje original y guarda spec/DONE en una transacción | Proveedor A pausado, B sustituye a A: A termina SKIPPED, 0 specs de A y B conserva su estado |
+| P2: plantilla oculta aceptada | Guarda estática de campos/ancestros, CSS, media e inline antes de aceptar el diseño | display:none, visibility:hidden, opacidad/dimensiones cero y otros casos rechazados |
+| P2: FAILED sin issues | Normalización de issues no vacíos en cierre, despacho, falta de proveedor y caducidad | Pruebas unitarias, SQL y probe con hasIssues:true |
+| Mock de verify:pr | order/limit y upsert actuales; imágenes desactivadas en el fixture local; etiqueta accesible buscada por for/id | Cuatro bloques PASS de API/UI y etapa híbrida completa de verify:pr |
+
+Código principal: imported-slide-fit-grounding.service.ts,
+imported-slide-fitting-ai.server.ts, delivery-deck.server.ts,
+slide-template-ai-design-job.server.ts y slide-template-design-visibility.service.ts.
+No se modificaron el QA visual ni el baseline de lint.
+
+### Comandos y resultados
+
+| Comando | Código | Resultado |
+|---|---:|---|
+| `npm run verify:pr` | 0 | Compuerta completada; 1417 pruebas declaradas en 62 resúmenes de Node; 0 fallos; scripts de integración y revisión híbrida completos |
+| `npm run test:slide-template-import -w apps/web` final | 0 | 72 pruebas pasan, 8 suites |
+| `npm run test:course-delivery -w apps/web` | 0 | 252 pruebas pasan; también se repite dentro de verify:pr |
+| `npm run test:coverage-gaps -w apps/web` final | 0 | 125 pruebas pasan en 10 ejecuciones: 72, 7, 20, 4, 2, 6, 1, 3, 2, 8 |
+| `test:auth-bridge` dentro de verify:pr | 0 | 709 pruebas pasan: 15 de contrato + 694 restantes |
+| `npm run test:slide-template-design-sql` | 0 | 7 pruebas, PostgreSQL local con PGlite; migración real sobre fixture aislado |
+| `node scripts/test-session-decks.cjs` | 0 | Cuatro bloques PASS de API/UI; conserva aprobación, QA, aislamiento, integridad, concurrencia y accesibilidad |
+| Smoke de fidelidad, Playwright 1.60.0 / Chromium 1223 | 0 | Diseño 1: 0,033 %; diseños 2–13: 0 %; errors: [] |
+| `npm run typecheck` sobre fuentes finales | 0 | Sin errores |
+| ESLint de los seis archivos finales de ajuste, job, visibilidad y sus pruebas | 0 | Sin hallazgos; lint completo dentro de verify:pr mantiene 542 warnings y 0 diferencias con baseline |
+| `npm run docs:check` | 0 | 724 documentos |
+| `npm run openspec:validate` | 0 | 106 elementos pasan, 0 fallan |
+| `git diff --check` del alcance propio | 0 | Sin errores; el cambio archivado ajeno se excluye |
+
+El total de verify:pr suma resúmenes, no pruebas únicas ni todas las aserciones
+no TAP. El último caso de caducidad se añadió durante esa ejecución: su bloque
+de cobertura contiene 71 pruebas de plantillas. Las ejecuciones finales
+independientes de plantillas (72), cobertura (125), tipos y lint incluyen ese
+caso y las fuentes finales. No se omite ni se deshabilita ninguna prueba.
+
+Los fallos iniciales del fixture durante la corrección fueron un type requerido
+en una prueba nueva y el selector de la primera etiqueta, que ya no correspondía
+a iteración al existir el selector de plantilla. Se corrigieron los fixtures y
+se repitieron los comandos. No son fallos pendientes ni se relajaron aserciones.
+
+El grafo final observado por verify:pr: 2593 módulos, 10460 aristas, 0 ciclos y
+0 referencias sin resolver. Migraciones: 246 archivos aprobados localmente.
+La smoke repite el mismo fixture y el mismo umbral de 0,1 %; no se incrementó.
+
+Logs y códigos en `.tmp/slide-review/fix-*.log` y `fix-*.exit`. Las reproducciones
+anteriores se repitieron con salidas separadas:
+
+```text
+solicitudes_simultaneas: accepted=1, dispatched=1, pending=1
+fallo_sin_proveedor: FAILED, hasIssues=true
+html_invisible: accepted=false
+trabajo_sustituido_durante_ia: oldStatus=SKIPPED, newJobLostInProjection=false, specs=0
+snapshot_pendiente_reemplazado con copy inventado: overwroteNewOptions=false, fit=PENDING, qa=null, inventedContentPublished=false
+```
+
+El último probe mantiene el deck nuevo pendiente; el proveedor inventado del
+trabajo anterior falla y no modifica ese deck. El caso positivo con un ajuste
+simulado válido verifica además SKIPPED en la prueba de sesión.
+
+### Migración y límites operativos
+
+`supabase/migrations/20261223200000_atomic_slide_template_ai_design.sql` está
+preparada y probada solo localmente. Debe aplicarse con autorización antes de
+activar/desplegar esta versión. Sin RPC de reserva el flujo falla antes del
+proveedor. No se añadió una dependencia de producción. CI dispone de un paso
+para la nueva suite SQL después de instalar el PGlite aislado existente.
+
+Los RPC serializan sus operaciones; las pruebas PGlite comprueban el contrato
+transaccional, permisos y rollback. No son una prueba de carga de varias
+conexiones de Supabase remoto. En un futuro despliegue hay que evitar mezclar
+workers antiguos pendientes con el contrato nuevo de jobId y esperar su cierre
+o caducidad antes de iniciar nuevas producciones.
+
+La comprobación visual estática detecta ocultación explícita; no certifica toda
+la geometría, contraste o legibilidad de cualquier CSS. La fidelidad del fixture
+sí se comparó en Chromium. La revisión semántica de paráfrasis depende también
+del auditor: se exigen citas y se rechazan errores, sin prometer infalibilidad.
+El ajuste comparte un presupuesto máximo de siete minutos y no inicia otra
+llamada de 60 s sin margen suficiente.
+
+Continúan pendientes: aplicación remota de la nueva migración por un operador
+autorizado; comprobación de filas/estados reales en Supabase; pruebas manuales
+con proveedor real para dos estilos y Academy/Hub, preview, descarga e imágenes.
+No están autorizadas en esta tarea. Los tres cambios siguen abiertos y el
+trabajo ajeno bajo archive/2026-12-23-iterate-course-slides se conservó intacto.
+
+
+## Publicación autorizada y prueba real
+
+El usuario confirmó la aplicación en Supabase de la migración transaccional y
+autorizó commit, publicación en main y validación de ambos flujos con IA real
+sobre el mismo caso denso de Áurea. La aplicación remota se registra por su
+confirmación, sin afirmar una consulta SQL independiente. Se mantiene abierto
+OpenSpec hasta completar la aceptación real.

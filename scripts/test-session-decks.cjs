@@ -43,20 +43,22 @@ async function main() {
   global.admin = { from(table) {
     assert.equal(table, 'production_assets');
     const filters = {};
-    return { select() { return this; }, eq(key,value) { filters[key]=value; return this; },
+    const matches = row => Object.entries(filters).every(([key,value])=>key.startsWith('metadata->>') ? row.metadata?.[key.slice(11)]===value : row[key]===value);
+    return { select() { return this; }, order() { return this; }, limit() { return this; }, eq(key,value) { filters[key]=value; return this; },
       async maybeSingle() {
         const row = assets.get(filters.id);
-        return { data: row && Object.entries(filters).every(([key,value])=>row[key]===value) ? row : null, error:null };
+        return { data: row && matches(row) ? row : null, error:null };
       }, async upsert(row, options) {
-        assert.equal(options.ignoreDuplicates,true);
-        if(!assets.has(row.id)){assets.set(row.id,structuredClone(row));insertions++;}
+        assert.equal(options.onConflict,'id');
+        if(!assets.has(row.id))insertions++;
+        assets.set(row.id,structuredClone(row));
         return {error:null};
       } };
   } };
   const context = (sessionId=id) => ({params:Promise.resolve({artifactId:id,sessionId})});
   const request = (method='GET', query='', body) => new Request(`https://example.test/api/deck${query}`, {method,
     ...(body === undefined ? {} : {headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
-  const post = () => route.POST(request('POST','',{revision:workspace.revision}),context());
+  const post = () => route.POST(request('POST','',{revision:workspace.revision,generateVisuals:false}),context());
   assert.equal((await (await route.GET(request(),context())).json()).deck,null);
   const [first,repeated] = await Promise.all([post(),post()]);
   assert.equal(first.status,200); assert.equal(repeated.status,200);
@@ -118,7 +120,7 @@ async function main() {
     assert.ok($.text().includes('Iterar diapositivas'));
     assert.equal($('textarea').attr('maxlength'),'2000');
     assert.equal($('textarea').is(':disabled'),iterationBusy);
-    assert.equal($('label').attr('for'),$('textarea').attr('id'));
+    assert.equal($('label[for]').filter((_index,node)=>$(node).attr('for')===$('textarea').attr('id')).length,1);
     assert.equal($('iframe').length,1,'La versión anterior permanece visible durante la iteración');
   }
   console.log('PASS UI: iteración con indicaciones, etiqueta accesible, límite y bloqueo durante ejecución');

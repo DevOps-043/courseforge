@@ -11,3 +11,10 @@
 - [x] Documentación de arquitectura.
 - [ ] Aplicar la migración en el entorno.
 - [ ] Crear con proveedor real dos plantillas con instrucciones contrastantes y generar con cada una un deck de Academy y uno de sesión.
+
+## Correcciones autorizadas de la auditoría
+
+- [x] Preparar reserva/cierre transaccionales y probar SQL local sin tocar Supabase remoto.
+- [x] Rechazar resultados obsoletos, exigir issues en fallos y validar ocultación del HTML.
+- [x] Aplicar la nueva migración en remoto antes del despliegue (confirmado por el usuario; no se ejecutó SQL remoto desde esta sesión).
+- [x] Completar verify:pr y registrar evidencia de las correcciones.

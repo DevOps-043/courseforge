@@ -107,7 +107,11 @@ function fakeAdmin(storage = fakeStorage()) {
       eq: (key: string, value: unknown) => query([...filters, [key, value]], patch),
       order: () => builder,
       limit: () => builder,
-      maybeSingle: async () => ({ data: [...rows.values()].find(row => matches(row, filters)) ?? null, error: null }),
+      maybeSingle: async () => {
+        const row = [...rows.values()].find(row => matches(row, filters));
+        if (row && patch) rows.set(row.id, { ...row, ...structuredClone(patch) });
+        return { data: row ? rows.get(row.id) : null, error: null };
+      },
       then: (resolve: (value: unknown) => unknown) => {
         if (patch) for (const row of rows.values()) if (matches(row, filters)) rows.set(row.id, { ...row, ...structuredClone(patch) });
         return Promise.resolve({ error: null }).then(resolve);
@@ -222,14 +226,22 @@ function narrowDesign(): ImportedSlideDesign {
     fields: layout.fields.map(field => ({ ...field, maxCharacters: field.role === "title" ? 90 : field.role === "body" ? 40 : field.maxCharacters })) })) };
 }
 
+async function reviewFixture(prompt: string) {
+  const original = JSON.parse(prompt.split("ORIGINAL: ")[1].split("\nPROPUESTA:")[0]) as string;
+  const proposed = JSON.parse(prompt.split("PROPUESTA: ")[1]) as string[];
+  return { supported: true, explanation: "Revisión simulada", citations: proposed.map(claim => ({
+    sourceId: "00000000-0000-4000-8000-000000000001", quote: original.slice(0, 2000), claim,
+  })) };
+}
+
 /** Proveedor simulado: devuelve textos breves con la forma exacta que pide cada capacidad. */
-const fittingProvider: fitting.ImportedFitProvider = async prompt => {
+const fittingProvider: fitting.ImportedFitProvider = Object.assign(async (prompt: string) => {
   const slides = JSON.parse(prompt.slice(prompt.indexOf("DIAPOSITIVAS:") + 13).trim()) as Array<{
     id: string; capacidad: { subtitulo: number | null; bullets: number[] } }>;
   return { slides: slides.map(slide => ({ id: slide.id, title: "Título ajustado",
     ...(slide.capacidad.subtitulo ? { subtitle: "Subtítulo breve" } : {}),
-    bullets: slide.capacidad.bullets.map((_, index) => `Idea condensada número ${index + 1} del tema`) })) };
-};
+    bullets: slide.capacidad.bullets.map((_, index) => `Idea condensada del tema ${["principal", "aplicado", "práctico"][index % 3]}`) })) };
+}, { review: reviewFixture });
 
 test("una plantilla importada estrecha queda en preparación y el ajuste con IA la completa o informa lo que no cabe", async () => {
   const { workspace, id } = fixture();
@@ -266,6 +278,41 @@ test("una plantilla importada estrecha queda en preparación y el ajuste con IA 
   assert.equal(saved?.result.status, "READY", JSON.stringify(saved?.result.qa?.findings));
   assert.equal(saved?.result.fit?.status, "DONE");
   assert.ok((saved?.result.fit?.rewritten || 0) >= 1);
-  assert.match(saved?.html || "", /Idea condensada número 1 del tema/);
+  assert.match(saved?.html || "", /Idea condensada del tema principal/);
   assert.doesNotMatch(saved?.html || "", /Contenido original|Uno<|Dos<|Tres</);
+});
+
+
+test("un ajuste antiguo no sobrescribe la producción pendiente con otra plantilla", async () => {
+  const { workspace, id } = fixture(); const admin = fakeAdmin(); const dispatched: Array<{ payload: Parameters<ReturnType<typeof deckServer>["completeSessionDeckBackground"]>[1] }> = [];
+  const server = deckServer({ workspace, admin, dispatched, resolveTemplate: async () => template({ importedDesign: narrowDesign() }) });
+  const access = await server.sessionDeckAccess(workspace.artifact_id, id);
+  await server.produceSessionDeck(access, workspace.revision, { slideTemplateRunId: TEMPLATE_ID, generateVisuals: false });
+  let entered!: () => void, release!: () => void;
+  const started = new Promise<void>(resolve => { entered = resolve; }), gate = new Promise<void>(resolve => { release = resolve; });
+  const delayed = Object.assign(async (prompt: string) => { entered(); await gate; return fittingProvider(prompt); }, { review: fittingProvider.review });
+  const old = server.completeSessionDeckBackground(admin as never, dispatched[0].payload, { fit: delayed });
+  await started;
+  const other = "50000000-0000-4000-8000-000000000005";
+  await server.produceSessionDeck(access, workspace.revision, { slideTemplateRunId: other, generateVisuals: false });
+  assert.equal(dispatched[0].payload.checksum, dispatched[1].payload.checksum);
+  assert.notEqual(dispatched[0].payload.jobId, dispatched[1].payload.jobId);
+  release(); assert.equal((await old).status, "SKIPPED");
+  assert.equal((await server.readSessionDeck(access))?.result.options.slideTemplateRunId, other);
+  assert.equal((await server.readSessionDeck(access))?.result.status, "PREPARING");
+});
+
+test("un dato inventado por el ajuste no llega al HTML ni recibe QA PASS", async () => {
+  const { workspace, id } = fixture(); const admin = fakeAdmin(); const dispatched: Array<{ payload: Parameters<ReturnType<typeof deckServer>["completeSessionDeckBackground"]>[1] }> = [];
+  const server = deckServer({ workspace, admin, dispatched, resolveTemplate: async () => template({ importedDesign: narrowDesign() }) });
+  const access = await server.sessionDeckAccess(workspace.artifact_id, id);
+  await server.produceSessionDeck(access, workspace.revision, { slideTemplateRunId: TEMPLATE_ID, generateVisuals: false });
+  const malicious: fitting.ImportedFitProvider = Object.assign(async (prompt: string) => {
+    const rows = JSON.parse(prompt.split("DIAPOSITIVAS:")[1]) as Array<{ id: string; capacidad: { subtitulo: number | null; bullets: number[] } }>;
+    return { slides: rows.map(row => ({ id: row.id, title: "Cifra inventada", ...(row.capacidad.subtitulo ? { subtitle: "Dato inventado" } : {}), bullets: row.capacidad.bullets.map(() => "La eficacia aumenta siempre un 99 %.") })) };
+  }, { review: reviewFixture });
+  assert.equal((await server.completeSessionDeckBackground(admin as never, dispatched[0].payload, { fit: malicious })).status, "FAILED");
+  const saved = await server.readSessionDeck(access);
+  assert.equal(saved?.html, ""); assert.equal(saved?.result.status, "QA_FAILED");
+  assert.equal(saved?.result.fit?.status, "FAILED");
 });

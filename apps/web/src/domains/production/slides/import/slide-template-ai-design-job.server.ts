@@ -15,7 +15,6 @@ import {
 } from "./slide-template-ai-design.service";
 
 export const SLIDE_TEMPLATE_DESIGN_FUNCTION = "slide-template-design-background";
-const HOURLY_DESIGN_LIMIT = 12;
 
 /** Carga firmada del trabajo: la autoridad se verificó en la solicitud autenticada. */
 export interface SlideTemplateAiDesignRequest {
@@ -28,7 +27,7 @@ export interface SlideTemplateAiDesignRequest {
 
 export class SlideTemplateAiDesignConflict extends HtmlSlideImportError {}
 
-interface JobMessage { content_redacted: string; created_at: string; metadata: Record<string, unknown> | null }
+interface JobMessage { id?: string; content_redacted: string; created_at: string; metadata: Record<string, unknown> | null }
 
 function jobOf(message: JobMessage) {
   const parsed = slideTemplateAiDesignJobSchema.safeParse(message.metadata?.aiDesignJob);
@@ -55,7 +54,7 @@ async function readConversation(context: BundleAgentAuthContext, conversationId:
 
 async function readState(context: BundleAgentAuthContext, conversationId: string) {
   const [{ data: messages, error: messagesError }, { data: latest, error: latestError }] = await Promise.all([
-    context.admin.from("soflia_bundle_messages").select("role, content_redacted, created_at, metadata")
+    context.admin.from("soflia_bundle_messages").select("id, role, content_redacted, created_at, metadata")
       .eq("conversation_id", conversationId).eq("organization_id", context.organizationId).order("created_at", { ascending: true }),
     context.admin.from("soflia_bundle_specs").select("id, version_number, spec_json")
       .eq("conversation_id", conversationId).eq("organization_id", context.organizationId)
@@ -65,9 +64,12 @@ async function readState(context: BundleAgentAuthContext, conversationId: string
   if (latestError) throw latestError;
   const rows = (messages || []) as Array<JobMessage & { role: string }>;
   const spec = latest?.spec_json ? parseSlideTemplateAgentSpec(latest.spec_json) : null;
-  return { rows, latest: latest as { id: string; version_number: number } | null, spec,
+  const jobMessage = [...rows].reverse().find(row => row.role === "TOOL" && jobOf(row));
+  const instructionId = jobMessage?.metadata?.instructionMessageId;
+  const instruction = instructionId ? rows.find(row => row.id === instructionId) : rows.filter(row => row.role === "USER").at(-1);
+  return { latest: latest as { id: string; version_number: number } | null, spec,
     job: latestSlideTemplateAiDesignJob(rows.filter(row => row.role === "TOOL")),
-    instruction: rows.filter(row => row.role === "USER").at(-1)?.content_redacted ?? "" };
+    rawJob: jobMessage ? jobOf(jobMessage) : null, instruction: instruction?.content_redacted ?? "" };
 }
 
 function assertModeAllowed(spec: ReturnType<typeof parseSlideTemplateAgentSpec> | null, mode: SlideTemplateAiDesignMode) {
@@ -78,39 +80,43 @@ function assertModeAllowed(spec: ReturnType<typeof parseSlideTemplateAgentSpec> 
   if (mode === "rewrite" && !spec?.generatedDesign) throw new HtmlSlideImportError("Diseña primero la plantilla con IA antes de rediseñarla.");
 }
 
-async function insertJobMessage(context: BundleAgentAuthContext, conversationId: string, job: SlideTemplateAiDesignJob, content: string, extra: Record<string, unknown> = {}) {
-  const { error } = await context.admin.from("soflia_bundle_messages").insert({
-    conversation_id: conversationId, organization_id: context.organizationId, role: "TOOL",
-    content_redacted: content, metadata: { aiDesignJob: job, ...extra }, created_by: context.userId,
+/** La BD serializa la reserva y el cierre; nunca hay fallback en memoria. */
+async function finishJob(context: BundleAgentAuthContext, conversationId: string, jobId: string,
+  status: "DONE" | "FAILED", content: string, metadata: Record<string, unknown>, spec?: unknown, specHash?: string) {
+  const { data, error } = await context.admin.rpc("finish_slide_template_ai_design", {
+    p_conversation: conversationId, p_organization: context.organizationId, p_user: context.userId, p_job: jobId,
+    p_status: status, p_content: content, p_metadata: metadata, p_spec: spec ?? null, p_spec_hash: specHash ?? null,
   });
-  if (error) throw error;
+  if (error) throw new HtmlSlideImportError("No se pudo confirmar el estado del diseño. Consulta su estado antes de reintentar.");
+  if (!data || !["DONE", "FAILED", "SKIPPED"].includes(data.status) || data.status === "DONE" && typeof data.specId !== "string")
+    throw new HtmlSlideImportError("La confirmación del diseño no es válida.");
+  return data as { status: "DONE" | "FAILED" | "SKIPPED"; specId?: string };
 }
 
-/**
- * Registra un trabajo de diseño con IA y lo despacha. La instrucción es el
- * último mensaje del usuario en la conversación. No admite trabajos simultáneos.
- */
+/** Registra atómicamente un trabajo y congela el mensaje y spec de partida. */
 export async function requestSlideTemplateAiDesign(context: BundleAgentAuthContext, conversationId: string, mode: SlideTemplateAiDesignMode,
   dispatch: (request: SlideTemplateAiDesignRequest) => Promise<void>) {
   assertHtmlSlideImportRole(context.platformRole);
   await readConversation(context, conversationId);
   const state = await readState(context, conversationId);
   assertModeAllowed(state.spec, mode);
-  if (!state.instruction.trim()) throw new HtmlSlideImportError("Describe la estética de la plantilla para diseñarla con IA.");
-  if (state.job?.status === "PENDING") throw new SlideTemplateAiDesignConflict("Ya hay un diseño con IA en curso para esta plantilla.");
-  const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-  const { count, error } = await context.admin.from("soflia_bundle_messages").select("id", { count: "exact", head: true })
-    .eq("organization_id", context.organizationId).eq("created_by", context.userId).eq("role", "TOOL")
-    .eq("metadata->aiDesignJob->>status", "PENDING").gte("created_at", since);
-  if (error) throw error;
-  if ((count || 0) >= HOURLY_DESIGN_LIMIT) throw new HtmlSlideImportError("Se alcanzó el límite horario de diseños con IA por usuario. Intenta más tarde.");
-  const job: SlideTemplateAiDesignJob = { id: randomUUID(), status: "PENDING", mode, requestedAt: new Date().toISOString() };
-  await insertJobMessage(context, conversationId, job, mode === "create" ? "Diseñando la plantilla con IA…" : "Rediseñando la plantilla con IA…");
+  const { data, error } = await context.admin.rpc("reserve_slide_template_ai_design", {
+    p_conversation: conversationId, p_organization: context.organizationId, p_user: context.userId, p_mode: mode, p_job: randomUUID(),
+  });
+  if (error) throw new HtmlSlideImportError("No se pudo reservar el diseño con IA. Revisa la migración y reintenta.");
+  if (data?.status === "CONFLICT") throw new SlideTemplateAiDesignConflict("Ya hay un diseño con IA en curso para esta plantilla.");
+  if (data?.status === "LIMIT") throw new HtmlSlideImportError("Se alcanzó el límite horario de diseños con IA por usuario. Intenta más tarde.");
+  if (data?.status === "NO_INSTRUCTION") throw new HtmlSlideImportError("Describe la estética de la plantilla para diseñarla con IA.");
+  if (data?.status === "INVALID_MODE") throw new HtmlSlideImportError("La versión de partida cambió. Actualiza la plantilla antes de diseñarla.");
+  const parsed = slideTemplateAiDesignJobSchema.safeParse(data);
+  if (!parsed.success) throw new HtmlSlideImportError("No se pudo confirmar la reserva del diseño.");
+  const job = parsed.data;
   try {
     await dispatch({ conversationId, organizationId: context.organizationId, userId: context.userId, platformRole: context.platformRole ?? "", jobId: job.id });
   } catch {
-    await insertJobMessage(context, conversationId, { ...job, status: "FAILED" }, "No se pudo iniciar el diseño con IA. Vuelve a intentarlo.");
-    throw new HtmlSlideImportError("No se pudo iniciar el diseño con IA. Vuelve a intentarlo.");
+    const message = "No se pudo iniciar el diseño con IA. Vuelve a intentarlo.";
+    await finishJob(context, conversationId, job.id, "FAILED", message, { issues: [message] });
+    throw new HtmlSlideImportError(message);
   }
   return job;
 }
@@ -124,13 +130,16 @@ export async function completeSlideTemplateAiDesign(context: BundleAgentAuthCont
   assertHtmlSlideImportRole(context.platformRole);
   const conversation = await readConversation(context, request.conversationId);
   const state = await readState(context, request.conversationId);
-  if (!state.job || state.job.id !== request.jobId || state.job.status !== "PENDING") return { status: "SKIPPED" as const };
+  if (!state.job || state.job.id !== request.jobId) return { status: "SKIPPED" as const };
+  if (state.rawJob?.status === "PENDING" && state.job.status === "FAILED") {
+    const message = "El diseño con IA superó el plazo de 15 minutos. Vuelve a intentarlo.";
+    return finishJob(context, request.conversationId, request.jobId, "FAILED", message, { issues: [message] });
+  }
+  if (state.job.status !== "PENDING") return { status: "SKIPPED" as const };
   // Solo los campos del contrato: el mensaje proyectado no forma parte del registro.
   const job: SlideTemplateAiDesignJob = { id: state.job.id, status: state.job.status, mode: state.job.mode, requestedAt: state.job.requestedAt };
-  const fail = async (message: string, issues: string[] = []) => {
-    await insertJobMessage(context, request.conversationId, { ...job, status: "FAILED" }, message, issues.length ? { issues: issues.slice(0, 10).map(issue => issue.slice(0, 300)) } : {});
-    return { status: "FAILED" as const };
-  };
+  const fail = (message: string, issues: string[] = []) => finishJob(context, request.conversationId, job.id, "FAILED", message,
+    { issues: (issues.length ? issues : [message]).slice(0, 10).map(issue => issue.slice(0, 300)) });
   try {
     assertModeAllowed(state.spec, job.mode);
     const configured = await resolveProvider();
@@ -145,17 +154,9 @@ export async function completeSlideTemplateAiDesign(context: BundleAgentAuthCont
       generatedDesign: { model: result.model, promptDigest: result.promptDigest, revision: (state.spec?.generatedDesign?.revision ?? 0) + 1, summary: result.summary },
       examples: prepared.examples.map(example => ({ ...example, importedDesign: detached })) });
     const specHash = computeSpecHash(spec);
-    const { data: saved, error } = await context.admin.from("soflia_bundle_specs").insert({
-      conversation_id: request.conversationId, organization_id: context.organizationId,
-      version_number: (state.latest?.version_number ?? 0) + 1, spec_json: spec, spec_hash: specHash, created_by: context.userId,
-    }).select("id").single();
-    if (error) throw error;
-    await insertJobMessage(context, request.conversationId, { ...job, status: "DONE" },
+    return await finishJob(context, request.conversationId, job.id, "DONE",
       `${job.mode === "create" ? "Plantilla diseñada" : "Plantilla rediseñada"} con IA: ${result.summary}`,
-      { specId: saved.id, specHash, model: result.model, attempts: result.attempts, source: "openai" });
-    await context.admin.from("soflia_bundle_conversations").update({ status: "READY_FOR_GENERATION", updated_at: new Date().toISOString() })
-      .eq("id", request.conversationId).eq("organization_id", context.organizationId);
-    return { status: "DONE" as const, specId: saved.id as string };
+      { model: result.model, attempts: result.attempts, source: "openai" }, spec, specHash);
   } catch (error) {
     if (error instanceof SlideTemplateDesignError) return await fail(error.message, error.issues);
     if (error instanceof HtmlSlideImportError) return await fail(error.message);

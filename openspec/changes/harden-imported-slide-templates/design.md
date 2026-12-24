@@ -74,3 +74,20 @@ restricción de `production_assets`.
   Una plantilla ya elegida se sigue resolviendo por id en servidor, y el deck de
   sesión la muestra como «Plantilla guardada». Filtrar por `PACKAGED` en la
   consulta queda como seguimiento.
+
+
+## Correcciones de la auditoría (2026-12-23)
+
+El ajuste no acepta una reescritura solo porque quepa. La redistribución literal
+conserva el respaldo; cualquier cambio de texto necesita una petición de revisión
+separada que comprueba todas las afirmaciones contra la diapositiva aprobada.
+Se reutiliza validateSourceGrounding para validar supported, fuente, citas
+literales y claims; además cada campo modificado debe estar citado y se rechazan
+cifras nuevas antes de consultar al auditor. Un auditor ausente, una respuesta
+inválida, citas incompletas o un rechazo mantienen la diapositiva original y el
+ajuste falla explícitamente tras los intentos. No se rebaja el QA visual.
+
+El proveedor predeterminado usa el modelo configurado y un request separado de
+revisión; las pruebas inyectan ambos resultados. No se ejecutó proveedor real.
+La semántica de una paráfrasis depende también del auditor; la aceptación real
+con fuentes y configuraciones de la organización continúa pendiente.

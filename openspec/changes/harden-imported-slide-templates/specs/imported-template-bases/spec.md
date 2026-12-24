@@ -20,3 +20,12 @@ El sistema SHALL elegir, para cada diapositiva, un diseño importado cuyo propó
 #### Scenario: QA con plantilla importada
 - **WHEN** se valida un deck con plantilla importada
 - **THEN** la densidad se mide con la capacidad de los campos de la plantilla y no con los presupuestos de la base
+
+#### Scenario: Respaldo de la reescritura
+- **WHEN** el ajuste propone texto distinto del material aprobado
+- **THEN** se revisa en una petición separada contra el original y se validan fuente, citas literales y cobertura de cada campo cambiado
+- **AND** las cifras nuevas se rechazan incluso antes de consultar al auditor
+
+#### Scenario: Auditor ausente, rechazo o presupuesto agotado
+- **WHEN** no se puede confirmar el respaldo, las citas son incompletas o se agota el presupuesto de siete minutos
+- **THEN** se conserva el contenido original, se informa el diagnóstico y el ajuste no recibe QA PASS

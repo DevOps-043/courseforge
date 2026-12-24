@@ -337,3 +337,14 @@ de diapositivas; en notas, soluciones y otros campos muestra unicamente la ruta.
 Esto ayuda a revisar el campo sin publicar respuestas reservadas. El rechazo
 sigue bloqueando el guardado y no autoriza a omitir la revision del resto del
 material. Si no hay una ruta valida, se conserva el diagnostico general.
+
+### Protección de trabajos de presentación sustituidos
+
+El snapshot y la metadata guardan una identidad aleatoria de producción. El
+worker firmado comprueba ese jobId y el checksum al leer y al actualizar. Una
+plantilla elegida después no queda sustituida por un trabajo anterior, incluso
+si ambos decks siguen sin HTML. Una actualización sin fila confirmada devuelve
+SKIPPED. Los despachos anteriores sin jobId se rechazan; los decks terminados
+siguen siendo legibles y un pendiente antiguo puede reproducirse tras caducar.
+El ajuste con IA también requiere respaldo del texto aprobado antes de guardar;
+no basta con que el contenido quepa en los campos.

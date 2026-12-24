@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireDeliveryAccess } from "./delivery-access";
 import { readDeliveryContext, readDeliveryWorkspace } from "./delivery-repository";
@@ -63,6 +63,7 @@ export interface StoredSessionDeck {
   visuals: SessionDeckVisuals;
   fit?: SessionDeckFit;
   requestedAt?: string;
+  backgroundJobId?: string;
 }
 
 function htmlChecksum(html: string) {
@@ -171,10 +172,11 @@ export async function produceSessionDeck(access: Access, revision: number, reque
       : "El contenido excede el contrato visual de diapositivas. Revisa los títulos y puntos en Materiales.", 422);
   }
   const requestedAt = new Date().toISOString();
+  const backgroundJobId = randomUUID();
   const planned = visualAssetPlanSummary(built.deck).plannedCount;
   const content: StoredSessionDeck = {
     version: SESSION_DECK_VERSION, sourceHash: built.sourceHash, sessionId: access.identity.session.id, options,
-    templateTitle: template?.title ?? null, deck: built.deck, html: built.html, qa: built.qa, requestedAt,
+    templateTitle: template?.title ?? null, deck: built.deck, html: built.html, qa: built.qa, requestedAt, backgroundJobId,
     ...(built.pendingFit ? { fit: { status: "PENDING", slides: built.pendingFit.length, messages: built.pendingFit } } : {}),
     visuals: planned > 0 && built.qa?.status !== "FAIL"
       ? { status: "PENDING", planned, ready: 0, failed: 0, requestedAt }
@@ -191,10 +193,10 @@ export async function produceSessionDeck(access: Access, revision: number, reque
     created_by: access.tenant.userId,
     qa_status: content.qa?.status === "FAIL" ? "REJECTED" : content.qa ? "READY_FOR_QA" : "PENDING",
     metadata: { session_id: access.identity.session.id, source_revision: revision, source_hash: access.identity.hash, delivery: "SYNCHRONOUS",
-      slide_template_run_id: options.slideTemplateRunId, generate_visuals: options.generateVisuals },
+      slide_template_run_id: options.slideTemplateRunId, generate_visuals: options.generateVisuals, background_job_id: backgroundJobId },
   }, { onConflict: "id" });
   if (error) throw new SessionDeckError("No se pudo guardar la presentación. Reintenta; se conserva el mismo identificador.", 503);
-  if (content.fit?.status === "PENDING" || content.visuals.status === "PENDING") await dispatchSessionDeckBackground(access, checksum);
+  if (content.fit?.status === "PENDING" || content.visuals.status === "PENDING") await dispatchSessionDeckBackground(access, checksum, backgroundJobId);
   const saved = await readSessionDeck(access);
   if (!saved) throw new SessionDeckError("No se pudo confirmar la presentación guardada.", 503);
   return saved.result;
@@ -205,13 +207,14 @@ export interface SessionDeckVisualsRequest {
   artifactId: string;
   organizationId: string;
   checksum: string;
+  jobId: string;
 }
 
 const FAILED_BACKGROUND = { fit: `No se pudo ajustar el texto a la plantilla. ${RETRY}`, visuals: `No se pudo completar la generación de imágenes. ${RETRY}` };
 
-async function dispatchSessionDeckBackground(access: Access, checksum: string) {
+async function dispatchSessionDeckBackground(access: Access, checksum: string, jobId: string) {
   const request: SessionDeckVisualsRequest = { assetId: access.identity.id, artifactId: access.workspace.artifact_id,
-    organizationId: access.tenant.organizationId, checksum };
+    organizationId: access.tenant.organizationId, checksum, jobId };
   const fail = () => markSessionDeckBackground(access.admin, request, { failed: FAILED_BACKGROUND });
   try {
     await dispatchBackgroundFunctionJson(SESSION_DECK_VISUALS_FUNCTION, signBackgroundPayload({ ...request }), {
@@ -233,10 +236,10 @@ async function readStoredForBackground(admin: SupabaseClient, request: SessionDe
     .eq("id", request.assetId).eq("artifact_id", request.artifactId).eq("organization_id", request.organizationId)
     .eq("asset_type", "SLIDE_DECK_HTML").maybeSingle();
   if (error) throw new Error("No se pudo consultar el deck de la sesión.");
-  if (!data || data.checksum !== request.checksum) return null;
+  if (!data || data.checksum !== request.checksum || !request.jobId) return null;
   const metadata = (data.metadata || {}) as Record<string, unknown>;
   const stored = typeof metadata.source_hash === "string" ? storedDeck(data.content, data.checksum, metadata.source_hash) : null;
-  return stored ? { stored, metadata } : null;
+  return stored && stored.backgroundJobId === request.jobId && metadata.background_job_id === request.jobId ? { stored, metadata } : null;
 }
 
 /** Marca como fallidos (o con el estado dado) los trabajos pendientes, sin tocar un deck más reciente. */
@@ -252,7 +255,7 @@ async function markSessionDeckBackground(admin: SupabaseClient, request: Session
   if (stored.fit?.status === "PENDING" && (patch.fit || patch.failed))
     next.fit = { ...stored.fit, ...(patch.fit ?? { status: "FAILED", messages: [patch.failed!.fit] }) };
   await admin.from("production_assets").update({ content: next })
-    .eq("id", request.assetId).eq("organization_id", request.organizationId).eq("checksum", request.checksum);
+    .eq("id", request.assetId).eq("organization_id", request.organizationId).eq("checksum", request.checksum).eq("metadata->>background_job_id", request.jobId);
 }
 
 /**
@@ -315,12 +318,13 @@ export async function completeSessionDeckBackground(admin: SupabaseClient, reque
       }
     }
     const next: StoredSessionDeck = { ...stored, deck: compiled.deck, html: compiled.html, qa: compiled.qa, visuals, ...(fit ? { fit } : {}) };
-    const { error } = await admin.from("production_assets").update({
+    const { data: saved, error } = await admin.from("production_assets").update({
       content: persistable(next), checksum: htmlChecksum(next.html), file_size_bytes: Buffer.byteLength(next.html, "utf8"),
       qa_status: next.qa?.status === "FAIL" ? "REJECTED" : "READY_FOR_QA",
       metadata: { ...metadata, visual_assets: visualAssetPlanSummary(next.deck), imported_fit: fit ?? null },
-    }).eq("id", request.assetId).eq("organization_id", request.organizationId).eq("checksum", request.checksum);
+    }).eq("id", request.assetId).eq("organization_id", request.organizationId).eq("checksum", request.checksum).eq("metadata->>background_job_id", request.jobId).select("id").maybeSingle();
     if (error) throw error;
+    if (!saved) return { status: "SKIPPED" as const };
     logger.info("segundo_plano_completado", { ajuste: fit?.status ?? "NINGUNO", reescritas: fit?.rewritten ?? 0, imagenes: visuals.status });
     return { status: fit?.status === "FAILED" ? "FAILED" as const : visuals.status };
   } catch (error) {

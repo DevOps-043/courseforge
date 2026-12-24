@@ -50,3 +50,19 @@ snapshot.
 Revertir el commit restaura `session-deck-v4`. Los snapshots v5 dejan de
 coincidir con la identidad y se vuelven a producir. Las imágenes guardadas
 quedan sin referencia y no afectan otros flujos.
+
+
+## Correcciones de la auditoría (2026-12-23)
+
+Cada producción guarda un backgroundJobId aleatorio en el snapshot y su metadata.
+El despacho firmado lleva ese jobId, además del checksum. Tanto lectura como
+actualización condicional del worker exigen la identidad del trabajo. Así se
+distinguen dos snapshots con HTML vacío o el mismo contenido visual pero opciones
+diferentes. Una actualización sin fila confirmada devuelve SKIPPED. Los despachos
+anteriores sin jobId se rechazan; los snapshots terminados siguen legibles y los
+pendientes antiguos se recuperan produciendo de nuevo tras su caducidad.
+
+El fixture de integración implementa order/limit y el upsert vigente; desactiva
+imágenes en las pruebas locales y conserva todas las aserciones de QA, acceso,
+integridad y concurrencia. La etiqueta de iteración se busca por su for/id,
+porque ahora hay otras etiquetas para seleccionar la plantilla y las imágenes.

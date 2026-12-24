@@ -167,7 +167,45 @@ function fakeAdmin() {
     async single() { return this.maybeSingle(); }
     then(resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) { return Promise.resolve(this.run()).then(resolve, reject); }
   }
-  return { admin: { from: (table: string) => new Query(table) }, rows };
+  // Contrato del adaptador RPC; la lógica SQL real se prueba con PGlite.
+  async function rpc(name: string, raw: Record<string, unknown>) {
+    const a = raw as { p_conversation: string; p_organization: string; p_user: string; p_job: string; p_mode: string;
+      p_status: string; p_content: string; p_metadata: Record<string, unknown>; p_spec: Record<string, unknown>; p_spec_hash: string };
+    const messages = rows("soflia_bundle_messages").filter(row => row.conversation_id === a.p_conversation && row.organization_id === a.p_organization);
+    const tools = messages.filter(row => row.role === "TOOL" && (row.metadata as Record<string, unknown>)?.aiDesignJob);
+    const latest = tools.at(-1);
+    const metadata = (latest?.metadata ?? {}) as Record<string, unknown>;
+    const job = metadata.aiDesignJob as { id: string; status: string; requestedAt: string } | undefined;
+    const spec = rows("soflia_bundle_specs").filter(row => row.conversation_id === a.p_conversation).at(-1);
+    if (name === "reserve_slide_template_ai_design") {
+      if (job?.status === "PENDING") {
+        if (Date.now() - Date.parse(job.requestedAt) < 15 * 60_000) return { data: { status: "CONFLICT" }, error: null };
+        job.status = "FAILED"; metadata.issues = ["Trabajo caducado."];
+      }
+      if (rows("soflia_bundle_messages").filter(row => row.role === "TOOL" && row.created_by === a.p_user && row.organization_id === a.p_organization).length >= 12)
+        return { data: { status: "LIMIT" }, error: null };
+      const instruction = messages.filter(row => row.role === "USER").at(-1);
+      if (!String(instruction?.content_redacted ?? "").trim()) return { data: { status: "NO_INSTRUCTION" }, error: null };
+      const reserved = { id: a.p_job, mode: a.p_mode, status: "PENDING", requestedAt: new Date().toISOString() };
+      rows("soflia_bundle_messages").push({ id: randomUUID(), conversation_id: a.p_conversation, organization_id: a.p_organization, created_by: a.p_user,
+        role: "TOOL", created_at: new Date(Date.now() + clock++).toISOString(), content_redacted: "Diseñando…",
+        metadata: { aiDesignJob: reserved, instructionMessageId: instruction!.id, baseSpecId: spec?.id ?? null } });
+      return { data: reserved, error: null };
+    }
+    assert.equal(name, "finish_slide_template_ai_design");
+    if (!job || job.id !== a.p_job || job.status !== "PENDING") return { data: { status: "SKIPPED" }, error: null };
+    let status = a.p_status;
+    if (Date.now() - Date.parse(job.requestedAt) >= 15 * 60_000 || status === "DONE" && (metadata.baseSpecId ?? null) !== (spec?.id ?? null)) status = "FAILED";
+    let specId: string | undefined;
+    if (status === "DONE") {
+      specId = randomUUID(); rows("soflia_bundle_specs").push({ id: specId, conversation_id: a.p_conversation, organization_id: a.p_organization,
+        version_number: Number(spec?.version_number ?? 0) + 1, spec_json: a.p_spec, spec_hash: a.p_spec_hash });
+    }
+    Object.assign(metadata, a.p_metadata, { ...(status === "FAILED" ? { issues: a.p_metadata.issues ?? ["El trabajo dejó de estar vigente."] } : { specId }) });
+    job.status = status; latest!.content_redacted = a.p_content;
+    return { data: { status, specId }, error: null };
+  }
+  return { admin: { from: (table: string) => new Query(table), rpc }, rows };
 }
 
 function context(admin: unknown, organizationId = ORG, platformRole = "ADMIN"): BundleAgentAuthContext {
@@ -243,6 +281,7 @@ describe("trabajo de diseño con IA en segundo plano", () => {
     assert.equal((await completeSlideTemplateAiDesign(context(fake.admin), request, async () => null)).status, "FAILED");
     const tool = fake.rows("soflia_bundle_messages").filter(row => row.role === "TOOL");
     assert.match(String(tool.at(-1)!.content_redacted), /OpenAI/);
+    assert.ok(Array.isArray((tool.at(-1)!.metadata as Record<string, unknown>).issues));
     assert.equal(fake.rows("soflia_bundle_specs").length, 0);
 
     let retry!: SlideTemplateAiDesignRequest;
@@ -265,4 +304,57 @@ describe("trabajo de diseño con IA en segundo plano", () => {
     assert.equal(importedTemplateStudioOptionsSchema.safeParse({ aiDesign: "create", baseRunId: randomUUID() }).success, false);
     assert.equal(importedTemplateStudioOptionsSchema.safeParse({ aiDesign: "rewrite", reviseWithAi: true }).success, false);
   });
+});
+
+
+describe("regresiones de reserva y validación", () => {
+  it("solo despacha una de dos solicitudes concurrentes", async () => {
+    const fake = fakeAdmin(), id = conversationWithInstruction(fake); const sent: unknown[] = [];
+    const result = await Promise.allSettled([1, 2].map(() => requestSlideTemplateAiDesign(context(fake.admin), id, "create", async value => { sent.push(value); })));
+    assert.equal(result.filter(item => item.status === "fulfilled").length, 1);
+    assert.equal(sent.length, 1);
+  });
+  it("un proveedor antiguo no guarda ni tapa el trabajo que lo sustituyó", async () => {
+    const fake = fakeAdmin(), id = conversationWithInstruction(fake); let request!: SlideTemplateAiDesignRequest;
+    await requestSlideTemplateAiDesign(context(fake.admin), id, "create", async value => { request = value; });
+    let release!: () => void, entered!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; }), started = new Promise<void>(resolve => { entered = resolve; });
+    const old = completeSlideTemplateAiDesign(context(fake.admin), request, async () => ({ systemPrompt: null, provider: async () => {
+      entered(); await gate; return { text: answer(contractHtml()), model: "simulado" };
+    } }));
+    await started;
+    const message = fake.rows("soflia_bundle_messages").find(row => row.role === "TOOL")!;
+    ((message.metadata as Record<string, unknown>).aiDesignJob as { requestedAt: string }).requestedAt = new Date(Date.now() - 16 * 60_000).toISOString();
+    const next = await requestSlideTemplateAiDesign(context(fake.admin), id, "create", async () => undefined);
+    release(); assert.equal((await old).status, "SKIPPED");
+    assert.equal(fake.rows("soflia_bundle_specs").length, 0);
+    assert.equal(latestSlideTemplateAiDesignJob(fake.rows("soflia_bundle_messages") as never)?.id, next.id);
+    assert.ok(Array.isArray((message.metadata as Record<string, unknown>).issues));
+  });
+  it("un fallo al despachar registra issues", async () => {
+    const fake = fakeAdmin(), id = conversationWithInstruction(fake);
+    await assert.rejects(() => requestSlideTemplateAiDesign(context(fake.admin), id, "create", async () => { throw new Error("simulado"); }));
+    const message = fake.rows("soflia_bundle_messages").at(-1)!;
+    assert.equal(((message.metadata as Record<string, unknown>).aiDesignJob as { status: string }).status, "FAILED");
+    assert.ok(Array.isArray((message.metadata as Record<string, unknown>).issues));
+  });
+  it("rechaza ocultación en reglas, media e inline antes de guardar", () => {
+    for (const css of ["display:none", "visibility:hidden", "opacity:0", "height:0", "font-size:0", "opacity:var(--oculto)", "left:9999px"]) {
+      const check = designFromGeneratedHtml(contractHtml().replace(".slide{", `.slide{${css};`));
+      assert.equal(check.design, null, css); assert.ok(check.issues.length, css);
+    }
+    assert.equal(designFromGeneratedHtml(contractHtml().replace("</style>", "@media screen{h1{display:none}}</style>")).design, null);
+    assert.equal(designFromGeneratedHtml(contractHtml().replace('<h1 data-cf-role', '<h1 style="display:none" data-cf-role')).design, null);
+  });
+});
+
+
+it("un trabajo recibido caducado termina con issues sin resolver el proveedor", async () => {
+  const fake = fakeAdmin(), id = conversationWithInstruction(fake); let request!: SlideTemplateAiDesignRequest;
+  await requestSlideTemplateAiDesign(context(fake.admin), id, "create", async value => { request = value; });
+  const row = fake.rows("soflia_bundle_messages").find(message => message.role === "TOOL")!;
+  ((row.metadata as Record<string, unknown>).aiDesignJob as { requestedAt: string }).requestedAt = new Date(Date.now() - 16 * 60_000).toISOString();
+  let called = false;
+  assert.equal((await completeSlideTemplateAiDesign(context(fake.admin), request, async () => { called = true; return null; })).status, "FAILED");
+  assert.equal(called, false); assert.ok(Array.isArray((row.metadata as Record<string, unknown>).issues));
 });

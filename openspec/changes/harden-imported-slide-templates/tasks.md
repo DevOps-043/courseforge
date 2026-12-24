@@ -13,3 +13,9 @@
 - [x] Actualizar la documentación de arquitectura y operación.
 - [ ] Importar «SofLIA en vivo» en la organización: subtítulo de Apertura y máximos de la ficha.
 - [ ] Generar con proveedor real un deck de Academy y uno de sesión con la plantilla y revisar vista previa y descarga.
+
+## Correcciones autorizadas de la auditoría
+
+- [x] Exigir revisión de respaldo posterior al ajuste y rechazar cifras nuevas.
+- [x] Añadir regresiones de rechazo, citas incompletas, auditor ausente y contenido inventado.
+- [x] Completar verify:pr y repetir la smoke de fidelidad.

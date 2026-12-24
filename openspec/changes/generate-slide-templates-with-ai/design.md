@@ -74,3 +74,27 @@ prompt activo, el código usa el suyo.
 - `isValid` del paquete sigue fijo. La validación real ocurre antes de crear el
   spec (normalización, preparación y render), y un paquete inválido no llega a
   empaquetarse.
+
+
+## Correcciones de la auditoría (2026-12-23)
+
+La migración local `20261223200000_atomic_slide_template_ai_design.sql` incorpora
+`reserve_slide_template_ai_design` y `finish_slide_template_ai_design`. No se
+aplicó en remoto. Es precondición de despliegue; si falta, la solicitud falla
+antes del proveedor, sin recurrir a reservas en memoria.
+
+La reserva serializa el cupo por organización/actor y bloquea la conversación;
+comprueba simultaneidad, modo y mensaje de usuario, y guarda sus identificadores
+de mensaje y spec de partida. La instrucción no se copia al spec. El cierre
+vuelve a bloquear y verifica job, actor, plazo y spec de partida. Inserta el spec,
+marca DONE y actualiza la conversación en la misma transacción. No añade un
+mensaje tardío que pueda tapar otro trabajo. Caducidad y error conservan la
+versión anterior y registran FAILED con issues no vacíos. Los roles de cliente
+no tienen EXECUTE; solo el backend autorizado usa ambos RPC.
+
+El validador de HTML generado rechaza ocultación explícita de campos o sus
+ancestros en reglas CSS, media e inline: display:none, visibility:hidden,
+opacidad/dimensiones cero y desplazamientos fuera del lienzo, entre otros.
+Los tamaños dinámicos que no puede acreditar se devuelven como correcciones al
+modelo. Esta validación estática complementa el saneamiento y no sustituye la
+revisión visual en navegador de contraste, geometría y contenido real.

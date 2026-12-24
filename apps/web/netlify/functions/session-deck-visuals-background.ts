@@ -9,6 +9,7 @@ const requestSchema = z.object({
   assetId: z.uuid(),
   artifactId: z.uuid(),
   organizationId: z.uuid(),
+  jobId: z.uuid(),
   checksum: z.string().regex(/^[a-f0-9]{64}$/),
 }).strict();
 

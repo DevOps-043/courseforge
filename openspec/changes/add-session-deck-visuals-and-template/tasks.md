@@ -9,3 +9,9 @@
 - [x] Añadir pruebas de composición, generación, snapshot, opciones, plantilla ajena y ruta.
 - [x] Actualizar la documentación operativa.
 - [ ] Producir en un entorno con proveedor real un deck síncrono con base SofLIA y con plantilla importada, y revisar imágenes en preview y descarga.
+
+## Correcciones autorizadas de la auditoría
+
+- [x] Identificar cada producción y descartar actualizaciones de trabajos sustituidos.
+- [x] Reparar el mock y conservar las aserciones de integración y accesibilidad.
+- [x] Completar verify:pr y documentar el resultado final.

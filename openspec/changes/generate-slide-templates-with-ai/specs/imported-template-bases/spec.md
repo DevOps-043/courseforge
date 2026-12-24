@@ -19,3 +19,25 @@ El sistema SHALL permitir a un administrador crear una plantilla de diapositivas
 #### Scenario: Autoridad y concurrencia
 - **WHEN** la solicitud proviene de un rol sin permiso, de otra organización o mientras hay un trabajo en curso
 - **THEN** se rechaza sin registrar ni despachar el trabajo
+
+#### Scenario: Reserva simultánea y cuota transaccional
+- **WHEN** llegan dos solicitudes al mismo tiempo para una conversación
+- **THEN** solo una reserva el trabajo y se despacha; la otra recibe conflicto
+- **AND** el cupo horario se conserva al terminar los trabajos y se serializa entre conversaciones del mismo actor y organización
+
+#### Scenario: Trabajo sustituido o versión editada durante la generación
+- **WHEN** termina un proveedor de un trabajo sustituido, caducado o cuyo spec de partida cambió
+- **THEN** no inserta una versión nueva ni tapa el estado del trabajo vigente
+- **AND** un trabajo caducado que todavía es el vigente termina FAILED con issues
+
+#### Scenario: Diagnóstico terminal
+- **WHEN** falla el despacho, falta proveedor, el HTML es inválido o ocurre un error de ejecución
+- **THEN** el estado FAILED incluye metadata.issues no vacío y conserva la versión anterior
+
+#### Scenario: HTML que oculta el contenido
+- **WHEN** el HTML del modelo oculta un campo o sus contenedores mediante CSS explícito en reglas, media o estilos inline
+- **THEN** se rechaza y se devuelve el problema al modelo sin guardar un diseño aceptado
+
+#### Scenario: Falta la migración transaccional
+- **WHEN** no está disponible el RPC de reserva
+- **THEN** la solicitud falla antes de llamar al proveedor y no sustituye la reserva por un control local al proceso

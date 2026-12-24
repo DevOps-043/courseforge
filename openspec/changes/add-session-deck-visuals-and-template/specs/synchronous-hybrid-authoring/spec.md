@@ -20,3 +20,8 @@ El sistema SHALL permitir elegir la plantilla HTML de la organización y la gene
 #### Scenario: Lectura del deck guardado
 - **WHEN** se consulta, previsualiza o descarga la presentación
 - **THEN** se sirve el snapshot solo si su checksum coincide y los materiales aprobados siguen vigentes, con una CSP que admite imágenes del storage del proyecto y ningún otro origen externo
+
+#### Scenario: Dos producciones pendientes con el mismo HTML
+- **WHEN** un autor cambia la plantilla mientras la producción anterior sigue pendiente de ajuste
+- **THEN** cada producción tiene un identificador de trabajo distinto aunque el HTML esté vacío
+- **AND** el worker anterior devuelve SKIPPED y no sobrescribe las opciones ni el contenido de la producción nueva

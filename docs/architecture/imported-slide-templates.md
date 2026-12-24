@@ -113,3 +113,28 @@ En el archivo del usuario, los 16 diseños presentan 0 % de píxeles distintos p
 Conservar el diseño no equivale a retirar el contexto de la presentación de origen. La inferencia actual puede asignar decoración a subtítulos, instituciones, categorías, pies y folios por su tag HTML. La [auditoría del archivo real](../../openspec/changes/preserve-imported-html-design/reports/content-cleanup-analysis.md) identifica 375 campos: 120 conservan su texto original al generar, incluidos 15 pies y 15 folios. También detecta gráficos cuya geometría no está vinculada al nuevo texto. La política de omisión, metadatos generados y bindings que propone ese informe todavía no está implementada; no debe confundirse la prueba de fidelidad con una validación de reutilización semántica.
 
 Para revertir el acceso nuevo, ocultar los botones de importación. Mantener el lector/renderizador opcional mientras existan decks o paquetes que declaren `importedDesign`; no borrar fuentes, paquetes ni revisiones anteriores. La evidencia de esta entrega vive en [OpenSpec](../../openspec/changes/import-html-slide-templates/reports/verification.md).
+
+## Guardas del diseño IA y del ajuste (auditoría de diciembre de 2026)
+
+El diseño completo requiere la migración local
+`20261223200000_atomic_slide_template_ai_design.sql` antes de desplegar. Sus RPC
+serializan reserva y cupo por organización/actor, congelan las referencias del
+mensaje y spec de partida, y finalizan spec/estado en una sola transacción.
+Solo service_role puede ejecutarlos, tras la autorización de la ruta. Si faltan,
+se rechaza la solicitud antes del proveedor; no hay fallback de bloqueo local.
+Los fallos llevan issues y un resultado sustituido no crea otra revisión.
+`npm run test:slide-template-design-sql` valida el contrato con PGlite local;
+CI lo ejecuta después de preparar PostgreSQL aislado. La migración no se aplicó
+remotamente en esta corrección.
+
+El HTML diseñado por IA se comprueba además contra ocultación explícita de los
+campos y sus ancestros en CSS, media e inline. No es una medición de geometría o
+contraste en un navegador; esa revisión con contenido real sigue siendo necesaria.
+
+El ajuste de copy no se acepta únicamente por capacidad. La redistribución
+literal conserva su respaldo; una paráfrasis necesita un request de revisión
+separado, sin cifras nuevas y con citas literales que cubran los campos cambiados.
+El validador reutiliza validateSourceGrounding. Sin confirmación se conserva el
+original y se informa del rechazo; no se rebaja el QA. La revisión consume el
+presupuesto total de siete minutos del ajuste y no inicia otra llamada de 60 s
+si no queda ese margen. Las pruebas usan proveedores/auditores simulados.

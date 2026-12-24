@@ -1,3 +1,4 @@
+import { generatedDesignVisibilityIssues } from "./slide-template-design-visibility.service";
 import { createHash } from "node:crypto";
 import { load } from "cheerio";
 import type { CourseDeckSpec } from "../specs/course-deck.schema";
@@ -79,6 +80,7 @@ export function buildSlideTemplateDesignContract() {
     atributos: ["id", "class", "style", ROLE_ATTRIBUTE, MAX_ATTRIBUTE, "aria-label", ...SVG_ATTRIBUTES],
     css: [
       "Solo reglas estáticas: sin url(), @import, @font-face, animaciones, transiciones, :hover ni escapes.",
+      "Nunca ocultes los campos ni sus contenedores: sin display:none, visibility:hidden, opacidad o dimensiones cero, recortes ni posiciones fuera del lienzo. Usa tamaños de texto y contenedores positivos en px o %.",
       "Sin anidación CSS. Selectores por clase o por id de diapositiva.",
       "Unidades en px o %; el tamaño del lienzo es fijo.",
       `CSS total menor de ${HTML_SLIDE_IMPORT_LIMITS.cssCharacters} caracteres.`,
@@ -181,6 +183,8 @@ export function designFromGeneratedHtml(html: string, title = "Plantilla diseña
     issues.push(...structuralIssues(design));
     if (issues.length) return { design: null, issues };
     const normalized = normalizeImportedSlideDesign(design);
+    const visibility = generatedDesignVisibilityIssues(normalized);
+    if (visibility.length) return { design: null, issues: visibility };
     const spec = prepareImportedSlidePackage(title, normalized);
     // Cada diseño debe aceptar una diapositiva acorde a su propósito.
     const example = spec.examples[0] as unknown as CourseDeckSpec;
