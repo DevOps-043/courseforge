@@ -55,13 +55,21 @@ export function importedSlideBodyItems(slide: Pick<CourseSlideSpec, "bodyBlocks"
   return slide.bodyBlocks.flatMap(block => block.kind === "bullets" ? block.items || [] : block.text ? [block.text] : []);
 }
 
+/**
+ * Propósitos cuyos campos de subtítulo y contenido pueden quedar vacíos: una portada
+ * con solo título es válida en el origen. Nunca admiten más textos que campos; los
+ * campos vacíos se eliminan al renderizar.
+ */
+const SPARSE_PURPOSES: ImportedLayoutPurpose[] = ["cover"];
+
 export interface ImportedFieldOverflow { fieldId: string; role: ImportedSlideField["role"]; length: number; maxCharacters: number }
 
 /**
  * Asigna el contenido a los campos de un diseño. Cabe solo si cada campo de
- * contenido recibe exactamente un texto (sin huecos ni sobrantes) dentro de su límite.
+ * contenido recibe exactamente un texto (sin huecos ni sobrantes) dentro de su límite;
+ * en los propósitos de SPARSE_PURPOSES se admiten huecos, pero no sobrantes.
  */
-export function importedLayoutValues(slide: Pick<CourseSlideSpec, "bodyBlocks" | "chart" | "subtitle" | "title">, layout: ImportedSlideLayout) {
+export function importedLayoutValues(slide: Pick<CourseSlideSpec, "bodyBlocks" | "chart" | "subtitle" | "title">, layout: Pick<ImportedSlideLayout, "fields" | "purpose">) {
   const body = importedSlideBodyItems(slide);
   const subtitleField = layout.fields.some(field => field.role === "subtitle");
   let subtitle = slide.subtitle?.trim() || "";
@@ -74,8 +82,12 @@ export function importedLayoutValues(slide: Pick<CourseSlideSpec, "bodyBlocks" |
   const overflow: ImportedFieldOverflow[] = values
     .filter(({ field, value }) => field.role !== "decoration" && Array.from(value).length > field.maxCharacters)
     .map(({ field, value }) => ({ fieldId: field.id, role: field.role, length: Array.from(value).length, maxCharacters: field.maxCharacters }));
-  const countMatches = bodyFields === body.length && (!subtitleField || Boolean(subtitle));
-  return { values, fits: !slide.chart && countMatches && overflow.length === 0, countMatches, bodyCount: body.length, bodyFields, overflow };
+  const sparse = SPARSE_PURPOSES.includes(layout.purpose);
+  const countMatches = sparse
+    ? body.length <= bodyFields
+    : bodyFields === body.length && (!subtitleField || Boolean(subtitle));
+  const emptyFields = values.filter(({ field, value }) => (field.role === "subtitle" || field.role === "body") && !value.trim()).length;
+  return { values, fits: !slide.chart && countMatches && overflow.length === 0, countMatches, bodyCount: body.length, bodyFields, emptyFields, overflow };
 }
 
 export function importedLayoutCandidates(design: ImportedSlideDesign, slide: CourseSlideSpec) {
@@ -106,7 +118,10 @@ function misfitMessage(design: ImportedSlideDesign, slide: CourseSlideSpec) {
 export function selectImportedLayout(design: ImportedSlideDesign, slide: CourseSlideSpec): ImportedSlideLayout {
   const fitting = importedLayoutCandidates(design, slide).filter(candidate => candidate.fit.fits);
   if (!fitting.length) throw new ImportedLayoutFitError([slide.id], misfitMessage(design, slide));
-  const best = fitting.filter(candidate => candidate.rank === fitting[0].rank);
+  const sameRank = fitting.filter(candidate => candidate.rank === fitting[0].rank);
+  // Entre diseños igual de adecuados, el que deja menos campos vacíos.
+  const fewestEmpty = Math.min(...sameRank.map(candidate => candidate.fit.emptyFields));
+  const best = sameRank.filter(candidate => candidate.fit.emptyFields === fewestEmpty);
   // Entre diseños igual de adecuados se alterna para dar variedad visual.
   return best[(slide.order - 1) % best.length].layout;
 }

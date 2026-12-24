@@ -9,4 +9,4 @@
 - [x] Integrar y desplegar el botón en ambos flujos.
 - [x] Generar e iterar Academy con IA real y comprobar su QA y contenido denso.
 - [x] Ejecutar Hub y registrar los rechazos sin sustituir el material previo.
-- [ ] Completar Hub y comparar dos decks finales lado a lado cuando se restablezca el saldo del proveedor (HTTP 429 credit_balance_exhausted).
+- [ ] Completar Hub y comparar dos decks finales lado a lado: el cambio de entorno resolvió el acceso al proveedor, pero el intento 3 fue rechazado por respaldo (`UNSUPPORTED_OUTPUT`). Academy aplicó 21/21 diapositivas nuevas con OpenAI y QA PASS.

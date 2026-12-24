@@ -1,5 +1,40 @@
 # Verificación de la iteración de diapositivas
 
+## Reanudación con cambio de entorno — 23 de diciembre de 2026
+
+El usuario autorizó retomar las pruebas tras cambiar el entorno. Se verificó el
+despliegue `6b2c16b742741f2fcc8c6c0b`, estado ready, commit `10ae1303`, publicado
+a las 18:47:04 UTC. No se leyeron valores secretos ni se modificó el entorno.
+
+- **Hub:** intento 3 de la reserva `bda08d0c-de07-4d98-8abe-7d588984448a`.
+  La traza a las 19:07:41 UTC confirma síntesis con OpenAI/gpt-6.2-sol,
+  `appliedSlideCount: 2`, `modelExecuted: true`, `usedFallback: false`.
+  A las 19:08:07 UTC la revisión de respaldo rechazó el material con
+  `UNSUPPORTED_OUTPUT`, una fuente en contexto, `retryable: false`. La revisión
+  persistida continúa en 12 y se conserva el material anterior. No se realizó
+  otro reintento automático. El bloqueo actual es de respaldo, no de saldo.
+- **Academy:** job `025bfe1d-4b66-4f4a-bdf9-6544a23c0e3f`, iniciado a las
+  19:08:43 UTC y terminado a las 19:11:29 UTC. Auditoría: 21/21 diapositivas
+  aplicadas por OpenAI/gpt-6.1-terra, seis lotes aplicados, sin fallback.
+  QA PASS, cero findings, máximo 216 caracteres visibles por lámina.
+- Se usó el mismo caso de Áurea, apariencia clara e indicaciones del autor de
+  la iteración anterior. El texto público de Academy contiene 45 viñetas,
+  ninguna vacía ni compuesta solo por cifras; la mayor tiene 65 caracteres.
+  Se revisó el texto de las 21 láminas y visualmente las láminas densas 2 y 3 en
+  Chrome. No se observaron desbordamientos ni viñetas partidas en esas capturas;
+  los recuentos permanecen junto a su denominador y se distinguen tasas y cambio
+  relativo. Esta inspección no acredita todos los tamaños de pantalla.
+- No se observó error 400 en las trazas consultadas de estas ejecuciones. El
+  éxito técnico de la síntesis no equivale a aprobar el respaldo de Hub.
+
+Evidencia local: `.tmp/slide-generation-deployed/hub-progress-env-retry.json`,
+`hub-env-retry-log.txt`, `academy-env-retry-summary.json`,
+`academy-env-retry-audit.json`, `academy-env-retry-spec.json`,
+`academy-env-retry.html` y `academy-env-retry-slide-03.jpg`.
+La comparación de dos decks nuevos lado a lado sigue pendiente: Hub no tiene
+una nueva presentación aprobada. No se relaja el QA ni se presenta el deck
+histórico como si fuera el resultado del reintento.
+
 ## Alcance comprobado localmente
 
 El control `SlideIterationControl` se comparte entre Hub y Academy. Hub reserva

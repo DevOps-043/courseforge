@@ -275,3 +275,35 @@ Capturas nuevas lado a lado de los bloqueos, jobs, logs de worker y resultados d
 los dos diseños IA constan en [la evidencia conjunta](../../generate-slide-templates-with-ai/reports/verification.md#continuación-publicación-y-nuevas-pruebas-reales--2026-12-24).
 Es una comparación de diagnósticos del caso denso, no de decks aprobados nuevos.
 No se archivó OpenSpec ni se marcaron tareas de aceptación incumplidas.
+
+## Portadas con huecos en plantillas importadas — 2026-12-24
+
+Autorizada por el usuario tras reproducir en Hub el mismo fallo que Academy:
+«La diapositiva 1 (“Conservar cada numerador junto a su denominador”) no cabe en la
+plantilla: tiene 0 textos de contenido y el diseño más cercano (“Título de muestra”)
+admite 1». Causa: el origen considera válida una portada con solo título
+(`coverLeadFromContent` devuelve vacío si no hay texto inicial en las fuentes),
+mientras que `importedLayoutValues` exigía un texto por campo y
+`paginateForImportedDesign` excluye las portadas.
+
+Cambio (`imported-slide-layout-selection.service.ts`, `imported-slide-renderer.service.ts`):
+
+- Los diseños con propósito `cover` aceptan menos textos que campos de subtítulo y
+  contenido, nunca más. El resto de propósitos conserva la coincidencia exacta.
+- A igual propósito se elige el diseño con menos campos vacíos.
+- El renderer elimina del HTML los campos de subtítulo o contenido vacíos, de modo que
+  no quedan marcadores «de muestra» ni bloques en blanco.
+- No se inventa texto, no cambian prompts, copy, materiales ni el QA de explicación.
+
+Verificación local:
+
+- Prueba nueva con la fixture SofLIA en vivo: portada con solo título → diseño de
+  portada, sin misfits, título renderizado, campos vacíos eliminados y sin «de muestra».
+  Con el código anterior falla con el mismo `ImportedLayoutFitError` observado.
+- Prueba nueva: la portada sigue rechazando textos sobrantes.
+- La prueba previa «ningún diseño deja campos vacíos» se acota a los tipos que no son
+  portada. `test:slide-template-import` 82/82.
+
+No resuelve el QA FAIL de Hub por `insufficient_slide_explanation` (seis páginas por
+debajo de 60 caracteres de explicación), que sigue pendiente. La comprobación con IA
+real tras el despliegue requiere navegador.

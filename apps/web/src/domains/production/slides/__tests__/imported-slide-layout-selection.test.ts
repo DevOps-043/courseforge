@@ -63,8 +63,8 @@ describe("propósitos semánticos y selección exacta de diseños importados", (
     }
   });
 
-  it("ningún diseño elegido deja campos de contenido vacíos ni excede sus máximos", () => {
-    const types = ["cover", "objectives", "transition", "key_idea", "concept", "comparison", "process", "exercise", "knowledge_check", "summary"];
+  it("ningún diseño elegido fuera de la portada deja campos de contenido vacíos ni excede sus máximos", () => {
+    const types = ["objectives", "transition", "key_idea", "concept", "comparison", "process", "exercise", "knowledge_check", "summary"];
     for (const type of types) {
       for (const count of [0, 1, 2, 3, 4, 6]) {
         const candidate = slide({ type, subtitle: count === 0 ? "Una sesión práctica" : undefined,
@@ -76,6 +76,30 @@ describe("propósitos semánticos y selección exacta de diseños importados", (
         assert.ok(values.values.filter(({ field }) => field.role === "body").every(({ value }) => value.trim()), `${type}/${count} → ${layout.id}`);
       }
     }
+  });
+
+  it("una portada con solo título usa el diseño de portada y elimina los campos vacíos al renderizar", () => {
+    const cover = design.layouts.find(layout => layout.purpose === "cover")!;
+    const titleOnly = slide({ type: "cover", id: "cover", title: "Conservar cada numerador junto a su denominador", bodyBlocks: [] });
+    assert.equal(selectImportedLayout(design, titleOnly).id, cover.id);
+    assert.deepEqual(importedDeckMisfits({ slides: [titleOnly] }, design), []);
+    const deck = { importedDesign: design, slides: [titleOnly] } as unknown as CourseDeckSpec;
+    const html = renderImportedCourseDeckSource(deck, design).slides[0].html;
+    assert.ok(html.includes(titleOnly.title));
+    for (const field of cover.fields.filter(item => item.role === "subtitle" || item.role === "body")) {
+      assert.doesNotMatch(html, new RegExp(`data-cf-field="${field.id}"`), field.id);
+    }
+    assert.doesNotMatch(html, /de muestra/);
+  });
+
+  it("la portada admite huecos pero no textos sobrantes", () => {
+    const cover = design.layouts.find(layout => layout.purpose === "cover")!;
+    const capacity = cover.fields.filter(field => field.role === "subtitle" || field.role === "body").length;
+    const crowded = slide({ type: "cover", id: "cover", bodyBlocks: paragraphs(...Array.from({ length: capacity + 1 }, (_, index) => `Idea ${index + 1} de apertura.`)) });
+    assert.equal(importedLayoutValues(crowded, cover).fits, false);
+    assert.throws(() => selectImportedLayout(design, crowded), /no cabe en la plantilla/);
+    const full = slide({ type: "cover", id: "cover", bodyBlocks: paragraphs(...Array.from({ length: capacity }, (_, index) => `Idea ${index + 1} de apertura.`)) });
+    assert.equal(importedLayoutValues(full, cover).emptyFields, 0);
   });
 
   it("pagina de forma determinista el contenido que excede los campos y conserva todo el texto", () => {

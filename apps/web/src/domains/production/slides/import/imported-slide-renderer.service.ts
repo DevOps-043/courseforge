@@ -30,6 +30,9 @@ export function renderImportedCourseDeckSource(deck: CourseDeckSpec, value: Impo
     });
     for (const { field, value: text } of importedLayoutValues(slide, layout).values) {
       const target = fragment(`[data-cf-field="${field.id}"]`);
+      // Solo los diseños que admiten huecos (portadas) llegan aquí con un campo vacío:
+      // se elimina para no dejar un marcador de muestra ni un bloque en blanco.
+      if ((field.role === "subtitle" || field.role === "body") && !text.trim()) { target.remove(); continue; }
       if (field.role !== "decoration") {
         const original = target.text();
         target.text(`${original.match(/^\s*/)?.[0] ?? ""}${text}${original.match(/\s*$/)?.[0] ?? ""}`);
