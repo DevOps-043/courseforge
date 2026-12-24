@@ -303,6 +303,8 @@ Verificación local:
 - Prueba nueva: la portada sigue rechazando textos sobrantes.
 - La prueba previa «ningún diseño deja campos vacíos» se acota a los tipos que no son
   portada. `test:slide-template-import` 82/82.
+- `verify:pr` completo, código 0, «Compuerta completada.»: 1429 pruebas declaradas en
+  62 resúmenes, ninguno con fallos; lint 0 errores, 542 warnings, 0 diferencias.
 
 No resuelve el QA FAIL de Hub por `insufficient_slide_explanation` (seis páginas por
 debajo de 60 caracteres de explicación), que sigue pendiente. La comprobación con IA
