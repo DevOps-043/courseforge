@@ -243,3 +243,35 @@ Docs:check 723 documentos, OpenSpec 106 elementos y diff --check: código 0.
 Detalle, fallos iniciales, diagnóstico de presupuesto y limitación de logs
 históricos en [la evidencia conjunta](../../generate-slide-templates-with-ai/reports/verification.md).
 No hubo commit, push, deploy ni nuevas llamadas de pago; aceptación desplegada pendiente.
+
+## Nueva prueba tras publicación — 2026-12-24
+
+El merge `2aa3840543dba9476a1b1be0b7507897cec7ae62`, que contiene `cfb77407`,
+se publicó en main. La compuerta integrada termina con «Compuerta completada.»
+(1426 pruebas declaradas en 62 resúmenes, sin fallos). Netlify confirmó deploy
+`6b2d5bd6f46856840d4c930b`, `ready`, publicado `2026-12-24T17:53:55.056Z`.
+Las pruebas siguientes usaron esa versión y los materiales aprobados revisión 20.
+
+| Flujo | Intento nuevo | Resultado real |
+|---|---|---|
+| Hub | SofLIA en vivo; QA generado `17:56:37.242Z`, asset `0df6f764-bf6b-5766-a9f8-144b2fab2e74` | POST 200, 10 páginas, `QA_FAILED`: seis `insufficient_slide_explanation`; 0 imágenes previstas, esperado; preview/descarga bloqueados |
+| Academy | Lección 14, componente `a0395945-4e5f-46ec-8772-f1cb2793ad0b`, job `662cf113-22df-42a0-896e-923110cbe0ee` | `FAILED`: portada `cover` sin textos de contenido frente a un campo obligatorio del diseño «Título de muestra»; `ImportedLayoutFitError` |
+
+El error de slots anterior no reapareció. Hub no necesitó ajuste (`fit:null`):
+no se acredita una llamada IA nueva ni PREPARING. Academy registró ejecución de
+síntesis, pero con fallback parcial/final (`modelExecuted:true`, `usedFallback:true`,
+`provider:deterministic_fallback`), sin modelo concreto confirmado en la traza.
+No se atribuye a este intento el badge QA PASS ni el preview Base anterior de
+21 páginas que Academy mantiene en UI. Tampoco el ID determinista de Hub permite
+confundir su nuevo QA FAIL con el PASS anterior.
+
+No hubo `imported_layout_overflow` por campo: Hub emitió insuficiencia de
+explicación y Academy una cardinalidad incompatible en portada. Se preservaron
+los diagnósticos originales sin reclasificarlos. No se editaron materiales,
+plantilla, fuentes ni prompts; tampoco se reimportó SofLIA en vivo ni se regeneró
+BaseSofLIA. La aceptación real, revisión de páginas y descarga permanece abierta.
+
+Capturas nuevas lado a lado de los bloqueos, jobs, logs de worker y resultados de
+los dos diseños IA constan en [la evidencia conjunta](../../generate-slide-templates-with-ai/reports/verification.md#continuación-publicación-y-nuevas-pruebas-reales--2026-12-24).
+Es una comparación de diagnósticos del caso denso, no de decks aprobados nuevos.
+No se archivó OpenSpec ni se marcaron tareas de aceptación incumplidas.

@@ -124,3 +124,29 @@ Docs:check 723 documentos, OpenSpec 106 elementos y diff --check: código 0.
 Detalle, fallos iniciales, diagnóstico de presupuesto y limitación de logs
 históricos en [la evidencia conjunta](../../generate-slide-templates-with-ai/reports/verification.md).
 No hubo commit, push, deploy ni nuevas llamadas de pago; aceptación desplegada pendiente.
+
+## Nueva prueba de sesión con importada tras publicación — 2026-12-24
+
+Se publicó main `2aa38405` con `cfb77407`; Netlify confirmó el commit completo en
+deploy `6b2d5bd6f46856840d4c930b`, estado `ready`, a las `17:53:55.056Z`.
+Se recogió el PASS de verify:pr integrado desde su log terminado, sin repetirlo:
+1426 pruebas declaradas en 62 resúmenes y cierre «Compuerta completada.».
+
+La nueva producción de la sesión `9f81d773-f5dd-47f8-b467-0a1ce64debb1`, con
+SofLIA en vivo y materiales aprobados revisión 20, respondió 200. Compiló 10 páginas
+y produjo QA FAIL a las `17:56:37.242Z`, con seis findings
+`insufficient_slide_explanation`. El asset determinista mantiene ID
+`0df6f764-bf6b-5766-a9f8-144b2fab2e74`, pero opciones, plantilla y QA nuevos son
+distintos de Base: no se reutiliza su PASS. `fit:null`, sin ajuste IA ni PREPARING
+acreditados; `visuals:NONE`, 0 planificadas/READY/fallidas, esperado al no haber huecos.
+
+QA bloqueó preview y descarga. No se eludió ese control ni se modificaron
+materiales, copy, fuentes o prompts. BaseSofLIA no se regeneró. La prueba de Academy
+con la misma importada falló en la portada; los dos diseños IA siguen sin spec por
+fallo de arranque del worker. No hay cuatro decks IA dependientes que revisar.
+
+Resultados, identidades, límites de modelos, logs y comparación nueva lado a lado
+de los diagnósticos del caso denso en [la evidencia conjunta](../../generate-slide-templates-with-ai/reports/verification.md#continuación-publicación-y-nuevas-pruebas-reales--2026-12-24).
+No se presenta esa comparación como salida visual aprobada ni se reutilizan
+capturas anteriores. La aceptación con importada, CSP/fuentes de preview y descarga
+continúa pendiente; las tareas permanecen abiertas y OpenSpec no se archiva.

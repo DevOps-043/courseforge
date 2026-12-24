@@ -661,3 +661,163 @@ no hay barrido periódico y una BD indisponible impide confirmar FAILED.
 
 Nota de ejecución: un lint focal adicional lanzado desde la raíz terminó con código 2 porque allí no existe eslint.config; la configuración del producto vive en apps/web. Se corrigió el directorio de ejecución, sin añadir configuración ni omitir reglas. El lint de verify:pr ya había terminado con código 0.
 Lint focal final desde apps/web: código 0 en wrapper, deadline, servicio de jobs y consulta de conversaciones. Diff --check final: código 0.
+
+## Publicación autorizada y bloqueo de continuidad — 2026-12-24
+
+Se creó el commit `cfb774075583b93c29a75d49e84b2f7cb414f49c` en main,
+«Corrige slots parciales y recuperación del diseño de plantillas IA».
+Incluye 21 archivos; los dos archivos ajenos del archive quedaron fuera.
+La validación local previa sigue siendo la registrada en el cierre anterior.
+
+Se inició `git push origin main`. El proceso sigue esperando la ventana Git
+Credential Manager «Select an account» (confirmado por título del proceso).
+Todavía no se confirma el push ni el despliegue del commit nuevo. La consulta
+pública de Netlify aún muestra publicado `6705b382`, deploy
+`6b2d3e892af5ace847833b9a`, ready.
+
+El acceso al navegador local no está disponible en esta conversación. No se
+iniciaron generaciones con IA, no se regeneró BaseSofLIA y no hay capturas nuevas
+que mostrar. Para continuar se necesita completar la selección de cuenta de Git
+y recuperar Chrome. La autorización de publicar y probar ya está concedida;
+no se solicita de nuevo, solo se requiere resolver estas condiciones de acceso.
+
+### Integración con main remoto — 2026-12-24
+
+El push pendiente terminó rechazado (fetch first), no publicado: main remoto
+había avanzado con 9067a222 y c37ad478. Se descargaron y se integraron mediante
+merge sin conflictos, sin force push ni reescritura de cfb77407. El nuevo HEAD
+es 2aa38405 y contiene la corrección cfb77407 y los commits remotos.
+Se inició verify:pr de la integración, log .tmp/slide-review/merged-verify-pr.log.
+Los cambios ajenos sin commit del archive se conservan fuera de la integración.
+
+Chrome volvió a responder «Local browser access is unavailable for this chat»
+aunque el usuario indicó haberlo habilitado. No se iniciaron generaciones ni
+se usaron capturas anteriores como evidencia nueva. La continuidad de la prueba
+requiere acceso autenticado efectivo al navegador.
+
+## Continuación: publicación y nuevas pruebas reales — 2026-12-24
+
+### Integración y despliegue comprobados
+
+Se recogió el log `.tmp/slide-review/merged-verify-pr.log` del proceso ya terminado,
+sin repetir la suite: finaliza con «Compuerta completada.», 1426 pruebas declaradas
+en 62 resúmenes, cero resúmenes con fallos y scripts de integración PASS. El script
+`scripts/quality/run-gate.mjs` solo imprime ese cierre cuando el estado es cero.
+No quedaban procesos Node activos. Esto acredita la integración `2aa38405`,
+separada del PASS previo al merge; no se recuperó el código de salida del proceso
+original desde esta conversación.
+
+`git push origin main` terminó con código 0: `c37ad478..2aa38405 main -> main`.
+El primer intento en sandbox falló por DNS; el mismo push con red autorizada
+publicó el merge sin force push. HEAD y origin/main contienen la corrección
+`cfb774075583b93c29a75d49e84b2f7cb414f49c` y los commits remotos integrados.
+
+La API pública de Netlify confirmó:
+
+- Deploy: `6b2d5bd6f46856840d4c930b`, contexto `production`, rama `main`.
+- Commit: `2aa3840543dba9476a1b1be0b7507897cec7ae62`.
+- Estado `ready`, `plugin_state: success`.
+- Publicado: `2026-12-24T17:53:55.056Z`; build de 90 segundos.
+- Se conservó el build configurado en `netlify.toml`; no se leyeron secretos ni env.
+
+Fuente: [metadatos públicos del despliegue](https://api.netlify.com/api/v1/sites/5e614982-274c-4299-8ee1-039935bbbb66/deploys?per_page=1).
+
+### Sesión de QA y conciliación
+
+Chrome está disponible en esta conversación. Las pestañas anteriores pertenecían
+a otra sesión de automatización, por lo que se abrieron pestañas nuevas en el
+mismo navegador autenticado. Las pruebas comenzaron después de confirmar `ready`
+y recargar la aplicación con la nueva versión. Se usaron controles de la UI; CDP
+se empleó para observar respuestas y estados de esas acciones, sin extraer
+cookies/tokens ni invocar operaciones con credenciales alternativas.
+
+La consulta autorizada de los estudios devuelve los cuatro jobs históricos en
+`FAILED`, todos con issues «El trabajo superó el plazo de 15 minutos.»:
+`49b166b8-7978-42c1-8112-9b283cbe8aab`,
+`16f19523-37f9-4deb-aef9-536ecafa3595`,
+`c4ef9041-04df-4cbb-a31e-7a08324c545b` y
+`bd6d487c-d4fc-4c5f-bff7-4e2f27247b80`.
+Se acredita el estado devuelto por el servidor tras conciliar; no se ejecutó SQL
+directo para comprobarlo.
+
+### Intentos nuevos y bloqueos
+
+Se conservaron curso, sesión, lección 14/componente y materiales aprobados,
+revisión 20. No se regeneró BaseSofLIA, no se reimportó la plantilla ni se
+cambiaron fuentes, copy, prompts o código para conseguir un PASS.
+
+| Plantilla | Flujo | Identidad del intento nuevo | Resultado | Páginas/imágenes nuevas | Modelo ejecutado acreditado |
+|---|---|---|---|---|---|
+| SofLIA en vivo | Hub | asset determinista `0df6f764-bf6b-5766-a9f8-144b2fab2e74`; QA `2026-12-24T17:56:37.242Z` | `QA_FAILED`, 6 errores | 10 páginas compiladas; 0 planificadas/READY/fallidas | No acreditado: `fit:null`, composición de materiales existentes |
+| SofLIA en vivo | Academy | job `662cf113-22df-42a0-896e-923110cbe0ee` | `FAILED`, `ImportedLayoutFitError` | Sin deck nuevo utilizable; 0 imágenes nuevas acreditadas | `modelExecuted:true`, `usedFallback:true`; nombre final `batched-visible-copy-with-fallback`, sin modelo concreto confirmado |
+| QA Editorial oscuro | Hub | diseño previo necesario: job `42947042-2158-4ebd-a16f-9965358fdc02` | Bloqueado: sin spec | Sin deck ni imágenes | No acreditado; fallo de arranque del worker |
+| QA Editorial oscuro | Academy | mismo job de diseño | Bloqueado: sin spec | Sin deck ni imágenes | No acreditado |
+| QA Minimalista pastel | Hub | diseño previo necesario: job `4094045e-dd3b-496c-af72-5f6c3a1f79f4` | Bloqueado: sin spec | Sin deck ni imágenes | No acreditado; fallo de arranque del worker |
+| QA Minimalista pastel | Academy | mismo job de diseño | Bloqueado: sin spec | Sin deck ni imágenes | No acreditado |
+
+**Hub importada.** El POST respondió 200: el rechazo de esquema ya no se produce.
+El ID del asset coincide con el de Base porque depende de la identidad de los
+materiales; no demuestra reutilización de su QA. Las opciones nuevas incluyen
+`slideTemplateRunId:9afa245d-31b2-58f3-aefb-770e41408479`, título SofLIA en vivo,
+10 páginas y un QA nuevo FAIL. Los seis findings `insufficient_slide_explanation`
+afectan a `session_slide_2_1_p1`, `session_slide_2_1_p2`,
+`session_slide_2_2_p1`, `session_slide_2_2_p2`,
+`session_slide_4_1_p2` y `session_slide_4_2_p2`.
+El mínimo de explicación visible es 60 caracteres. El diagnóstico bloquea
+preview y descarga; no se eludió. `fit:null`: no se observó `PREPARING` ni ajuste
+IA en este intento. `visuals:{status:NONE,planned:0,ready:0,failed:0}` es esperado
+para esta plantilla sin huecos. No hubo `imported_layout_overflow` en estos findings.
+
+**Academy importada.** Solicitud 202 a las `17:57:03.459Z`, worker autorizado para
+el job y componente correctos. Terminó FAILED a las `17:58:48.425Z`:
+«La diapositiva 1 (“Contrastar los resultados con la regla”) no cabe en la
+plantilla: tiene 0 textos de contenido y el diseño más cercano (“Título de
+muestra”) admite 1». `slideIds:[cover]`. No es un overflow de caracteres por campo:
+es incompatibilidad de cardinalidad; no se inventa un finding
+`imported_layout_overflow` que el sistema no emitió.
+El registro de síntesis informa `appliedSlideCount:20`, `modelExecuted:true`,
+`provider:deterministic_fallback`, `usedFallback:true`, `warningPresent:true`.
+No acredita una salida íntegra sin fallback ni identifica el modelo concreto.
+La UI conserva el asset/preview anterior de 21 páginas y su QA PASS del
+`2026-12-24T01:18:20.034Z`: ambos quedan expresamente excluidos del resultado nuevo.
+La repetición automática observada del worker fue rechazada por `nonce_consumido`;
+no se lanzó un segundo intento desde la UI.
+
+**Diseños IA.** Se reutilizaron las conversaciones existentes y las instrucciones
+exactas del encargo. Nuevas reservas 202 a las `17:55:51.575Z` (editorial) y
+`17:56:03.842Z` (pastel). Los logs de `slide-template-design-background` muestran
+`Uncaught Exception`/`INIT_REPORT ... Status:error` en esos minutos y el reintento
+de plataforma a las 11:57 locales: falta `soflia-deck.skill-manifest.json` bajo
+ambas rutas `/var/task/src/...` y `/var/task/apps/web/src/...`.
+La traza termina en `readTemplateJsonAsset` durante carga del módulo, antes del
+handler. El código lo respalda: `slide-template-ai-design-job.server.ts` importa
+`slide-template-package.service.ts`, cuyas constantes de módulo leen los manifests
+y el ejemplo desde disco. `netlify.toml` no declara esos assets para este worker.
+Los logs muestran las invocaciones `4ffd3fd3` y `ddaa03dd`; la relación individual
+con cada job se infiere por tiempo, pues el fallo de inicio impide emitir jobId.
+Esto confirma un fallo de arranque nuevo observado; no prueba retroactivamente la
+fase de los cuatro jobs históricos. No hay respuesta de proveedor ni spec nuevo
+que permita guardar biblioteca o generar los cuatro decks dependientes.
+
+No se hicieron reintentos manuales adicionales. Rediseñar, ajustar textos y
+estilos, guardar y reabrir quedan pendientes por ausencia de una plantilla IA válida.
+
+### Evidencia visual y límites
+
+Artefactos nuevos bajo
+`C:/Users/Lordg/.codex/visualizations/2026/12/24/01a2a92d-86d2-7890-8f1c-587e487e35d5/slide-qa/`:
+
+- `hub-importada-qa.json` y `hub-importada-qa.jpg`.
+- `academy-importada-fallo.json` y `academy-importada-fallo.jpg`.
+- `design-worker-init-errors.txt` y `academy-worker-log.txt` (sin secretos ni PII).
+- `diseno-editorial-jobs.json` y `diseno-pastel-jobs.json` (solo jobs/issues/specCount).
+- `lado-a-lado-importada-bloqueos.jpg`: capturas nuevas y etiquetas de flujo/plantilla;
+  compara diagnósticos, no diapositivas aprobadas. La etiqueta aclara que el badge
+  QA PASS visible en Academy corresponde al deck anterior.
+
+No se puede certificar contenido desarrollado/fiel, geometría, propósitos de todas
+las páginas, fuentes/CSP de preview o descarga para los decks nuevos bloqueados.
+La consola del panel del curso no devolvió errores al consultarla, pero eso no
+acredita las fuentes/CSP del deck que QA impide abrir. No se muestran capturas
+anteriores como nuevas. Las tareas de aceptación permanecen abiertas y no se
+archiva OpenSpec. Los dos archivos ajenos del archive no se leyeron ni modificaron.
