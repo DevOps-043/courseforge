@@ -9,7 +9,7 @@
 - [x] Etiquetar el generador determinista como «sin IA» y abrir las plantillas generadas en su estudio.
 - [x] Pruebas con proveedor simulado: validación, reparación, estéticas distintas, trabajo, permisos y aislamiento.
 - [x] Documentación de arquitectura.
-- [ ] Aplicar la migración en el entorno.
+- [x] Aplicar la migración en el entorno (confirmado por el usuario; no se ejecutó SQL remoto desde esta sesión).
 - [ ] Crear con proveedor real dos plantillas con instrucciones contrastantes y generar con cada una un deck de Academy y uno de sesión.
 
 ## Correcciones autorizadas de la auditoría

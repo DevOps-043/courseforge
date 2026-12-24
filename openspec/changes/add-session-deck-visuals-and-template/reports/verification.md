@@ -74,3 +74,16 @@ No hubo commit, push, despliegue, SQL remoto ni llamadas pagadas. La migración
 20261223200000 sigue pendiente de aplicación autorizada antes de publicar.
 Las pruebas con proveedor real, la BD remota y la aceptación visual del contenido
 real continúan pendientes. No se archiva el cambio ni se toca el trabajo ajeno.
+
+## Prueba real desplegada — 2026-12-24
+
+Commit 52968ddf desplegado en main. Hub completó el caso denso con gpt-6.2-sol,
+aprobó por UI y produjo 6 páginas Base SofLIA con QA PASS, 4 imágenes READY y 0
+fallidas. Academy completó 21/21 con IA real gpt-6.1-terra, sin fallback, QA PASS.
+Mismo dossier e instrucción; granularidad y modelos propios de cada flujo.
+Se revisaron las 27 páginas: sin texto fuera del lienzo, viñetas vacías ni residuos
+entre páginas. Hub separa por líneas «6 %» en una viñeta: mejora tipográfica pendiente.
+Los intentos anteriores fallidos, recuperación y capturas reales lado a lado se
+conservan en [la evidencia conjunta](../../generate-slide-templates-with-ai/reports/verification.md).
+No se validó aún generación real con plantilla importada ni dos estilos de plantilla
+IA, por lo que esos pendientes no se marcan como completados ni se archiva OpenSpec.

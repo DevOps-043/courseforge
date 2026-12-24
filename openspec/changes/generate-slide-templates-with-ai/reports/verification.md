@@ -345,3 +345,99 @@ autorizó commit, publicación en main y validación de ambos flujos con IA real
 sobre el mismo caso denso de Áurea. La aplicación remota se registra por su
 confirmación, sin afirmar una consulta SQL independiente. Se mantiene abierto
 OpenSpec hasta completar la aceptación real.
+
+## Despliegue y pruebas reales iniciadas — seguimiento
+
+Commit `52968ddf9667de9b3d6a59d549e6be0acf59b942` publicado en main.
+Netlify confirmó ready para deploy `6b2c6d779eae6363ce54015d`, publicado
+2026-12-24T00:56:27.731Z. La migración remota se registra como aplicada según
+confirmación del usuario; no se ejecutó SQL remoto desde esta sesión.
+
+Caso de prueba: Áurea Logística, dossier aprobado compartido por el curso híbrido.
+Ambas iteraciones iniciales recibieron exactamente la misma instrucción de
+1067 caracteres y respondieron HTTP 202, sin 400 en esos puntos de entrada.
+
+- Hub `00c8e728-2fb7-4b29-84eb-defa5d7d8379`: FAILED por UNSUPPORTED_OUTPUT
+  en activities[1].answer, campo reservado previo fuera del copy. Conservó revisión 14.
+  Se acotó el ejemplo reservado a los factores del dossier. La edición retiró el
+  respaldo vigente y el servidor rechazó aprobarla, correctamente. Se regeneró
+  desde fuentes en `f216f214-ce4b-4bad-9f3f-9c5781e75723`: COMPLETED,
+  modelo gpt-6.2-sol, revisión 17 y cuatro diapositivas nuevas. Posteriormente
+  se aprobó mediante UI, revisión 18. No se alteró el QA para aprobar.
+- Academy `29b3ce19-5715-4bc2-8547-7d4b9afefea3`: FAILED al no aplicar IA
+  a todas las diapositivas. El endpoint de auditoría conserva stages vacío;
+  el diagnóstico público no permite atribuir una causa más específica.
+  Conservó el deck previo con QA fechado 2026-12-23T19:11:26.167Z; ese deck
+  NO se contabiliza como una generación nueva de esta prueba.
+
+Se inició un reintento con distribución explícita del contenido entre secciones:
+misma instrucción de 1308 caracteres en ambos formularios, verificada por igualdad.
+Hub: `74091852-cab1-4ec2-bc37-8c4fbd310093`.
+Academy: `003bc3fa-e05c-4977-89fc-742258fb5c0b`.
+Ambas solicitudes respondieron 202. El último estado leído de Academy fue RUNNING.
+El acceso a Chrome se perdió al continuar la conversación, antes de leer los
+terminales. No se inició otra generación para sustituir estas ejecuciones.
+
+Pendiente: recuperar acceso a la pestaña CourseForge, consultar ambos estados,
+revisar/aprobar si procede, producir el HTML de Hub y capturar las salidas nuevas
+lado a lado. No se certifica todavía éxito de las dos iteraciones ni ausencia
+de viñetas partidas. No se presentan capturas antiguas como resultado nuevo.
+La inspección de una ventana ajena (YouTube) fue rechazada por revisión automática;
+se solicitó al usuario dejar visible la pestaña autorizada. Trabajo ajeno intacto.
+
+## Validación desplegada completada — 2026-12-24
+
+Se recuperó Chrome y se consultaron los trabajos existentes; no se reinició la IA.
+Commit desplegado: `52968ddf`, Netlify `6b2c6d779eae6363ce54015d` (ready).
+
+| Flujo | Ejecución nueva | Resultado |
+|---|---|---|
+| Hub | `74091852-cab1-4ec2-bc37-8c4fbd310093` | COMPLETED, gpt-6.2-sol, revisión 19; 4 diapositivas editoriales nuevas |
+| Academy | `003bc3fa-e05c-4977-89fc-742258fb5c0b` | SUCCEEDED; gpt-6.1-terra; 21/21 diapositivas aplicadas, 6 lotes OpenAI, sin fallback y warning null |
+
+Entrada: mismo dossier aprobado de Áurea y misma instrucción de 1308 caracteres,
+verificada por igualdad en ambos formularios. Los modelos y la granularidad son
+los configurados en cada flujo: no se afirma una comparación con idéntico modelo
+ni un deck con idéntico número de páginas.
+
+Se revisaron títulos y puntos públicos de Hub; la aprobación por UI conservó las
+guardas documentales y produjo revisión 20. El deck nuevo de sesión se produjo
+con Base SofLIA e imágenes activadas. Asset `0df6f764-bf6b-5766-a9f8-144b2fab2e74`:
+READY, QA PASS, 6 diapositivas tras paginar las 4 editoriales; 4 imágenes listas,
+0 fallidas. Academy: QA PASS y 21 diapositivas; 4 apoyos nuevos y fondo reutilizado.
+Los estados y trazas nuevos distinguen estas salidas del deck antiguo conservado
+por el primer intento fallido de Academy.
+
+No se observó HTTP 400 en las solicitudes de generación registradas (202 en ambos
+puntos de entrada), ni al producir y abrir el deck nuevo de sesión. Esta afirmación
+se limita a las ejecuciones observadas, no a toda posible solicitud del producto.
+
+Se recorrieron las 6 páginas de Hub y las 21 de Academy en el navegador. Se
+comprobaron los rectángulos de texto renderizado contra el lienzo activo: 0 textos
+fuera del lienzo y 0 viñetas vacías. Las frases de Hub que excedían el presupuesto
+se mantuvieron completas en páginas sucesivas, sin residuos numéricos ni fragmentos
+de viñeta. En la página 5, un punto largo se renderiza como párrafo y se conserva.
+
+La comprobación inicial de scrollHeight señaló títulos con 4 px de diferencia;
+la inspección de capturas y los rectángulos del texto no mostraron cortes. Se
+reemplazó ese indicador por la comprobación de Range contra el lienzo, conservando
+la inspección visual. No se cambió el HTML de las diapositivas para realizar QA.
+
+Limitación visual observada: en Hub, página 3, el símbolo % de «6 %» pasa al
+renglón siguiente dentro de la misma viñeta. No es una viñeta partida entre páginas,
+pero queda como mejora tipográfica; no se declara perfección visual. Academy es
+más compacto en esta comparación; Hub presenta títulos mayores y una narrativa
+más resumida. Ambos desarrollan datos y condiciones del caso, sin copiar la ficha
+base ni mostrar respuestas reservadas.
+
+Evidencia local: `C:/Users/Lordg/.codex/visualizations/2026/12/22/01a29e73-0dce-7541-be42-9da7204392cb/slide-comparison-52968ddf/`.
+Contiene academy-audit.json, hub-result.json, puntos públicos, comprobaciones de las
+27 páginas y capturas de comparación y daños. Los JPG lado-a-lado son composición
+de capturas reales con etiquetas; no son diapositivas reconstruidas o rediseñadas.
+
+Las pruebas reales iniciales fallidas permanecen documentadas arriba. El QA no se
+debilitó y se conservó el contenido ante rechazo. La corrección documental del
+material reservado se hizo por el editor autorizado, no cambiando fuentes ni
+saltándose recibos. La validación específica del diseño de plantillas IA con dos
+estéticas contrastantes y la comprobación SQL remota independiente siguen fuera
+de esta ejecución; los tres cambios no se archivan automáticamente.
