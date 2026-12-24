@@ -441,3 +441,223 @@ material reservado se hizo por el editor autorizado, no cambiando fuentes ni
 saltándose recibos. La validación específica del diseño de plantillas IA con dos
 estéticas contrastantes y la comprobación SQL remota independiente siguen fuera
 de esta ejecución; los tres cambios no se archivan automáticamente.
+
+## Nuevas pruebas autorizadas de plantillas — 2026-12-24
+
+Se iniciaron únicamente los dos diseños contrastantes solicitados, desde el
+estudio de la app desplegada. Ambos POST specs respondieron 202 y se observó
+PENDING. No se repitió BaseSofLIA ni se alteraron prompts/configuración/materiales.
+
+| Estética solicitada | Conversación | Trabajo inicial | Estado observado inicialmente |
+|---|---|---|---|
+| Editorial oscuro | 45edf33c-7aaa-490f-b94b-f2862328de01 | 49b166b8-7978-42c1-8112-9b283cbe8aab | PENDING, 16:06:59Z |
+| Minimalista pastel | 60d677e3-dfd0-4ec2-8fe3-9e7fdbaa338b | c4ef9041-04df-4cbb-a31e-7a08324c545b | PENDING, 16:07:52Z |
+
+La comprobación SQL independiente no se puede ejecutar con las conexiones
+actuales: no hay herramienta Supabase/SQL para este proyecto. No se buscaron
+credenciales ni se leyeron archivos de entorno. La inspección de respuestas de
+la app no sustituye la comprobación SQL independiente.
+Se omite la prueba opcional de materiales desactualizados: solo se usa el curso
+Áurea autorizado y no se modifican sus materiales aprobados para esta prueba.
+
+### Caducidad de los primeros diseños y único reintento
+
+Ambas instrucciones se conservaron idénticas en el reintento; no se añadieron
+requisitos ni se ajustó el prompt del sistema. Tras 15 minutos, la UI mostró
+«El diseño con IA no respondió. Vuelve a intentarlo.» Al reservar el reintento,
+el mensaje del trabajo anterior pasó de PENDING persistido a FAILED con
+`metadata.issues = ["El trabajo superó el plazo de 15 minutos."]`.
+La mera proyección de caducidad en la UI no había cerrado antes el registro.
+
+| Estilo | Trabajo anterior | Trabajo del único reintento | Inicio UTC | Respuesta |
+|---|---|---|---|---|
+| Editorial | 49b166b8-7978-42c1-8112-9b283cbe8aab | 16f19523-37f9-4deb-aef9-536ecafa3595 | 16:22:57 | 202, PENDING |
+| Pastel | c4ef9041-04df-4cbb-a31e-7a08324c545b | bd6d487c-d4fc-4c5f-bff7-4e2f27247b80 | 16:23:39 | 202, PENDING |
+
+No hay spec de los intentos caducados ni modelo confirmado en su metadata.
+Se registra modelo no disponible: configurar un modelo no acredita que ese
+proveedor haya completado una llamada. Estos estados se observaron en la API de
+la app mediante Chrome autenticado, no mediante SQL ni inspección de secretos.
+
+### Resultado final de los reintentos — 2026-12-24, 16:39 UTC
+
+Los dos reintentos volvieron a superar 15 minutos sin spec. No se ejecutó un
+tercer intento. La UI mostró «El diseño con IA no respondió. Vuelve a intentarlo.»
+En la lectura autenticada de la API a las 16:39:07Z, el último mensaje de cada
+conversación seguía PENDING persistido, sin issues ni modelo. Se distingue esta
+situación del FAILED proyectado por caducidad. No se actualizó la BD para cerrar
+los trabajos. Los primeros intentos sí quedaron FAILED con issues al reservar
+los reintentos, como se documentó arriba.
+
+| Prueba | ID de trabajo | Estado final observado | Modelo confirmado | QA | Páginas | Imágenes |
+|---|---|---|---|---|---|---|
+| Editorial inicial | 49b166b8-7978-42c1-8112-9b283cbe8aab | FAILED persistido al reintentar; issue de 15 min | No disponible | No disponible | 0 | 0 |
+| Editorial reintento único | 16f19523-37f9-4deb-aef9-536ecafa3595 | Caducado en UI; PENDING persistido a las 16:39Z | No disponible | No disponible | 0 | 0 |
+| Pastel inicial | c4ef9041-04df-4cbb-a31e-7a08324c545b | FAILED persistido al reintentar; issue de 15 min | No disponible | No disponible | 0 | 0 |
+| Pastel reintento único | bd6d487c-d4fc-4c5f-bff7-4e2f27247b80 | Caducado en UI; PENDING persistido a las 16:39Z | No disponible | No disponible | 0 | 0 |
+
+**P1 — Diseño IA sin resultado con las dos estéticas y su único reintento.**
+Escenario: crear una plantilla desde el estudio generado, con cada instrucción
+contrastante autorizada. La API acepta 202 pero no aparece ningún spec ni DONE
+antes de la caducidad, en cuatro solicitudes. No hay evidencia para atribuir la
+causa al proveedor, al validador de HTML o a una fase concreta del worker. No se
+verificó que el proveedor llegara a procesar cada solicitud ni su consumo.
+Se propone revisar logs operativos filtrados por estos jobId y confirmar entrada,
+resolución de configuración, llamada al proveedor y cierre transaccional. No se
+leyeron logs amplios ni secretos ni se hicieron cambios para evitar el fallo.
+
+**P2 — La caducidad de UI deja el último trabajo PENDING persistido.**
+`slide-template-ai-design-job.server.ts:41` proyecta la caducidad, pero la lectura
+no persiste FAILED. Se verificó que los trabajos finales caducados conservan
+PENDING y carecen de issues en la API. Los anteriores solo se cerraron al reservar
+otro intento. La condición de aceptación de todos los TOOL terminales no se cumple
+en esta muestra. Propuesta pendiente: cierre idempotente de trabajos caducados y
+garantía de finalización también ante fallo del wrapper del worker; conservar CAS,
+rol/tenant, issues no vacíos y rechazo de resultados tardíos. No se aplicó.
+
+No existe una plantilla IA final que permita revisar diferencia visual, rediseño,
+ajuste fino, guardado/reapertura o producir sus cuatro decks Hub/Academy. Esas
+pruebas quedan bloqueadas y sus tareas siguen abiertas. La prueba importada
+paralela también falló por el contrato de visualSlots; detalle en
+[su informe](../../harden-imported-slide-templates/reports/verification.md).
+No se ofrecen capturas antiguas como si fueran resultados de estas ejecuciones.
+
+Artefacto local de estados filtrados: `template-qa-20261224/ai-job-final-states.json`
+bajo la carpeta de visualizaciones de esta sesión. Solo contiene IDs, estados,
+marcas temporales, conteos y diagnósticos; no incluye contenido de clientes ni PII.
+La captura nueva disponible es una muestra de la plantilla importada, no un deck
+del caso denso. La aceptación visual de los tres cambios no se considera cerrada.
+
+Solo se marcó la tarea de importar SofLIA en vivo con la ficha. No se repitieron
+verify:pr, suites locales, SQL local ni generaciones BaseSofLIA ya validadas.
+Se comprobó el diff propio; no se tocó el trabajo ajeno del archive. No hubo
+commit, push, deploy, cambios de código/prompts/fuentes aprobadas, SQL remoto ni
+archivo de OpenSpec. Queda para Ingeniería diagnosticar y corregir los bloqueos
+con autorización; QA debe repetir únicamente los casos fallidos tras la corrección
+y completar preview/descarga, fuentes/CSP, ajuste, estilos y edición. Un operador
+Supabase con acceso debe hacer la comprobación SQL opcional pendiente.
+
+
+## Corrección local autorizada de los tres hallazgos — 2026-12-24
+
+Se conserva arriba la evidencia histórica de las pruebas reales fallidas. Esta
+sección documenta cambios locales posteriores, sin atribuirles validación desplegada.
+
+### Diagnóstico y decisión
+
+1. El fallo de `visualSlots.split_reverse` se reproduce con Zod instalado: el
+   record de claves enum era exhaustivo, mientras los templates declaran slots
+   solo para algunos layouts. Se usa partialRecord con el mismo enum y el mismo
+   schema de arrays/slots; no se admiten claves arbitrarias ni se retira ningún QA.
+2. El presupuesto anterior era por petición: 240 s, con hasta tres intentos
+   y dos modelos por petición (withTextModelFallback captura cualquier error).
+   El máximo compuesto era 3 × 2 × 240 s = 1440 s, mayor que los 900 s de caducidad.
+   No había deadline conjunto ni señal de cancelación. Es una causa estructural
+   confirmada por código y reproducción local de proveedor colgado. No se dispone
+   de logs operativos filtrados que acrediten la fase exacta de los cuatro jobs
+   históricos: no se atribuye sin evidencia su atasco a OpenAI, CSS o configuración.
+3. La lectura solo proyectaba FAILED; no invocaba el cierre atómico. El estado
+   persistido se corregía únicamente al reintentar o si llegaba un worker tardío.
+
+Se limita configuración/proveedor/respaldo/reparaciones a doce minutos y, si queda
+menos, al tiempo restante desde la reserva menos treinta segundos para cerrar.
+AbortSignal llega al SDK Responses; se comprueba antes de fallback/reparación y
+tras recibir la respuesta. La expiración devuelve issues design_deadline_exceeded,
+conserva el spec anterior y no acepta contenido tardío.
+El wrapper y el despacho local intentan persistir fallos con design_worker_failed.
+Se añaden marcadores de fase, IDs y estado/modelo, sin instrucciones ni HTML.
+
+La consulta autenticada autoriza la conversación y concilia el último PENDING
+caducado con el RPC vigente; conserva actor original desde la fila confiable,
+organización, jobId y CAS. Vuelve a leer el mensaje tras el cierre. No se crea
+otro trabajo, ni se cambian cuotas, firmas o permisos. No requiere migración.
+Es conciliación al consultar, no un barrido periódico. Si el proceso muere y
+nadie lo consulta, puede permanecer PENDING hasta recuperar el estudio. Si la
+BD o el bootstrap no están disponibles, no se finge un cierre exitoso.
+
+### Verificación local ejecutada
+
+- test:slide-template-import: 79/79, código 0. Incluye GET con estado persistido,
+  timeout/cancelación, respuestas tardías, configuración sin presupuesto,
+  wrapper idempotente y guardas de rol/tenant; proveedores simulados.
+- test:course-delivery: 253/253, código 0. Incluye compilación de importada con
+  mapa parcial, QA PASS y cero imágenes planificadas; las guardas previas siguen.
+- test:slide-template-design-sql: PGlite aislado, 7/7, código 0. No hay SQL remoto.
+- Smoke del fixture SofLIA_en_vivo.html: Chromium local, código 0, 13 diseños;
+  métricas exactas y compuerta completa se incorporan al terminar su revisión.
+
+Durante el desarrollo se corrigió una alteración de codificación introducida al
+editar un test (rediseñar frente a rediseÃ±ar). Un nuevo fixture insuficientemente
+desarrollado falló con insufficient_slide_explanation; se amplió solo ese texto
+ficticio para probar el caso válido, conservando el QA de mínimo 60 caracteres.
+También se corrigió TS7006 en el callback del test nuevo. Ninguno de esos fallos
+se ocultó bajando aserciones, budgets de calidad o tipos.
+
+Logs locales: .tmp/slide-review/repair-import-final.log,
+repair-delivery-final.log, repair-sql.log, repair-fidelity.log y
+repair-verify-pr.log. Los dos primeros y SQL ya terminaron con código 0;
+la compuerta completa se registra al concluir. Los logs iniciales fallidos no
+se presentan como pruebas finales satisfactorias.
+
+Se actualizan diseño, escenarios, tareas y arquitectura. No se archiva OpenSpec.
+Solo las tareas locales comprobadas se marcan; las pruebas reales siguen pendientes.
+
+### Revisión adversarial y límite del diagnóstico operativo
+
+Revisión del mismo agente (no independiente): se comprobaron rol ADMIN/SUPERADMIN,
+scoping de conversación/mensajes por organización, actor original desde BD y CAS
+del RPC. Un rol lector no concilia. El wrapper no acepta payload sin firma, y el
+cierre no inserta una versión ni sobrescribe DONE/FAILED o un job sustituto.
+Se mantuvieron los tests de rechazo de HTML oculto, citas, capacidad y copy breve;
+la nueva regresión rechaza layouts desconocidos y valores de slot inválidos.
+No se retiraron aserciones para conseguir PASS.
+
+Se intentó consultar la función slide-template-design-background en una sesión
+Netlify ya abierta, con el filtro exclusivo del job 49b166b8-7978-42c1-8112-9b283cbe8aab.
+El panel no respondió después de aplicar el filtro y no se obtuvo un resultado
+legible. No se inspeccionaron logs amplios, secretos ni env. No se infiere de ese
+bloqueo que el proveedor causara el atasco. Para confirmar la causa operativa
+histórica hacen falta logs filtrados por job/correlación; los nuevos marcadores
+de fase solo estarán disponibles tras un despliegue autorizado posterior.
+
+### Cierre de la verificación local — 2026-12-24
+
+Se recogió la salida del proceso completo: `npm run verify:pr`, código **0**,
+«Compuerta completada.». El log declara 1426 pruebas en 62 resúmenes de Node,
+sin fallos; los scripts posteriores de API, revisión integrada y UI también
+terminan PASS. Ese total es la suma de resúmenes del log, no un conteo de casos
+únicos deduplicados. Incluye 79 pruebas de plantillas y 253 de sesiones.
+
+| Comprobación | Resultado |
+|---|---|
+| verify:pr | 0; compuerta completa |
+| test:slide-template-import | 0; 79/79 |
+| test:course-delivery | 0; 253/253 |
+| test:slide-template-design-sql | 0; 7/7 en PGlite aislado |
+| Fidelidad SofLIA_en_vivo.html, Chromium | 0; diseño 1: 0,033 %; diseños 2–13: 0 %; errors vacío |
+| Lint dentro de verify:pr | 0 errores; 542 warnings; 0 diferencias del baseline |
+| Tipos dentro de verify:pr | 0 |
+| Grafo dentro de verify:pr | 2594 módulos, 10465 aristas, 0 ciclos, 0 sin resolver |
+| docs:check | 0; 723 documentos |
+| openspec:validate | 0; 106 elementos |
+| git diff --check del alcance propio | 0 |
+
+Las pruebas de API conservan QA bloqueante: el diagnóstico se mantiene y no se
+permite utilizar ni descargar un deck rechazado. El cambio no modifica prompts,
+fuentes aprobadas ni los validadores de HTML, respaldo o densidad. Las pruebas
+locales usan proveedores simulados y no acreditan éxito del proveedor real.
+
+No hubo commit, push, deploy, migración remota ni llamadas de pago. Los archivos
+ajenos bajo archive no se modificaron. La última lectura del log quedó bloqueada
+momentáneamente por la cuota de revisión automática; al reanudar se recogió la
+salida del proceso ya terminado y se verificó el diff sin eludir permisos.
+
+Resultado: correcciones locales verificadas. Sigue pendiente, antes de declarar
+resuelta la incidencia desplegada, obtener logs históricos filtrados o verificar
+las nuevas fases en un despliegue autorizado y repetir los casos reales fallidos.
+No está confirmada la fase exacta donde se atascaron los cuatro jobs históricos.
+La recuperación de PENDING abandonado es al consultar el estudio autorizado;
+no hay barrido periódico y una BD indisponible impide confirmar FAILED.
+
+Nota de ejecución: un lint focal adicional lanzado desde la raíz terminó con código 2 porque allí no existe eslint.config; la configuración del producto vive en apps/web. Se corrigió el directorio de ejecución, sin añadir configuración ni omitir reglas. El lint de verify:pr ya había terminado con código 0.
+Lint focal final desde apps/web: código 0 en wrapper, deadline, servicio de jobs y consulta de conversaciones. Diff --check final: código 0.

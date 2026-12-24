@@ -18,3 +18,11 @@
 - [x] Rechazar resultados obsoletos, exigir issues en fallos y validar ocultación del HTML.
 - [x] Aplicar la nueva migración en remoto antes del despliegue (confirmado por el usuario; no se ejecutó SQL remoto desde esta sesión).
 - [x] Completar verify:pr y registrar evidencia de las correcciones.
+
+
+## Correcciones locales tras las pruebas desplegadas
+
+- [x] Acotar configuración, proveedor, fallback y reparaciones con presupuesto total y cancelación hasta Responses.
+- [x] Persistir FAILED con issues al conciliar un trabajo caducado desde la consulta autorizada del estudio.
+- [x] Recuperar fallos del wrapper/despacho local sin sobrescribir un trabajo terminado o sustituido.
+- [x] Cubrir timeout, ausencia de presupuesto, respuestas tardías, conciliación, rol y tenant con proveedor simulado.

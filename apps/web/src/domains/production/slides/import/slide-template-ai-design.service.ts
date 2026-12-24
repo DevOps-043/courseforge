@@ -198,7 +198,7 @@ export function designFromGeneratedHtml(html: string, title = "Plantilla diseña
 }
 
 /** Devuelve el texto JSON del modelo; las pruebas inyectan un proveedor simulado. */
-export type SlideTemplateDesignProvider = (input: { system: string; user: string }) => Promise<{ text: string; model: string }>;
+export type SlideTemplateDesignProvider = (input: { system: string; user: string; signal?: AbortSignal }) => Promise<{ text: string; model: string }>;
 
 export class SlideTemplateDesignError extends HtmlSlideImportError {
   constructor(message: string, readonly issues: string[] = []) { super(message); }
@@ -215,7 +215,7 @@ export function slideTemplatePromptDigest(instruction: string) {
  */
 export async function generateSlideTemplateDesign(input: {
   instruction: string; mode: SlideTemplateAiDesignMode; currentDesign?: ImportedSlideDesign | null; title: string;
-  provider: SlideTemplateDesignProvider; systemPrompt?: string | null;
+  provider: SlideTemplateDesignProvider; systemPrompt?: string | null; signal?: AbortSignal;
 }) {
   const instruction = input.instruction.trim().slice(0, SLIDE_TEMPLATE_AI_DESIGN_LIMITS.instructionCharacters);
   if (!instruction) throw new SlideTemplateDesignError("Describe la estética de la plantilla para diseñarla con IA.");
@@ -225,9 +225,11 @@ export async function generateSlideTemplateDesign(input: {
   let corrections: string[] = [];
   let lastModel = "";
   for (let attempt = 1; attempt <= SLIDE_TEMPLATE_AI_DESIGN_LIMITS.attempts; attempt++) {
+    input.signal?.throwIfAborted();
     const user = JSON.stringify({ instruccion: instruction, modo: input.mode === "create" ? "crear" : "rediseñar", contrato: contract,
       ...(currentHtml ? { html_actual: currentHtml } : {}), ...(corrections.length ? { correcciones: corrections } : {}) });
-    const response = await input.provider({ system: input.systemPrompt?.trim() || SLIDE_TEMPLATE_DESIGN_DEFAULT_PROMPT, user });
+    const response = await input.provider({ system: input.systemPrompt?.trim() || SLIDE_TEMPLATE_DESIGN_DEFAULT_PROMPT, user, signal: input.signal });
+    input.signal?.throwIfAborted();
     lastModel = response.model;
     let parsed;
     try {

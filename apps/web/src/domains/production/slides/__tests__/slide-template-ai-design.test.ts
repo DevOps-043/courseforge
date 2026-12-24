@@ -1,3 +1,6 @@
+import { BundleAgentConversationService } from "../../bundle-agent/conversation.service";
+import { withinSlideTemplateDesignDeadline, SlideTemplateDesignDeadlineError } from "../import/slide-template-ai-design-deadline.service";
+import { reconcileExpiredSlideTemplateDesign, failSlideTemplateAiDesign } from "../import/slide-template-ai-design-job.server";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
@@ -357,4 +360,78 @@ it("un trabajo recibido caducado termina con issues sin resolver el proveedor", 
   let called = false;
   assert.equal((await completeSlideTemplateAiDesign(context(fake.admin), request, async () => { called = true; return null; })).status, "FAILED");
   assert.equal(called, false); assert.ok(Array.isArray((row.metadata as Record<string, unknown>).issues));
+});
+
+it("el presupuesto global aborta un proveedor colgado y no acepta su respuesta tardía", async () => {
+  let aborted = false, release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await assert.rejects(withinSlideTemplateDesignDeadline(async signal => {
+    signal.addEventListener("abort", () => { aborted = true; });
+    await gate; signal.throwIfAborted(); return "tardío";
+  }, 15), SlideTemplateDesignDeadlineError);
+  assert.equal(aborted, true); release();
+  let called = false;
+  await assert.rejects(withinSlideTemplateDesignDeadline(async () => { called = true; }, 0), SlideTemplateDesignDeadlineError);
+  assert.equal(called, false);
+});
+
+it("un trabajo sin presupuesto termina con issues sin consultar al proveedor", async () => {
+  const fake = fakeAdmin(), id = conversationWithInstruction(fake); let request!: SlideTemplateAiDesignRequest;
+  await requestSlideTemplateAiDesign(context(fake.admin), id, "create", async value => { request = value; });
+  const row = fake.rows("soflia_bundle_messages").find(message => message.role === "TOOL")!;
+  ((row.metadata as Record<string, unknown>).aiDesignJob as { requestedAt: string }).requestedAt = new Date(Date.now() - 14 * 60_000 - 45_000).toISOString();
+  let called = false;
+  const result = await completeSlideTemplateAiDesign(context(fake.admin), request, async () => { called = true; return null; });
+  assert.equal(result.status, "FAILED"); assert.equal(called, false);
+  assert.deepEqual((row.metadata as Record<string, unknown>).issues, ["design_deadline_exceeded"]);
+  assert.equal(fake.rows("soflia_bundle_specs").length, 0);
+});
+
+it("concilia la caducidad sin un reintento, por actor de la fila y con CAS", async () => {
+  const fake = fakeAdmin(), id = conversationWithInstruction(fake);
+  await requestSlideTemplateAiDesign(context(fake.admin), id, "create", async () => undefined);
+  const row = fake.rows("soflia_bundle_messages").find(message => message.role === "TOOL")!;
+  ((row.metadata as Record<string, unknown>).aiDesignJob as { requestedAt: string }).requestedAt = new Date(Date.now() - 16 * 60_000).toISOString();
+  const messages = fake.rows("soflia_bundle_messages") as never;
+  assert.equal(await reconcileExpiredSlideTemplateDesign(context(fake.admin, ORG, "MEMBER"), id, messages), false);
+  assert.equal(await reconcileExpiredSlideTemplateDesign(context(fake.admin, OTHER_ORG), id, messages), false);
+  assert.equal(await reconcileExpiredSlideTemplateDesign(context(fake.admin), id, messages), true);
+  assert.equal(await reconcileExpiredSlideTemplateDesign(context(fake.admin), id, messages), false);
+  assert.equal(latestSlideTemplateAiDesignJob(messages)?.status, "FAILED");
+  assert.ok(((row.metadata as Record<string, unknown>).issues as string[]).length);
+});
+
+it("el fallo del wrapper se cierra y no sobrescribe un trabajo terminado", async () => {
+  const fake = fakeAdmin(), id = conversationWithInstruction(fake); let request!: SlideTemplateAiDesignRequest;
+  await requestSlideTemplateAiDesign(context(fake.admin), id, "create", async value => { request = value; });
+  assert.equal((await failSlideTemplateAiDesign(context(fake.admin), request)).status, "FAILED");
+  assert.equal((await failSlideTemplateAiDesign(context(fake.admin), request)).status, "SKIPPED");
+  assert.equal(fake.rows("soflia_bundle_specs").length, 0);
+});
+
+it("el GET del estudio devuelve el mensaje conciliado sin iniciar otro trabajo", async () => {
+  const fake = fakeAdmin(), id = conversationWithInstruction(fake);
+  await requestSlideTemplateAiDesign(context(fake.admin), id, "create", async () => undefined);
+  const row = fake.rows("soflia_bundle_messages").find(message => message.role === "TOOL")!;
+  ((row.metadata as Record<string, unknown>).aiDesignJob as { requestedAt: string }).requestedAt = new Date(Date.now() - 16 * 60_000).toISOString();
+  const result = await new BundleAgentConversationService(context(fake.admin)).getConversation(id);
+  const returned = result.messages.find((message: { role: string }) => message.role === "TOOL")!;
+  assert.equal(returned.metadata.aiDesignJob.status, "FAILED");
+  assert.ok(returned.metadata.issues.length);
+  assert.equal(fake.rows("soflia_bundle_specs").length, 0);
+  assert.equal(fake.rows("soflia_bundle_messages").filter(message => message.role === "TOOL").length, 1);
+});
+
+it("un proveedor colgado agota el presupuesto restante y persiste FAILED", async () => {
+  const fake = fakeAdmin(), id = conversationWithInstruction(fake); let request!: SlideTemplateAiDesignRequest;
+  await requestSlideTemplateAiDesign(context(fake.admin), id, "create", async value => { request = value; });
+  const row = fake.rows("soflia_bundle_messages").find(message => message.role === "TOOL")!;
+  ((row.metadata as Record<string, unknown>).aiDesignJob as { requestedAt: string }).requestedAt = new Date(Date.now() - 14 * 60_000 - 29_500).toISOString();
+  let aborted = false;
+  const result = await completeSlideTemplateAiDesign(context(fake.admin), request, async () => ({ systemPrompt: null, provider: ({ signal }) => new Promise((_, reject) => {
+    signal!.addEventListener("abort", () => { aborted = true; reject(signal!.reason); }, { once: true });
+  }) }));
+  assert.equal(result.status, "FAILED"); assert.equal(aborted, true);
+  assert.deepEqual((row.metadata as Record<string, unknown>).issues, ["design_deadline_exceeded"]);
+  assert.equal(fake.rows("soflia_bundle_specs").length, 0);
 });

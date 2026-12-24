@@ -175,7 +175,8 @@ export const courseDeckDesignSystemSchema = z.object({
   surface: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   text: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   tone: z.enum(["academic", "corporate", "editorial"]).default("academic"),
-  visualSlots: z.record(
+  // Solo los layouts que declaran imágenes tienen slots; las claves y cada slot siguen validados.
+  visualSlots: z.partialRecord(
     courseSlideLayoutSchema,
     z.array(courseVisualAssetSlotSchema).max(4),
   ).optional(),

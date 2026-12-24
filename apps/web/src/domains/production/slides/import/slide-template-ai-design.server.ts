@@ -24,12 +24,13 @@ export async function defaultSlideTemplateDesignProvider(admin: SupabaseClient, 
   const configured = models.templateDesign;
   const { model, fallbackModel } = resolveOpenAiTextModels(configured?.modelName, configured?.fallbackModel);
   const client = new OpenAI({ apiKey, timeout: SLIDE_TEMPLATE_AI_DESIGN_LIMITS.timeoutMs, maxRetries: 0 });
-  const provider: SlideTemplateDesignProvider = ({ system, user }) => withTextModelFallback(model, fallbackModel, async selectedModel => {
+  const provider: SlideTemplateDesignProvider = ({ system, user, signal }) => withTextModelFallback(model, fallbackModel, async selectedModel => {
+    signal?.throwIfAborted();
     const result = await client.responses.create({
       model: selectedModel, store: false, instructions: system, input: user,
       max_output_tokens: SLIDE_TEMPLATE_AI_DESIGN_LIMITS.outputTokens,
       text: { format: { type: "json_object" } },
-    });
+    }, { signal });
     return { text: result.output_text ?? "", model: selectedModel };
   });
   return { provider, systemPrompt: prompts.templateDesign?.content ?? null };

@@ -91,3 +91,7 @@ El proveedor predeterminado usa el modelo configurado y un request separado de
 revisión; las pruebas inyectan ambos resultados. No se ejecutó proveedor real.
 La semántica de una paráfrasis depende también del auditor; la aceptación real
 con fuentes y configuraciones de la organización continúa pendiente.
+
+## Corrección local posterior a QA desplegado
+
+El contrato visual admite un mapa parcial de slots de layouts conocidos; ausencia de un layout no obliga a declarar un array vacío. Se mantienen las restricciones de cada slot y todo el QA de contenido, respaldo y desbordamiento.

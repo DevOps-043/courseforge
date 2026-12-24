@@ -148,3 +148,98 @@ No hubo commit, push, despliegue, SQL remoto ni llamadas pagadas. La migración
 20261223200000 sigue pendiente de aplicación autorizada antes de publicar.
 Las pruebas con proveedor real, la BD remota y la aceptación visual del contenido
 real continúan pendientes. No se archiva el cambio ni se toca el trabajo ajeno.
+
+## Validación manual desplegada: importación bloqueada — 2026-12-24
+
+Se retomó el alcance pendiente sin repetir BaseSofLIA ni las suites locales ya
+validadas. Se leyeron las instrucciones, las tres propuestas/diseños/tareas y la
+ficha del fixture. Git conserva únicamente los dos archivos ajenos del archivo de
+iteración antes de esta anotación; no se modificaron.
+
+En Chrome se abrió Admin > Plantillas > Importar HTML. Se solicitó la selección
+de `apps/web/tools/qa/fixtures/SofLIA_en_vivo.html` mediante el selector de archivos
+documentado. La operación no terminó con confirmación y la sesión de control
+caducó. Al recuperar la pestaña, el modal seguía en Archivo HTML: no se observaron
+análisis, campos ni una plantilla nueva en la biblioteca. No se repitió la carga.
+La guía de recuperación de la extensión indica comprobar «Allow access to file
+URLs»; ese permiso todavía no se verificó y no se afirma que sea la causa raíz.
+
+Resultado: importación pendiente, sin identificador nuevo. No se marcaron tareas
+completadas ni se inició generación pagada. Pendientes también los decks de esta
+plantilla, los dos diseños IA y sus decks, la revisión de descarga/CSP/fuentes y
+la comprobación opcional de BD. Se requiere completar la selección del archivo o
+habilitar la carga en la extensión para continuar desde el modal abierto. No hubo
+cambios de código/prompts/datos para pasar QA, commit, push, despliegue ni archivo.
+
+## Importación completada y pruebas reales — 2026-12-24
+
+El usuario completó la carga en Chrome. Se guardó la plantilla con run
+`9afa245d-31b2-58f3-aefb-770e41408479`, conversación
+`1d7687e0-afef-55ba-a961-46e1d502ed1d`: 13 diseños, 0 scripts y 0 recursos
+retirados. Se revisaron los 13 propósitos, se asignó subtitle al segundo campo de
+Apertura y se aplicaron todos los máximos de la ficha. No quedó decoración.
+La muestra de Apertura carga sus fuentes incrustadas (Newsreader, Inter Tight,
+IBM Plex Sans; document.fonts.status loaded) sin errores/warnings de consola
+observados. Esto acredita la muestra, no la CSP ni la geometría del deck de Hub.
+
+| Prueba | ID | Resultado | QA nueva | Páginas nuevas | Imágenes nuevas |
+|---|---|---|---|---|---|
+| Hub con importada | plantilla 9afa245d-31b2-58f3-aefb-770e41408479 | POST deck HTTP 422 | No disponible | 0 | 0 |
+| Academy con importada | c42bc460-67ad-4608-a656-a869fd7b939a | solicitud 202; trabajo FAILED | No disponible | 0 | 0 |
+
+**P1: producción bloqueada para la plantilla importada sin slots.** Hub responde
+«El contenido no se pudo componer con la plantilla seleccionada. Elige otra
+plantilla o revisa los títulos y puntos en Materiales.» Conserva el deck anterior
+BaseSofLIA; su QA PASS no pertenece a esta prueba. No se alcanzó PREPARING.
+Academy devuelve ZodError: expected array, received undefined, path
+`designSystem.visualSlots.split_reverse`. No se reintentó ni se cambiaron materiales.
+
+Código: `slides/specs/course-deck.schema.ts:178` usa z.record con claves enum;
+`slides/templates/slide-template-design-system.server.ts:66` construye slots desde
+los layouts declarados y `:131` los incorpora. Un mapa parcial no satisface el
+contrato exhaustivo. Hub valida el deck compuesto en `delivery-deck.ts:80` y
+oculta la excepción con el 422 de `delivery-deck.server.ts:168`. La coincidencia
+con el fallo de Hub es una inferencia del código; la traza exacta solo se obtuvo
+de Academy. Propuesta pendiente de autorización: definir explícitamente el mapa
+parcial permitido, manteniendo la validación de cada slot y rechazando claves
+ajenas; añadir regresión de plantilla sin imágenes por ambos consumidores.
+
+La ausencia intencionada de imágenes no se considera fallo visual. El rechazo de
+esquema impide verificar selección semántica, paginación/ajuste, overflow por
+campo, preview/descarga nuevos y CSP del deck. No se certifica esa aceptación.
+Evidencia local en `template-qa-20261224/` bajo la carpeta de visualizaciones de
+esta sesión: import-review.json y plantilla-importada-muestra.jpg (solo muestra,
+no salida nueva del caso denso). No hubo commit, push, deploy ni cambios de QA.
+
+Comprobación adicional acotada (sin repetir suites): Node + Zod instalado,
+`z.record(z.enum(["split","split_reverse"]),z.array(z.string()))` con
+`{split:[]}` devuelve `success:false`, issue invalid_type esperado array en
+split_reverse. Código de salida 0. Confirma la semántica exhaustiva de la
+biblioteca instalada; no es por sí sola una reproducción íntegra del POST Hub.
+No se modificó el contrato para conseguir un PASS.
+
+Los dos diseños IA y sus reintentos también caducaron sin spec. No se pudo
+extender la aceptación real a sus decks. Estados, issues, distinción entre fallo
+proyectado y PENDING persistido, y siguientes pasos en
+[el cierre de las pruebas IA](../../generate-slide-templates-with-ai/reports/verification.md).
+Las tareas de generación/preview/descarga real continúan abiertas; no se archivó.
+
+## Corrección local posterior a QA — 2026-12-24
+
+Se admite el mapa parcial de slots mediante partialRecord, conservando enum,
+schema de slots, límites y todo el QA. Regresiones Academy/Hub con importada sin
+imágenes: compilan y mantienen QA. Plantillas 79/79, sesiones 253/253 y SQL
+aislado 7/7 pasan. Presupuesto del worker, conciliación de estado, fallos iniciales
+y límites en [la evidencia conjunta](../../generate-slide-templates-with-ai/reports/verification.md).
+La aceptación desplegada con importada y diseños IA sigue abierta: no hubo
+commit, push, deploy ni nuevas llamadas de pago en esta corrección.
+
+### Cierre local de la compuerta — 2026-12-24
+
+verify:pr terminó con código 0 y «Compuerta completada.»: 1426 pruebas declaradas
+en 62 resúmenes y scripts de integración en PASS. Plantillas 79/79, sesiones
+253/253, SQL aislado 7/7. Fidelidad: 0,033 % en diseño 1 y 0 % en 2–13, sin errores.
+Docs:check 723 documentos, OpenSpec 106 elementos y diff --check: código 0.
+Detalle, fallos iniciales, diagnóstico de presupuesto y limitación de logs
+históricos en [la evidencia conjunta](../../generate-slide-templates-with-ai/reports/verification.md).
+No hubo commit, push, deploy ni nuevas llamadas de pago; aceptación desplegada pendiente.

@@ -1,3 +1,4 @@
+import { withinSlideTemplateDesignDeadline, SlideTemplateDesignDeadlineError } from "./slide-template-ai-design-deadline.service";
 import { randomUUID } from "node:crypto";
 import type { BundleAgentAuthContext } from "../../bundle-agent/types";
 import { parseSlideTemplateAgentSpec } from "../../bundle-agent/slide-template-package.service";
@@ -142,11 +143,16 @@ export async function completeSlideTemplateAiDesign(context: BundleAgentAuthCont
     { issues: (issues.length ? issues : [message]).slice(0, 10).map(issue => issue.slice(0, 300)) });
   try {
     assertModeAllowed(state.spec, job.mode);
-    const configured = await resolveProvider();
-    if (!configured) return await fail("El diseño con IA requiere OpenAI configurado en el sistema.");
     const currentDesign = job.mode === "rewrite" && state.spec?.importedDesign ? normalizeImportedSlideDesign(state.spec.importedDesign) : null;
-    const result = await generateSlideTemplateDesign({ instruction: state.instruction, mode: job.mode, currentDesign, title: conversation.title,
-      provider: configured.provider, systemPrompt: configured.systemPrompt });
+    const remaining = Math.min(SLIDE_TEMPLATE_AI_DESIGN_LIMITS.workerTimeoutMs,
+      Date.parse(job.requestedAt) + SLIDE_TEMPLATE_AI_DESIGN_LIMITS.staleMs - Date.now() - 30_000);
+    const result = await withinSlideTemplateDesignDeadline(async signal => {
+      const configured = await resolveProvider();
+      signal.throwIfAborted();
+      if (!configured) throw new HtmlSlideImportError("El diseño con IA requiere OpenAI configurado en el sistema.");
+      return generateSlideTemplateDesign({ instruction: state.instruction, mode: job.mode, currentDesign, title: conversation.title,
+        provider: configured.provider, systemPrompt: configured.systemPrompt, signal });
+    }, remaining);
     const prepared = prepareImportedSlidePackage(conversation.title, result.design);
     const detached = detachedImportedDesign(result.design);
     const spec = parseSlideTemplateAgentSpec({ ...prepared, importedDesign: detached, changeSummary: result.summary,
@@ -158,6 +164,7 @@ export async function completeSlideTemplateAiDesign(context: BundleAgentAuthCont
       `${job.mode === "create" ? "Plantilla diseñada" : "Plantilla rediseñada"} con IA: ${result.summary}`,
       { model: result.model, attempts: result.attempts, source: "openai" }, spec, specHash);
   } catch (error) {
+    if (error instanceof SlideTemplateDesignDeadlineError) return await fail(error.message, ["design_deadline_exceeded"]);
     if (error instanceof SlideTemplateDesignError) return await fail(error.message, error.issues);
     if (error instanceof HtmlSlideImportError) return await fail(error.message);
     return await fail("No se pudo completar el diseño con IA. La versión anterior se conserva; vuelve a intentarlo.");
@@ -173,6 +180,7 @@ export function dispatchSlideTemplateAiDesign(context: BundleAgentAuthContext) {
     ]);
     await dispatchBackgroundFunctionJson(SLIDE_TEMPLATE_DESIGN_FUNCTION, signBackgroundPayload({ ...request }), {
       fallbackError: "No se pudo iniciar el diseño con IA.",
+      onFailure: async () => { await failSlideTemplateAiDesign(context, request); },
       localHandlerLoader: async () => ({ handler: async () => {
         const { defaultSlideTemplateDesignProvider } = await import("./slide-template-ai-design.server");
         await completeSlideTemplateAiDesign(context, request, () => defaultSlideTemplateDesignProvider(context.admin, request.organizationId));
@@ -180,4 +188,26 @@ export function dispatchSlideTemplateAiDesign(context: BundleAgentAuthContext) {
       } }),
     });
   };
+}
+
+/** Conciliación al consultar: no genera ni usa la identidad enviada por el cliente. */
+export async function reconcileExpiredSlideTemplateDesign(context: BundleAgentAuthContext, conversationId: string,
+  messages: Array<{ role: string; created_by?: string | null; content_redacted: string; created_at: string; metadata: Record<string, unknown> | null }>,
+  now = Date.now()): Promise<boolean> {
+  // Conservar lecturas de otros roles; solo el rol autorizado puede conciliar.
+  try { assertHtmlSlideImportRole(context.platformRole); } catch { return false; }
+  const row = [...messages].reverse().find(message => message.role === "TOOL" && jobOf(message));
+  const job = row && jobOf(row);
+  if (!row?.created_by || !job || job.status !== "PENDING" || now - Date.parse(job.requestedAt) < SLIDE_TEMPLATE_AI_DESIGN_LIMITS.staleMs) return false;
+  const result = await finishJob({ ...context, userId: row.created_by }, conversationId, job.id, "FAILED",
+    "El diseño con IA no respondió. Vuelve a intentarlo.", { issues: ["El trabajo superó el plazo de 15 minutos."] });
+  return result.status === "FAILED";
+}
+
+/** Recuperación del wrapper tras un fallo previo al proveedor; el RPC conserva el CAS. */
+export async function failSlideTemplateAiDesign(context: BundleAgentAuthContext, request: SlideTemplateAiDesignRequest) {
+  assertHtmlSlideImportRole(context.platformRole);
+  await readConversation(context, request.conversationId);
+  return finishJob(context, request.conversationId, request.jobId, "FAILED",
+    "No se pudo ejecutar el trabajo de diseño. La versión anterior se conserva.", { issues: ["design_worker_failed"] });
 }

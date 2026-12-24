@@ -1,3 +1,5 @@
+import { courseDeckDesignSystemSchema } from "../specs/course-deck.schema";
+import { compileCourseDeck } from "../generation/compile-course-deck.service";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { load } from "cheerio";
@@ -450,4 +452,16 @@ describe("importación de diseños HTML reutilizables", () => {
     assert.equal([...fixture.tables.get("soflia_bundle_generation_runs")!.values()][0].status, "PACKAGED");
     assert.equal(fixture.files.size, 1);
   });
+});
+
+it("Academy compila una importada sin slots para todos los layouts, manteniendo QA", () => {
+  const deck = deckFor();
+  deck.designSystem.visualSlots = { center: [] };
+  deck.slides[0].bodyBlocks = [{ kind: "paragraph", text: "Compara cada resultado con su denominador y revisa las condiciones de la prueba antes de decidir." }];
+  const compiled = compileCourseDeck(deck);
+  assert.equal(compiled.qaReport.status, "PASS", JSON.stringify(compiled.qaReport.findings));
+  assert.match(compiled.html, /Aprendizaje nuevo/);
+  assert.equal(courseDeckDesignSystemSchema.safeParse({ visualSlots: { desconocido: [] } }).success, false);
+  assert.equal(courseDeckDesignSystemSchema.safeParse({ visualSlots: { split: "no-array" } }).success, false);
+  assert.equal(courseDeckDesignSystemSchema.safeParse({ visualSlots: { split: [{}] } }).success, false);
 });

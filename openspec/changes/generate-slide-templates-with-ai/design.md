@@ -98,3 +98,7 @@ opacidad/dimensiones cero y desplazamientos fuera del lienzo, entre otros.
 Los tamaños dinámicos que no puede acreditar se devuelven como correcciones al
 modelo. Esta validación estática complementa el saneamiento y no sustituye la
 revisión visual en navegador de contraste, geometría y contenido real.
+
+## Corrección local posterior a QA desplegado
+
+Se limita el presupuesto total del diseño, se propaga cancelación y se concilia el estado caducado al consultar mediante el RPC existente, sin migración nueva. Las fases del worker permiten diagnosticar una ejecución posterior sin registrar contenido. El defecto de presupuesto está confirmado localmente; la fase histórica exacta de los trabajos caducados no se ha confirmado con logs operativos.

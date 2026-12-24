@@ -87,3 +87,40 @@ Los intentos anteriores fallidos, recuperación y capturas reales lado a lado se
 conservan en [la evidencia conjunta](../../generate-slide-templates-with-ai/reports/verification.md).
 No se validó aún generación real con plantilla importada ni dos estilos de plantilla
 IA, por lo que esos pendientes no se marcan como completados ni se archiva OpenSpec.
+
+## Continuación de QA manual — 2026-12-24
+
+La plantilla importada se guardó (run 9afa245d-31b2-58f3-aefb-770e41408479), pero
+la producción real quedó bloqueada: Hub HTTP 422 y Academy job
+c42bc460-67ad-4608-a656-a869fd7b939a FAILED por ZodError en
+`designSystem.visualSlots.split_reverse`. No hay QA ni páginas nuevas de esos
+intentos; los PASS anteriores de BaseSofLIA no se atribuyen a la plantilla.
+Escenario, referencias y propuesta sin aplicar en
+[la evidencia de importación](../../harden-imported-slide-templates/reports/verification.md).
+La tarea de aceptación real con importada permanece abierta.
+
+Los dos diseños IA y sus reintentos también caducaron sin spec. No se pudo
+extender la aceptación real a sus decks. Estados, issues, distinción entre fallo
+proyectado y PENDING persistido, y siguientes pasos en
+[el cierre de las pruebas IA](../../generate-slide-templates-with-ai/reports/verification.md).
+Las tareas de generación/preview/descarga real continúan abiertas; no se archivó.
+
+## Corrección local posterior a QA — 2026-12-24
+
+Se admite el mapa parcial de slots mediante partialRecord, conservando enum,
+schema de slots, límites y todo el QA. Regresiones Academy/Hub con importada sin
+imágenes: compilan y mantienen QA. Plantillas 79/79, sesiones 253/253 y SQL
+aislado 7/7 pasan. Presupuesto del worker, conciliación de estado, fallos iniciales
+y límites en [la evidencia conjunta](../../generate-slide-templates-with-ai/reports/verification.md).
+La aceptación desplegada con importada y diseños IA sigue abierta: no hubo
+commit, push, deploy ni nuevas llamadas de pago en esta corrección.
+
+### Cierre local de la compuerta — 2026-12-24
+
+verify:pr terminó con código 0 y «Compuerta completada.»: 1426 pruebas declaradas
+en 62 resúmenes y scripts de integración en PASS. Plantillas 79/79, sesiones
+253/253, SQL aislado 7/7. Fidelidad: 0,033 % en diseño 1 y 0 % en 2–13, sin errores.
+Docs:check 723 documentos, OpenSpec 106 elementos y diff --check: código 0.
+Detalle, fallos iniciales, diagnóstico de presupuesto y limitación de logs
+históricos en [la evidencia conjunta](../../generate-slide-templates-with-ai/reports/verification.md).
+No hubo commit, push, deploy ni nuevas llamadas de pago; aceptación desplegada pendiente.

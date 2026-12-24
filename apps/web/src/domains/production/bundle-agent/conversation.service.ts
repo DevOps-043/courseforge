@@ -143,9 +143,20 @@ export class BundleAgentConversationService {
         .order("created_at", { ascending: false }),
     ]);
 
+    let resolvedMessages = messages;
+    // El acceso a la conversación ya fue autorizado; el RPC vuelve a comprobar tenant, actor y job.
+    if (conversation.artifact_kind === "slide_template") {
+      const { reconcileExpiredSlideTemplateDesign } = await import("../slides/import/slide-template-ai-design-job.server");
+      if (await reconcileExpiredSlideTemplateDesign(this.context, conversationId, messages || [])) {
+        const refreshed = await this.context.admin.from("soflia_bundle_messages").select("*")
+          .eq("conversation_id", conversationId).eq("organization_id", this.context.organizationId).order("created_at", { ascending: true });
+        if (refreshed.error) throw refreshed.error;
+        resolvedMessages = refreshed.data;
+      }
+    }
     return {
       conversation,
-      messages: messages || [],
+      messages: resolvedMessages || [],
       specs: specs || [],
       generationRuns: runs || [],
       versionLinks: links || [],

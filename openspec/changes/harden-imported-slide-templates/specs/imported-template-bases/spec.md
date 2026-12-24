@@ -29,3 +29,9 @@ El sistema SHALL elegir, para cada diapositiva, un diseño importado cuyo propó
 #### Scenario: Auditor ausente, rechazo o presupuesto agotado
 - **WHEN** no se puede confirmar el respaldo, las citas son incompletas o se agota el presupuesto de siete minutos
 - **THEN** se conserva el contenido original, se informa el diagnóstico y el ajuste no recibe QA PASS
+
+
+#### Scenario: Plantilla sin huecos de imagen
+- **WHEN** una plantilla declara slots solo para algunos layouts, o ninguno
+- **THEN** Academy y Hub aceptan el mapa parcial y no generan imágenes para el diseño importado
+- **AND** se rechazan claves ajenas, slots inválidos y contenido que incumpla las guardas de QA existentes

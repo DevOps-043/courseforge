@@ -7,6 +7,8 @@ export const SLIDE_TEMPLATE_AI_DESIGN_LIMITS = Object.freeze({
   responseBytes: 400_000,
   outputTokens: 32_000,
   timeoutMs: 240_000,
+  /** Presupuesto global con margen para confirmar el estado antes de los 15 minutos. */
+  workerTimeoutMs: 12 * 60_000,
   attempts: 3,
   minLayouts: 5,
   maxLayouts: 12,

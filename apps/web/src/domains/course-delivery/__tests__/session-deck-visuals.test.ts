@@ -316,3 +316,13 @@ test("un dato inventado por el ajuste no llega al HTML ni recibe QA PASS", async
   assert.equal(saved?.html, ""); assert.equal(saved?.result.status, "QA_FAILED");
   assert.equal(saved?.result.fit?.status, "FAILED");
 });
+
+test("Hub produce una importada con mapa parcial sin generar imágenes ni rebajar QA", async () => {
+  const { workspace, id, material } = fixture();
+  material.slides[0].points = ["Compara los datos con su denominador y revisa las condiciones de la prueba antes de decidir."];
+  const design = analyzeImportedSlideHtml('<html><head><style>.slide{width:1920px;height:1080px;padding:80px}h2{font-size:60px}p{font-size:32px}</style></head><body><section class="slide" id="explanation"><h2>Título</h2><p>Contenido</p></section></body></html>').design;
+  const output = await buildSessionDeck(workspace, id, { template: template({ importedDesign: design, visualSlots: { center: [] } }), planVisuals: true });
+  assert.equal(output.qa.status, "PASS", JSON.stringify(output.qa.findings));
+  assert.equal(planning.visualAssetPlanSummary(output.deck).plannedCount, 0);
+  assert.match(output.html, /Compara los datos con su denominador/);
+});

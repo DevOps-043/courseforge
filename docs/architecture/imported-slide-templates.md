@@ -138,3 +138,26 @@ El validador reutiliza validateSourceGrounding. Sin confirmación se conserva el
 original y se informa del rechazo; no se rebaja el QA. La revisión consume el
 presupuesto total de siete minutos del ajuste y no inicia otra llamada de 60 s
 si no queda ese margen. Las pruebas usan proveedores/auditores simulados.
+
+
+## Presupuesto y recuperación del diseño IA
+
+El presupuesto global del diseño es de doce minutos para configuración, llamadas,
+respaldo y reparaciones. Se descuenta el tiempo transcurrido desde la reserva y
+se dejan treinta segundos antes de la caducidad de quince minutos para confirmar
+el estado. AbortSignal llega hasta Responses; una cancelación impide iniciar el
+respaldo o aceptar una respuesta tardía. No se reduce el QA del HTML ni el del copy.
+Los errores de presupuesto terminan con `design_deadline_exceeded` en issues.
+El wrapper registra fases sin entradas ni respuestas del proveedor, e intenta
+cerrar el trabajo si falla después de disponer del contexto autorizado.
+
+La consulta autorizada del estudio concilia el último PENDING caducado mediante
+el RPC vigente y vuelve a leer los mensajes. Es una recuperación idempotente al
+consultar, no un barrido periódico: un proceso terminado por la plataforma y que
+nadie vuelva a consultar puede conservar PENDING en BD hasta su recuperación.
+La falta de conectividad con BD o credenciales de arranque impide confirmar un
+cierre; se registra el fallo y no se simula un estado persistido.
+
+Los slots visuales son un mapa parcial de layouts conocidos. Ausencia significa
+que la plantilla no declara imágenes en ese layout; cada valor presente conserva
+su esquema y límite. Las plantillas importadas siguen sin generar imágenes.
