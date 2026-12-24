@@ -54,11 +54,6 @@ export const sourceGroundingSchema = z
   })
   .strict();
 export type SourceGrounding = z.infer<typeof sourceGroundingSchema>;
-export const indexedClaimGroundingSchema = sourceGroundingSchema.extend({
-  citations: sourceGroundingSchema.shape.citations.element.omit({ claim: true })
-    .extend({ claimIndex: z.number().int().nonnegative() }).array().max(100),
-});
-
 export const indexedPassageGroundingSchema = sourceGroundingSchema.extend({
   citations: z.array(z.object({
     claimIndex: z.number().int().nonnegative(),
@@ -111,13 +106,6 @@ export function indexGroundingClaims(output: unknown) {
   );
 }
 
-export function resolveIndexedGroundingClaims(candidate: z.infer<typeof indexedClaimGroundingSchema>, claims: string[]): SourceGrounding {
-  return { ...candidate, citations: candidate.citations.map(({ claimIndex, ...citation }) => {
-    const claim = claims[claimIndex];
-    if (claim === undefined) throw groundingRejection("CLAIM_NOT_IN_OUTPUT");
-    return { ...citation, claim };
-  }) };
-}
 export function sourceTextHash(text: string) {
   return createHash("sha256").update(text).digest("hex");
 }
@@ -172,9 +160,7 @@ export function groundingPrompt(
     quotes
       ? "Audita todos los campos de output. Si supported=true, cubre las afirmaciones centrales con una o más parejas de índices. Elige el claimIndex de indexedClaims y el quoteIndex del pasaje de sources que lo respalda directamente. Usa solo índices impresos, nunca los inventes. No elijas pasajes de menos de 16 caracteres. Si supported=false, devuelve citations vacío y explica el motivo sin repetir texto privado."
       : "Con supported=true entrega una o más citas representativas para cubrir las afirmaciones centrales. En cada cita, copia sourceId exactamente y usa una subcadena continua del texto de la fuente para quote. Conserva puntuación y espacios. No parafrasees la cita ni uses puntos suspensivos. Con supported=false devuelve citations vacío. Explica el motivo sin repetir texto privado.",
-    !quotes && (indexedClaims
-      ? "Cada claimIndex es el índice, comenzando en cero, de una afirmación de indexedClaims cuyo significado esté respaldado directamente por quote. Usa indexedClaims únicamente para elegir la afirmación citada; audita todos los campos de output."
-      : "Para claim copia una subcadena literal continua de un solo campo de salida, sin etiquetas, numeración añadida ni cambios de puntuación."),
+    !quotes && "Para claim copia una subcadena literal continua de un solo campo de salida, sin etiquetas, numeración añadida ni cambios de puntuación.",
     citationFailure ? `Corrige el fallo de la revisión anterior (${citationFailure}). Verifica coincidencia literal antes de responder. Si la salida carece de sustento, devuelve supported=false.` : "",
     JSON.stringify({
       sources: quotes
