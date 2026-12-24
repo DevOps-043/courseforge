@@ -821,3 +821,39 @@ La consola del panel del curso no devolvió errores al consultarla, pero eso no
 acredita las fuentes/CSP del deck que QA impide abrir. No se muestran capturas
 anteriores como nuevas. Las tareas de aceptación permanecen abiertas y no se
 archiva OpenSpec. Los dos archivos ajenos del archive no se leyeron ni modificaron.
+
+## Corrección del arranque del worker de diseño — 2026-12-24
+
+Autorizada por el usuario tras el bloqueo anterior. Causa confirmada en código:
+`slide-template-package.service.ts` leía con `readFileSync`, al cargar el módulo,
+`soflia-deck.skill-manifest.json`, `soflia-deck.template-manifest.json` y
+`examples/soflia-course-lesson.deck.json` relativos a `process.cwd()`. La función
+`slide-template-design-background` importa ese módulo (vía
+`slide-template-ai-design-job.server.ts` → `parseSlideTemplateAgentSpec`) y
+`netlify.toml` no declara esos archivos para ella, de modo que fallaba antes del handler.
+
+Cambio: los tres JSON se importan de forma estática y quedan dentro del bundle de
+cada consumidor. No cambia su contenido ni el contrato del spec. La lectura asíncrona
+de `soflia-deck.skill.md` y `example.html` se mantiene: solo la usa
+`buildSlideTemplatePackageZip`, que el worker de diseño no invoca.
+Sin migraciones, prompts, copy ni cambios de autorización.
+
+Verificación local:
+
+- Reproducción: bundle esbuild de la función (node20, cjs, paquetes externos)
+  con el código anterior, cargado desde un directorio sin fuentes:
+  «No se pudo leer soflia-deck.skill-manifest.json: ENOENT», igual que en Netlify.
+  Con la corrección carga y expone el handler; el bundle no contiene `readFileSync`.
+- Prueba de regresión nueva en `slide-template-ai-design.test.ts`: recarga el módulo
+  con el directorio de trabajo en una carpeta temporal vacía. Falla con el código
+  anterior (79/80) y pasa con el nuevo: `test:slide-template-import` 80/80.
+- `tsc --noEmit` de apps/web: código 0.
+- `verify:pr` completo, código 0, «Compuerta completada.»: 1427 pruebas declaradas en
+  62 resúmenes, ninguno con fallos; lint 0 errores, 542 warnings, 0 diferencias con
+  baseline. Un primer intento se detuvo en lint por un `require()` en la prueba nueva;
+  se sustituyó por `createRequire` antes de repetir la compuerta.
+
+Pendiente tras desplegar: repetir con IA real un diseño por estilo (editorial y
+pastel) y, si hay spec válido, guardar biblioteca y generar Hub + Academy. Los fallos
+de la importada (Hub `insufficient_slide_explanation`; Academy portada sin textos de
+contenido, `ImportedLayoutFitError`) no se tocan en este cambio.

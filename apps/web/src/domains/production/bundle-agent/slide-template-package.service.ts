@@ -1,6 +1,5 @@
 import { APP_CONFIG } from "../../../config/app";
 import crypto from "crypto";
-import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import JSZip from "jszip";
@@ -20,6 +19,11 @@ import { normalizeImportedSlideDesign, importedDesignPreview } from "../slides/i
 import { importedAssetExtension, type ImportedSlideAsset } from "../slides/import/imported-slide-assets.contract";
 import { importedAssetManifest } from "../slides/import/imported-slide-assets.server";
 import { importedTemplateBaseSchema } from "../slides/import/imported-template-base.contract";
+// Importación estática: el bundler incluye los manifests en cada función que carga este
+// módulo. Leerlos del disco al cargar el módulo tumbaba workers que no los empaquetaban.
+import skillManifestAsset from "../slides/templates/soflia-deck/soflia-deck.skill-manifest.json";
+import templateManifestAsset from "../slides/templates/soflia-deck/soflia-deck.template-manifest.json";
+import exampleDeckAsset from "../slides/templates/soflia-deck/examples/soflia-course-lesson.deck.json";
 
 function templateAssetPath(fileName: string) {
   return [
@@ -28,22 +32,9 @@ function templateAssetPath(fileName: string) {
   ];
 }
 
-function readTemplateJsonAsset<T>(fileName: string): T {
-  const errors: string[] = [];
-  for (const candidate of templateAssetPath(fileName)) {
-    try {
-      return JSON.parse(readFileSync(candidate, "utf8")) as T;
-    } catch (error) {
-      errors.push(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  throw new Error(`No se pudo leer ${fileName}: ${errors.join(" | ")}`);
-}
-
-const skillManifest = readTemplateJsonAsset<Record<string, unknown>>("soflia-deck.skill-manifest.json");
-const templateManifest = readTemplateJsonAsset<Record<string, unknown>>("soflia-deck.template-manifest.json");
-const exampleDeck = readTemplateJsonAsset<Record<string, unknown>>("examples/soflia-course-lesson.deck.json");
+const skillManifest = skillManifestAsset as Record<string, unknown>;
+const templateManifest = templateManifestAsset as Record<string, unknown>;
+const exampleDeck = exampleDeckAsset as Record<string, unknown>;
 
 const hexColorSchema = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/);
 

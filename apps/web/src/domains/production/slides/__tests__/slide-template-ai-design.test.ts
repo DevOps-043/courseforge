@@ -3,6 +3,10 @@ import { withinSlideTemplateDesignDeadline, SlideTemplateDesignDeadlineError } f
 import { reconcileExpiredSlideTemplateDesign, failSlideTemplateAiDesign } from "../import/slide-template-ai-design-job.server";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, it } from "node:test";
 import type { BundleAgentAuthContext } from "../../bundle-agent/types";
 import { parseSlideTemplateAgentSpec } from "../../bundle-agent/slide-template-package.service";
@@ -47,6 +51,27 @@ function provider(responses: Array<string | ((user: string) => string)>, calls: 
   };
 }
 const answer = (html: string, summary = "Diseño editorial oscuro") => JSON.stringify({ summary, html });
+
+describe("arranque del worker de diseño", () => {
+  it("el paquete de plantillas carga sin leer el disco, aunque el directorio de trabajo no contenga el código fuente", () => {
+    // En Netlify el worker arranca en /var/task sin los manifests: leerlos al cargar el módulo
+    // tumbaba la función antes del handler.
+    const modulePath = require.resolve("../../bundle-agent/slide-template-package.service");
+    const previousCwd = process.cwd();
+    const emptyDir = mkdtempSync(path.join(tmpdir(), "slide-template-worker-"));
+    const cached = require.cache[modulePath];
+    try {
+      process.chdir(emptyDir);
+      delete require.cache[modulePath];
+      const reloaded = createRequire(__filename)(modulePath) as typeof import("../../bundle-agent/slide-template-package.service");
+      assert.equal(typeof reloaded.parseSlideTemplateAgentSpec, "function");
+    } finally {
+      process.chdir(previousCwd);
+      if (cached) require.cache[modulePath] = cached;
+      rmSync(emptyDir, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("contrato y validación del HTML diseñado con IA", () => {
   it("el contrato deriva de las reglas reales del importador", () => {
