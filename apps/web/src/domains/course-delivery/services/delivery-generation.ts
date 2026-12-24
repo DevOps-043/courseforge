@@ -28,7 +28,7 @@ import { sessionPlanInputHash, sessionMaterialInputHash } from "./delivery-readi
 import { deliveryEnabled } from "../config/delivery-enabled";
 import { DeliveryPlanValidationError, planGenerationRequirements, validateGeneratedSessionPlan } from "../lib/delivery-plan-generation";
 import { materialGenerationError } from "../../../lib/material-generation-error";
-import { materialGroundingDiagnostic, SessionMaterialGroundingError } from "../lib/material-grounding-diagnostic";
+import { materialRepairHints, materialGroundingDiagnostic, SessionMaterialGroundingError } from "../lib/material-grounding-diagnostic";
 
 /** Solo advertencias deterministas. No transportar texto del proveedor a la cola de revisión. */
 class SessionReviewError extends Error {}
@@ -211,11 +211,13 @@ async function applyMaterialsUnit(step: UnitStep, session: AgendaSession, genera
   };
   let material: ReturnType<typeof validate>;
   let sourceReceipt: UnitResult["sourceReceipt"];
+  let hints: ReturnType<typeof materialRepairHints> | undefined;
   const reviewMaterial = async (value: ReturnType<typeof validate>, model: string) => {
     let explanation = "";
     try { return await step.review(value, model, detail => { explanation = detail; }); }
     catch (failure) {
       if (failure instanceof CourseSourceError && failure.groundingReason === "UNSUPPORTED_OUTPUT") {
+        hints = materialRepairHints(value, explanation);
         throw new SessionMaterialGroundingError(failure, materialGroundingDiagnostic(value, explanation));
       }
       throw failure;
@@ -238,7 +240,7 @@ async function applyMaterialsUnit(step: UnitStep, session: AgendaSession, genera
       draft.slides = await synthesizeSessionSlideCopy({
         artifactId: run.artifact_id, sessionId: unit.id, title: session.title, material: draft,
         deadlineAt: generationDeadline,
-        iterationInstructions: run.snapshot.slideIteration?.instructions,
+        iterationInstructions: run.snapshot.slideIteration?.instructions ?? hints?.slides,
         sourceEvidence,
         agentModels: { visibleCopy: { modelName: model.model_name, fallbackModel: model.fallback_model,
           temperature: model.temperature, thinkingLevel: model.thinking_level,
@@ -251,21 +253,28 @@ async function applyMaterialsUnit(step: UnitStep, session: AgendaSession, genera
     step.setStage("VALIDATION");
     return validate(draft);
   };
-  try {
-    material = await develop(generated.output);
-    sourceReceipt = await reviewMaterial(material, generated.model);
-  } catch (failure) {
-    if (run.snapshot.slideIteration) throw failure;
-    const editorial = failure instanceof SessionReviewError || failure instanceof SessionSlideCopyError;
-    if (!editorial && (!(failure instanceof CourseSourceError) || failure.groundingReason !== "UNSUPPORTED_OUTPUT")) throw failure;
-    if (Date.now() + deliveryGenerationTimeout(run.operation) > generationDeadline) throw failure;
-    step.setStage("GENERATION");
-    logger.info(editorial ? "correccion_editorial_iniciada" : "correccion_respaldo_iniciada", { unitId: unit.id, operation: run.operation });
-    const correction = editorial ? `Reescribe la sesión completa sin avisos internos ni identificadores técnicos en los textos. Respeta los vínculos y las fuentes. ${LEARNER_SLIDE_COPY_RULES}` : MATERIAL_GROUNDING_CORRECTION;
-    generated = await generate(admin, run, unit, generationDeadline, correction);
-    step.setStage("VALIDATION");
-    material = await develop(generated.output);
-    sourceReceipt = await reviewMaterial(material, generated.model);
+  let correctedEditorial = false;
+  let correctedGrounding = false;
+  while (true) {
+    try {
+      material = await develop(generated.output);
+      sourceReceipt = await reviewMaterial(material, generated.model);
+      break;
+    } catch (failure) {
+      if (run.snapshot.slideIteration || Date.now() + deliveryGenerationTimeout(run.operation) > generationDeadline) throw failure;
+      const editorial = failure instanceof SessionReviewError || failure instanceof SessionSlideCopyError;
+      if (correctedGrounding || (editorial ? correctedEditorial : !(failure instanceof SessionMaterialGroundingError))) throw failure;
+      // Una corrección editorial previa no consume la oportunidad de corregir el respaldo.
+      if (editorial) correctedEditorial = true;
+      else correctedGrounding = true;
+      step.setStage("GENERATION");
+      logger.info(editorial ? "correccion_editorial_iniciada" : "correccion_respaldo_iniciada", { unitId: unit.id, operation: run.operation });
+      const correction = editorial
+        ? "Reescribe la sesión completa sin avisos internos ni identificadores técnicos en los textos. Respeta los vínculos y las fuentes. " + LEARNER_SLIDE_COPY_RULES
+        : MATERIAL_GROUNDING_CORRECTION + (hints?.detail ?? "");
+      generated = await generate(admin, run, unit, generationDeadline, correction);
+      step.setStage("VALIDATION");
+    }
   }
   document.materials[unit.id] = material;
   document.materialInputHashes[unit.id] = sessionMaterialInputHash(document, session, context);

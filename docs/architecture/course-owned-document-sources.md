@@ -288,3 +288,9 @@ En el paso 3, al iniciar el plan se mantiene el formulario y se bloquea otro env
 El plan documental admite como máximo dos correcciones por módulo sin respaldo. La segunda requiere al menos un minuto disponible dentro del presupuesto original y puede consumir una generación y una verificación de IA adicionales. La revisión completa sigue siendo obligatoria. Si persiste el rechazo, revisar la cobertura del módulo indicado en los documentos antes de reintentar.
 
 Para afirmaciones indexables, Academy pide pares de índices de afirmación y pasaje desde la primera revisión. El servidor recupera los textos y el identificador de la fuente y comprueba su correspondencia. Si el índice sigue siendo inválido tras un reintento, se rechaza el plan sin recibo. Ante `SOURCE_NOT_IN_CONTEXT`, volver a generar el plan y reportar el curso si se repite. Este código por sí solo no demuestra que falten documentos.
+
+## Materiales de sesiones en vivo de Hub
+
+Ante `UNSUPPORTED_OUTPUT`, Hub usa hasta tres campos verificados del material rechazado para orientar una corrección documental. Puede consumir una generación, síntesis y revisión adicionales si ya hubo una corrección editorial y queda tiempo suficiente. Las diapositivas reciben únicamente indicaciones sobre campos públicos. El guardado sigue condicionado a una revisión favorable.
+
+Si la ejecución terminó con errores, revisa cada sesión y su cobertura documental. Reanuda las pendientes habilitadas. Si el rechazo impide el reintento directo, utiliza **Cancelar ejecución** antes de iniciar una nueva generación. Se conserva lo ya confirmado. El estado de Academy se muestra por separado.

@@ -20,12 +20,17 @@ export function HybridMaterialsQaPanel({ delivery, academy }: {
   const lessons = academy.materials?.lessons || [];
   const academyReady = academy.isApproved || Boolean(academy.isReadyForQA && lessons.length &&
     lessons.every(lesson => lesson.state === "APPROVABLE"));
-  const active = Boolean(snapshot.run && ["QUEUED", "RUNNING", "PAUSED", "FAILED"].includes(snapshot.run.status));
+  const status = snapshot.run?.status;
+  const hubBlocker = status === "FAILED" ? "Hub terminó con errores. Revisa las sesiones afectadas y reanuda las pendientes si está disponible. Para iniciar otra generación, cancela la ejecución fallida."
+    : status === "PAUSED" ? "Hub está en pausa. Reanuda o cancela la ejecución pendiente."
+    : status === "QUEUED" ? "La solicitud de Hub está en cola."
+    : status === "RUNNING" ? "Hub está generando materiales." : "";
   const blockers = [
     !snapshot.readiness.planReady ? "Aprueba el plan completo y vigente antes de revisar materiales." : "",
     !hubReady ? "Hub: completa o actualiza los materiales y documentos de las sesiones." : "",
     academy.loading ? "Academy: consultando el estado de QA." : !academyReady ? "Academy: valida las lecciones y envíalas a QA desde su apartado." : "",
-    active || academy.isGenerating || academy.isValidating || academy.isStartingGeneration ? "Espera a que termine la operación en curso o resuelve la ejecución pendiente." : "",
+    hubBlocker,
+    academy.isGenerating || academy.isValidating || academy.isStartingGeneration ? "Academy está procesando las lecciones." : "",
   ].filter(Boolean);
   async function approve() {
     if (pending.current) return;

@@ -93,8 +93,11 @@ test("worker conserva unidades guardadas y reanuda solo pendientes con la config
   }
 });
 
-for (const scenario of ["editorial", "respaldo", "continuación", "cancelación", "cancelación durante síntesis", "iteración diapositivas", "diagnostico respaldo"]) test(`el worker de materiales gestiona ${scenario}`, async (testContext) => {
-  const editorial = scenario === "editorial";
+for (const scenario of ["editorial", "respaldo", "doble corrección", "rechazo persistente", "continuación", "cancelación", "cancelación durante síntesis", "iteración diapositivas", "diagnostico respaldo"]) test(`el worker de materiales gestiona ${scenario}`, async (testContext) => {
+  const double = scenario === "doble corrección";
+  const persistent = scenario === "rechazo persistente";
+  const editorial = scenario === "editorial" || double;
+  const slideHints: (string | undefined)[] = [];
   const groundingDiagnostic = scenario === "diagnostico respaldo";
   const slidesOnly = scenario === "iteración diapositivas" || groundingDiagnostic;
   const cancelDuringCopy = scenario === "cancelación durante síntesis";
@@ -108,6 +111,7 @@ for (const scenario of ["editorial", "respaldo", "continuación", "cancelación"
   // Esta prueba aísla la reparación y el commit del worker. La síntesis tiene regresiones propias.
   testContext.mock.method(requireSibling("../services/session-slide-copy"), "synthesizeSessionSlideCopy",
     async ({ material, iterationInstructions }: { material: { slides: { title: string }[] }; iterationInstructions?: string }) => {
+      slideHints.push(iterationInstructions);
       if (cancelDuringCopy) cancelled = true;
       if (slidesOnly) {
         assert.equal(iterationInstructions, "Desarrolla mejor los criterios.");
@@ -132,8 +136,8 @@ for (const scenario of ["editorial", "respaldo", "continuación", "cancelación"
   testContext.mock.method(sourceService, "prepareCourseGeneration", async () => ({ sources: [] }));
   testContext.mock.method(sourceService, "attestCourseGeneration", async (_admin: unknown, _context: unknown, output: typeof material, _models: unknown, _deadline: unknown, onUnsupported?: (detail: string) => void) => {
     reviewed.push(output);
-    if (groundingDiagnostic) {
-      onUnsupported?.("[CAMPO: slides[0].points[0]] Motivo privado");
+    if (groundingDiagnostic || persistent || (double && reviewed.length === 1)) {
+      onUnsupported?.("[CAMPO: slides[0].points[0]] [CAMPO: activities[0].answer] Motivo privado");
       throw new CourseSourceError(409, "Rechazado", "UNSUPPORTED_OUTPUT");
     }
     if (output.concepts[0].explanation === rejected.concepts[0].explanation) throw new CourseSourceError(409, "Rechazado", "UNSUPPORTED_OUTPUT");
@@ -166,6 +170,17 @@ for (const scenario of ["editorial", "respaldo", "continuación", "cancelación"
     corrections.push(correction);
     return { output: correction || cancelDuringCopy ? material : rejected, model: "gpt-4o" };
   });
+  if (double || persistent) {
+    assert.equal(corrections.length, double ? 3 : 2);
+    assert.equal(reviewed.length, 2);
+    assert.match(corrections.at(-1)!, /activities\[0\].answer/);
+    assert.doesNotMatch(corrections.at(-1)!, /Motivo privado/);
+    assert.match(slideHints.at(-1)!, /slides\[0\].points/);
+    assert.doesNotMatch(slideHints.at(-1)!, /activities|Motivo privado/);
+    assert.equal(result.status, double ? "COMPLETED" : "FAILED");
+    assert.equal(run.units[0].ready, double);
+    return;
+  }
   if (groundingDiagnostic) {
     assert.equal(result.status, "FAILED");
     assert.equal(run.units[0].ready, false);

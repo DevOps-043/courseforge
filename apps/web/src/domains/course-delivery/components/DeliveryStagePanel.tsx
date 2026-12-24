@@ -100,7 +100,9 @@ export function DeliveryStagePanel({ controller, stage, coordinatedReview = fals
           <Sparkles size={16} aria-hidden="true" />{controller.busy ? "Procesando…" : stage === 3 ? "Generar planes de sesiones en vivo" : "Generar materiales de sesiones en vivo"}</button></div>}
         {active && run && <div role="status" className="space-y-2">
           <p>{RUN_LABELS[run.operation]} · {RUN_LABELS[run.status]} · {run.units.filter((unit: { ready: boolean }) => unit.ready).length}/{run.units.length} unidades guardadas.</p>
-          {run.last_error && <p>{run.last_error}</p>}
+          {run.last_error && <p>{materialRun && run.status === "FAILED" && run.last_error.includes("UNSUPPORTED_OUTPUT")
+            ? "La revisión no pudo verificar parte del contenido generado con las fuentes de la sesión. Revisa los campos señalados en cada sesión y comprueba que los documentos cubran esos temas."
+            : run.last_error}</p>}
           {run.status !== "RUNNING" && <button type="button" disabled={controller.busy || !canResume} className={`${styles.button} mr-2`} onClick={() => { void controller.command({ action: "RESUME", runId: run.id } as Parameters<typeof controller.command>[0]).catch(() => {}); }}><RotateCcw size={15} aria-hidden="true" />Reanudar pendientes</button>}
           {!canResume && run.status !== "RUNNING" && <p>No hay unidades que admitan reintento directo. Revisa las fuentes y el contenido señalado, o el límite de intentos, antes de iniciar otra generación.</p>}
           <button type="button" disabled={controller.busy} className={styles.button} data-variant="danger" onClick={() => { void controller.command({ action: "CANCEL", runId: run.id } as Parameters<typeof controller.command>[0]).catch(() => {}); }}><XCircle size={15} aria-hidden="true" />Cancelar ejecución</button>

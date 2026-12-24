@@ -1,0 +1,2 @@
+# Recuperación de materiales
+Validar hasta tres rutas del auditor sobre la sesión actual. Usar fragmentos acotados como datos no confiables en la regeneración. Enviar al sintetizador solo rutas de texto público. Separar el ajuste editorial previo de la única corrección de respaldo. Mantener el plazo, el control de versión y el rechazo sin persistencia. La iteración exclusiva de láminas conserva su alcance.
