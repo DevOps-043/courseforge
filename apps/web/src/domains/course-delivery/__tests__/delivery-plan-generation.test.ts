@@ -68,7 +68,7 @@ for (const scenario of ["corregido", "rechazado", "sin-respaldo", "respaldo-recu
         settings: { model: { model_name: "gpt-5.6-luna", fallback_model: null }, prompt: { version: "fijado" } } },
       units: [{ id, ready: false }], status: "QUEUED", last_error: "" };
     context.mock.method(requireSibling("../config/delivery-enabled"), "deliveryEnabled", () => true);
-    context.mock.method(repository, "readDeliveryContext", async () => fixture.context);
+    context.mock.method(repository, "readDeliveryRunInputs", async () => fixture.context);
     context.mock.method(repository, "readDeliveryWorkspace", async () => workspace);
     context.mock.method(sourceService, "prepareCourseGeneration", async () => ({ sources: [] }));
     let reviews = 0, commits = 0, calls = 0;
@@ -141,7 +141,7 @@ test("worker de agenda: la agenda generada pasa por el respaldo antes de guardar
       settings: { model: { model_name: "gpt-5.6-luna", fallback_model: null }, prompt: { version: "fijado" } } },
     units: [{ id, ready: false }], status: "QUEUED", last_error: "" };
   context.mock.method(requireSibling("../config/delivery-enabled"), "deliveryEnabled", () => true);
-  context.mock.method(repository, "readDeliveryContext", async () => fixture.context);
+  context.mock.method(repository, "readDeliveryRunInputs", async () => fixture.context);
   context.mock.method(repository, "readDeliveryWorkspace", async () => workspace);
   context.mock.method(sourceService, "prepareCourseGeneration", async () => ({ sources: [] }));
   const reviewed: unknown[] = [];

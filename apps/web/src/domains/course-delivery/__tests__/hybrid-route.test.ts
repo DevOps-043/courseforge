@@ -91,7 +91,7 @@ test("guardar el recorrido valida antes de persistir y conserva revisión y cont
   assert.equal(writes.length, 2);
 
   const draft = structuredClone(writes[0]);
-  const context = { syllabusHash, sources: [] } as unknown as Parameters<typeof sessionPlanInputHash>[2];
+  const context = { syllabusHash, sources: [] };
   draft.plans[id] = {
     blocks: [{ id: "practica", purpose: "Aplicar", quizMinutes: 5, minutes: 180, explanation: "", activity: "", criteria: [], resources: [] }],
     nexusLinks: [{ lessonId: "study", timing: "AFTER", purpose: "Refuerzo" }],

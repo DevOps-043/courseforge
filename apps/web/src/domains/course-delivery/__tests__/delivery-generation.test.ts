@@ -119,8 +119,9 @@ function prepararPlanes(t: TestContext) {
   const repository = requireSibling("../services/delivery-repository");
   const fuentes = requireSibling("../../course-sources/course-source-generation.service");
   t.mock.method(requireSibling("../config/delivery-enabled"), "deliveryEnabled", () => true);
-  t.mock.method(repository, "readDeliveryContext", async () => structuredClone(context));
+  t.mock.method(repository, "readDeliveryRunInputs", async () => structuredClone(context));
   t.mock.method(repository, "readDeliveryWorkspace", async () => structuredClone(workspace));
+  t.mock.method(repository, "readDeliveryRevision", async () => ({ revision: workspace.revision, mode: workspace.document.config.mode }));
   t.mock.method(fuentes, "prepareCourseGeneration", async () => null);
   t.mock.method(fuentes, "attestCourseGeneration", async () => null);
   const eventos: { event: string; detail: unknown }[] = [];
@@ -287,7 +288,7 @@ for (const causa of ["acceso", "preparación", "persistencia", "entradas cambiad
   const f = prepararPlanes(t);
   const segunda = f.run.units[1].id;
   if (causa === "preparación" || causa === "entradas cambiadas") {
-    t.mock.method(createRequire(__filename)("../services/delivery-repository"), "readDeliveryContext", async () => {
+    t.mock.method(createRequire(__filename)("../services/delivery-repository"), "readDeliveryRunInputs", async () => {
       if (f.run.units[0].ready) {
         if (causa === "preparación") throw new Error("Contenido privado");
         return { ...f.context, syllabusHash: "distinto" };
@@ -452,7 +453,7 @@ for (const scenario of ["editorial", "respaldo", "doble corrección", "rechazo p
   rejected.concepts[0].explanation = editorial ? "Requiere revisión humana" : "Afirmación sin respaldo";
   const reviewed: unknown[] = [];
   testContext.mock.method(requireSibling("../config/delivery-enabled"), "deliveryEnabled", () => true);
-  testContext.mock.method(repository, "readDeliveryContext", async () => context);
+  testContext.mock.method(repository, "readDeliveryRunInputs", async () => context);
   testContext.mock.method(repository, "readDeliveryWorkspace", async () => workspace);
   testContext.mock.method(sourceService, "prepareCourseGeneration", async () => ({ sources: [] }));
   testContext.mock.method(sourceService, "attestCourseGeneration", async (_admin: unknown, _context: unknown, output: typeof material, _models: unknown, _deadline: unknown, onUnsupported?: (detail: string) => void) => {

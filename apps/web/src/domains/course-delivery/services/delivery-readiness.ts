@@ -7,10 +7,10 @@ import { academyScope, assertAcademyPlans } from "../lib/academy-scope";
 export function planContentHash(document: DeliveryDocument) {
   return deliveryHash({ config: document.config, agenda: document.agenda, plans: document.plans, ...(document.hybridRoute ? { hybridRoute: document.hybridRoute } : {}) });
 }
-export function sessionPlanInputHash(document: DeliveryDocument, session: AgendaSession, context: DeliveryContext) {
+export function sessionPlanInputHash(document: DeliveryDocument, session: AgendaSession, context: Pick<DeliveryContext, "syllabusHash">) {
   return deliveryHash({ config: document.config, session, syllabus: context.syllabusHash, ...(document.hybridRoute ? { hybridRoute: document.hybridRoute } : {}) });
 }
-export function sessionMaterialInputHash(document: DeliveryDocument, session: AgendaSession, context: DeliveryContext) {
+export function sessionMaterialInputHash(document: DeliveryDocument, session: AgendaSession, context: Pick<DeliveryContext, "sources">) {
   return deliveryHash({ generationContract: "session-quizzes-v1", plan: document.plans[session.id], sources: sessionSources(session, context.sources) });
 }
 export function deliveryReadiness(document: DeliveryDocument, context: DeliveryContext) {

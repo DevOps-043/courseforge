@@ -21,7 +21,7 @@ import { buildSmartAgenda } from "../lib/smart-agenda";
 import { PRACTICE_INSTRUCTIONS_LIMIT } from "../lib/delivery-practice-policy";
 import { engineDocumentSectionSchema } from "../types/engine-session-documents.contract";
 import { buildHybridSessionTemplate, DeliveryTemplateValidationError } from "./delivery-live-payload";
-import { readDeliveryContext, readDeliveryWorkspace, type DeliveryContext } from "./delivery-repository";
+import { readDeliveryRunInputs, readDeliveryWorkspace, readDeliveryRevision, type DeliveryRunInputs } from "./delivery-repository";
 import type { DeliveryRunSnapshot, DeliveryRunUnit } from "./delivery-commands";
 import { quizRepairRequest, finishQuizRepair } from "../lib/session-quiz-repair";
 import { sessionPlanInputHash, sessionMaterialInputHash } from "./delivery-readiness";
@@ -141,7 +141,7 @@ export async function generateDeliveryUnit(admin: SupabaseClient, run: DeliveryR
 type GeneratedUnit = Awaited<ReturnType<typeof generateDeliveryUnit>>;
 /** Estado compartido de una unidad mientras se genera, valida y respalda; la persistencia queda en executeDeliveryRun. */
 interface UnitStep {
-  admin: SupabaseClient; run: DeliveryRun; unit: DeliveryRunUnit; workspace: DeliveryWorkspace; context: DeliveryContext;
+  admin: SupabaseClient; run: DeliveryRun; unit: DeliveryRunUnit; workspace: DeliveryWorkspace; context: DeliveryRunInputs;
   document: DeliveryDocument; generate: typeof generateDeliveryUnit; generationDeadline: number; hasFallback: boolean;
   logger: ReturnType<typeof createOperationalLogger>; setStage: (stage: DeliveryGenerationStage) => void;
   /** El modelo recibe IDs en el contexto; el documento guarda nombres legibles. */
@@ -303,6 +303,7 @@ export async function executeDeliveryRun(admin: SupabaseClient, runId: string, g
   let activeUnit: string | null = null;
   let diagnostic: ReturnType<typeof deliveryGenerationFailure> | null = null;
   let halt = false;
+  let workspaceVigente: DeliveryWorkspace | null = null;
   const hasFallback = Boolean(run.snapshot.settings.model.fallback_model && run.snapshot.settings.model.fallback_model !== run.snapshot.settings.model.model_name);
   const pending = run.units.filter(unit => !unit.ready && (run.operation !== "MATERIALS" || unit.retryable !== false)
     && (run.operation === "AGENDA" || !remaining || remaining.includes(unit.id))).map(unit => unit.id);
@@ -335,12 +336,21 @@ export async function executeDeliveryRun(admin: SupabaseClient, runId: string, g
       if (run.operation !== "AGENDA") await persistUnits();
       try {
         logger.info("unidad_iniciada", { artifactId: run.artifact_id, unitId: unit.id, operation: run.operation, timeoutMs: deliveryGenerationTimeout(run.operation) });
-        const context = await readDeliveryContext(admin, run.artifact_id, run.organization_id);
+        const lecturaIniciada = Date.now();
+        const context = await readDeliveryRunInputs(admin, run.artifact_id, run.organization_id, run.operation);
         if (context.syllabusHash !== run.snapshot.context.syllabusHash ||
           (run.operation === "MATERIALS" && context.nexusHash !== run.snapshot.context.nexusHash) ||
           (run.operation === "MATERIALS" && context.sourcesHash !== run.snapshot.context.sourcesHash)) throw new Error("Las entradas del curso cambiaron durante la generación.");
-        const workspace = await readDeliveryWorkspace(admin, run.artifact_id, run.organization_id);
+        const documentoLeido = workspaceVigente ? "revision" : "completo";
+        if (workspaceVigente) {
+          const actual = await readDeliveryRevision(admin, run.artifact_id, run.organization_id);
+          if (actual.revision !== run.expected_revision) throw new Error("Otra edición sustituyó esta ejecución.");
+        } else {
+          workspaceVigente = await readDeliveryWorkspace(admin, run.artifact_id, run.organization_id);
+        }
+        const workspace: DeliveryWorkspace = workspaceVigente;
         if (workspace.revision !== run.expected_revision) throw new Error("Otra edición sustituyó esta ejecución.");
+        logger.info("entradas_leidas", { unitId: unit.id, operation: run.operation, documento: documentoLeido, durationMs: Date.now() - lecturaIniciada });
         const selectedSession = workspace.document.agenda.find(session => session.id === unit.id);
         const sourceContext = await prepareCourseGeneration(admin, run.artifact_id, run.operation === "MATERIALS" ? "MATERIALS" : "PLAN", null, selectedSession?.coverage.map(item => item.lessonId), `${run.id}:${unit.id}`);
         if (sourceContext) {
@@ -380,12 +390,14 @@ export async function executeDeliveryRun(admin: SupabaseClient, runId: string, g
         unit.model = generated.model;
         stage = "PERSISTENCE";
         const committedUnits = run.units.map(item => item.id === unit.id ? { ...item, ready: true, generating: false } : item);
+        const documentoConfirmado = deliveryDocumentSchema.parse(document);
         const { data: revision, error: saveError } = await admin.rpc(sourceReceipt ? "commit_course_source_delivery_unit" : "commit_course_delivery_unit", {
-          p_run_id: run.id, p_token: token, p_document: deliveryDocumentSchema.parse(document), p_units: committedUnits,
+          p_run_id: run.id, p_token: token, p_document: documentoConfirmado, p_units: committedUnits,
           ...(sourceReceipt ? { p_receipt: sourceReceipt, p_unit: unit.id } : {}),
         });
         if (saveError) throw saveError;
         if (revision !== run.expected_revision + 1) throw new Error("No se pudo confirmar la revisión del guardado.");
+        workspaceVigente = { ...workspace, document: documentoConfirmado, revision };
         unit.ready = true; unit.generating = false;
         run.expected_revision = revision;
         logger.info("unidad_guardada", { artifactId: run.artifact_id, unitId: unit.id, operation: run.operation, model: generated.model });
