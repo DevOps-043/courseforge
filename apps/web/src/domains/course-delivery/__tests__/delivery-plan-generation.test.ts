@@ -87,6 +87,7 @@ for (const scenario of ["corregido", "rechazado", "sin-respaldo", "respaldo-recu
         const query = { select: () => query, eq: () => query,
           update(value: object) { patch = value; return query; },
           single: async () => ({ data: run, error: null }),
+          maybeSingle: async () => { Object.assign(run, patch); return { data: { id }, error: null }; },
           then(resolve: (result: unknown) => unknown) { Object.assign(run, patch); return Promise.resolve({ error: null }).then(resolve); } };
         return query;
       },

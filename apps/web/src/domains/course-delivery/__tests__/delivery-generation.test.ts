@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -7,6 +7,10 @@ import { deliveryHash } from "../lib/delivery-hash";
 import { emptyDeliveryDocument, type SessionPlan } from "../types/delivery.schemas";
 import { CourseSourceError } from "../../course-sources/course-source-error";
 import { documentFixture, hybridDocumentFixture } from "./delivery-documents.fixture";
+import { DELIVERY_LIMITS } from "../config/delivery.config";
+import type { DeliveryRunUnit } from "../services/delivery-commands";
+import { load } from "../../../app/login/__tests__/source-test-loader";
+import { deliveryFailureSummary } from "../lib/delivery-failure-summary";
 
 test("worker conserva unidades guardadas y reanuda solo pendientes con la configuración fijada", async () => {
   const previous = process.env.SYNCHRONOUS_COURSES_ENABLED;
@@ -32,8 +36,9 @@ test("worker conserva unidades guardadas y reanuda solo pendientes con la config
       const filters: Record<string, unknown> = {};
       const result = () => {
         if (patch) {
-          if (Object.entries(filters).every(([key, value]) => (run as unknown as Record<string, unknown>)[key] === value)) Object.assign(run, patch);
-          return { data: null, error: null };
+          const matches = Object.entries(filters).every(([key, value]) => (run as unknown as Record<string, unknown>)[key] === value);
+          if (matches) Object.assign(run, patch);
+          return { data: matches ? { id: run.id } : null, error: null };
         }
         const records: Record<string, unknown> = { artifacts: { id: "course", organization_id: "org", idea_central: "Curso" }, syllabus: { modules, state: "STEP_APPROVED" }, instructional_plans: null, materials: null, curation: null, course_delivery_workspaces: workspace, course_delivery_runs: run };
         return { data: structuredClone(records[table] || null), error: null };
@@ -77,6 +82,9 @@ test("worker conserva unidades guardadas y reanuda solo pendientes con la config
     assert.match(failure, /90 segundos/);
     assert.doesNotMatch(failure, /Texto privado/);
     assert.equal(run.units[0].ready, true); assert.equal(run.units[1].ready, false);
+    assert.match((run.units[1] as DeliveryRunUnit).error!, /TIMEOUT/);
+    assert.equal((run.units[1] as DeliveryRunUnit).generating, false);
+    assert.equal((run.units[1] as DeliveryRunUnit).retryable, undefined);
     assert.ok(workspace.document.plans[document.agenda[0].id]);
     run.status = "QUEUED";
     await executeDeliveryRun(database, "run", async (_admin, snapshot, unit) => {
@@ -91,6 +99,319 @@ test("worker conserva unidades guardadas y reanuda solo pendientes con la config
     if (previous === undefined) delete process.env.SYNCHRONOUS_COURSES_ENABLED;
     else process.env.SYNCHRONOUS_COURSES_ENABLED = previous;
   }
+});
+
+/** Doble con filas separadas del worker: comprueba las guardas y el progreso persistido. */
+function prepararPlanes(t: TestContext) {
+  const { id, session, plan, context, workspace } = documentFixture();
+  workspace.document.agenda = [1, 2, 3].map(numero => ({ ...structuredClone(session),
+    id: `10000000-0000-4000-8000-00000000000${numero}`, title: `Sesión ${numero}` }));
+  workspace.document.plans = {};
+  const run = { id, artifact_id: id, organization_id: id, operation: "PLAN" as "PLAN" | "AGENDA",
+    status: "QUEUED", lease_token: null as string | null, lease_expires_at: null as string | null,
+    expected_revision: workspace.revision, last_error: null as string | null,
+    units: workspace.document.agenda.map(item => ({ id: item.id, ready: false } as DeliveryRunUnit)),
+    snapshot: { document: structuredClone(workspace.document), context: structuredClone(context),
+      settings: { model: { model_name: "gpt-4o", fallback_model: null } } } };
+  let ahora = Date.now();
+  t.mock.method(Date, "now", () => ahora);
+  const requireSibling = createRequire(__filename);
+  const repository = requireSibling("../services/delivery-repository");
+  const fuentes = requireSibling("../../course-sources/course-source-generation.service");
+  t.mock.method(requireSibling("../config/delivery-enabled"), "deliveryEnabled", () => true);
+  t.mock.method(repository, "readDeliveryContext", async () => structuredClone(context));
+  t.mock.method(repository, "readDeliveryWorkspace", async () => structuredClone(workspace));
+  t.mock.method(fuentes, "prepareCourseGeneration", async () => null);
+  t.mock.method(fuentes, "attestCourseGeneration", async () => null);
+  const eventos: { event: string; detail: unknown }[] = [];
+  t.mock.method(requireSibling("../../../lib/server/operational-logger"), "createOperationalLogger", () => ({
+    info: (event: string, detail: unknown) => { eventos.push({ event, detail }); },
+    error: (event: string, detail: unknown) => { eventos.push({ event, detail }); },
+  }));
+  const escrituras: { valores: Record<string, unknown>; filtros: Record<string, unknown>; limites: Record<string, string> }[] = [];
+  let alGuardar = () => {};
+  let antesDeEncolar = () => {};
+  let errorGuardado: unknown = null;
+  const database = {
+    from(tabla: string) {
+      assert.equal(tabla, "course_delivery_runs");
+      let valores: Record<string, unknown> | undefined;
+      const filtros: Record<string, unknown> = {};
+      const limites: Record<string, string> = {};
+      const resultado = () => {
+        if (!valores) return { data: structuredClone(run), error: null };
+        if (valores.status === "QUEUED") antesDeEncolar();
+        escrituras.push({ valores: structuredClone(valores), filtros: { ...filtros }, limites: { ...limites } });
+        const fila = run as unknown as Record<string, unknown>;
+        const coincide = Object.entries(filtros).every(([campo, valor]) => fila[campo] === valor)
+          && Object.entries(limites).every(([campo, valor]) => typeof fila[campo] === "string" && fila[campo] > valor);
+        if (coincide) Object.assign(run, structuredClone(valores));
+        return { data: coincide ? { id } : null, error: null };
+      };
+      const consulta = {
+        select() { return consulta; },
+        update(patch: Record<string, unknown>) { valores = patch; return consulta; },
+        eq(campo: string, valor: unknown) { filtros[campo] = valor; return consulta; },
+        gt(campo: string, valor: string) { limites[campo] = valor; return consulta; },
+        async single() { return resultado(); }, async maybeSingle() { return resultado(); },
+        then(resolve: (value: unknown) => unknown) { return Promise.resolve(resultado()).then(resolve); },
+      };
+      return consulta;
+    },
+    async rpc(nombre: string, args: Record<string, unknown>) {
+      if (nombre === "claim_course_delivery_run") {
+        if (run.status !== "QUEUED") return { data: false, error: null };
+        run.status = "RUNNING"; run.lease_token = String(args.p_token);
+        run.lease_expires_at = new Date(ahora + 720_000).toISOString();
+        return { data: true, error: null };
+      }
+      assert.equal(nombre, "commit_course_delivery_unit", "PLAN y AGENDA no usan RPC de materiales");
+      if (errorGuardado) return { data: null, error: errorGuardado };
+      assert.equal(args.p_token, run.lease_token);
+      assert.equal(run.expected_revision, workspace.revision);
+      assert.equal(run.status, "RUNNING");
+      assert.ok(Date.parse(run.lease_expires_at!) > ahora);
+      workspace.document = structuredClone(args.p_document) as typeof workspace.document;
+      run.units = structuredClone(args.p_units) as DeliveryRunUnit[];
+      workspace.revision++; run.expected_revision++;
+      alGuardar();
+      return { data: workspace.revision, error: null };
+    },
+  } as unknown as SupabaseClient;
+  const generadas: string[] = [];
+  const generar: NonNullable<Parameters<typeof executeDeliveryRun>[2]> = async (_admin, _run, unit) => {
+    generadas.push(unit.id);
+    return { output: structuredClone(plan), model: "gpt-4o" };
+  };
+  return { id, run, workspace, context, plan, database, generar, generadas, eventos, escrituras,
+    avanzar: (ms: number) => { ahora += ms; },
+    alGuardar: (callback: () => void) => { alGuardar = callback; },
+    antesDeEncolar: (callback: () => void) => { antesDeEncolar = callback; },
+    fallarGuardado: (error: unknown) => { errorGuardado = error; },
+  };
+}
+
+test("PLAN reencola por presupuesto, conserva lo guardado y continúa únicamente remaining", async t => {
+  const f = prepararPlanes(t);
+  f.alGuardar(() => f.avanzar(330_000));
+  const primero = await executeDeliveryRun(f.database, f.id, f.generar);
+  assert.equal(primero.status, "QUEUED");
+  assert.deepEqual(primero.remaining, f.run.units.slice(1).map(unit => unit.id));
+  assert.equal(f.run.units[0].ready, true);
+  const guardado = structuredClone(f.workspace.document.plans[f.id]);
+  const escritura = f.escrituras.find(item => item.valores.status === "QUEUED")!;
+  assert.deepEqual(escritura.filtros, { id: f.id, organization_id: f.id, artifact_id: f.id,
+    status: "RUNNING", lease_token: escritura.filtros.lease_token, expected_revision: f.workspace.revision });
+  assert.equal(typeof escritura.filtros.lease_token, "string");
+  assert.equal(escritura.limites.lease_expires_at, escritura.valores.updated_at);
+  assert.equal(f.run.lease_token, null);
+  assert.equal(f.run.lease_expires_at, null);
+  assert.deepEqual(f.eventos.filter(item => item.event === "ejecucion_reencolada"), [
+    { event: "ejecucion_reencolada", detail: { operation: "PLAN", pending: 2 } },
+  ]);
+  f.alGuardar(() => {});
+  const segundo = await executeDeliveryRun(f.database, f.id, f.generar, primero.remaining);
+  assert.equal(segundo.status, "COMPLETED");
+  assert.deepEqual(f.generadas, f.run.units.map(unit => unit.id));
+  assert.deepEqual(f.workspace.document.plans[f.id], guardado);
+});
+
+test("PLAN omite fallidas en la continuación automática y las recupera al reanudar sin remaining", async t => {
+  const f = prepararPlanes(t);
+  const fallida = f.run.units[0];
+  fallida.error = "Error anterior";
+  fallida.retryable = false; // Un campo histórico no limita los reintentos de PLAN.
+  const pendientes = f.run.units.slice(1).map(unit => unit.id);
+  assert.equal((await executeDeliveryRun(f.database, f.id, f.generar, pendientes)).status, "FAILED");
+  assert.deepEqual(f.generadas, pendientes);
+  assert.equal(f.run.units[0].error, "Error anterior");
+  f.run.status = "QUEUED";
+  assert.equal((await executeDeliveryRun(f.database, f.id, f.generar)).status, "COMPLETED");
+  assert.deepEqual(f.generadas, [...pendientes, fallida.id]);
+  assert.equal(f.run.units[0].error, undefined);
+});
+
+test("PLAN redespacha solo la tercera sesión si la segunda falló antes de agotar el presupuesto", async t => {
+  const f = prepararPlanes(t);
+  const segunda = f.run.units[1].id;
+  const primero = await executeDeliveryRun(f.database, f.id, async (admin, run, unit) => {
+    const salida = await f.generar(admin, run, unit);
+    if (unit.id === segunda) {
+      f.avanzar(330_000);
+      throw new DOMException("Contenido privado", "TimeoutError");
+    }
+    return salida;
+  });
+  assert.equal(primero.status, "QUEUED");
+  assert.deepEqual(primero.remaining, [f.run.units[2].id]);
+  const error = f.run.units[1].error;
+  assert.match(error!, /TIMEOUT/);
+  const segundo = await executeDeliveryRun(f.database, f.id, f.generar, primero.remaining);
+  assert.equal(segundo.status, "FAILED");
+  assert.deepEqual(f.generadas, f.run.units.map(unit => unit.id));
+  assert.equal(f.run.units[1].error, error);
+  assert.equal(f.run.last_error, error);
+  assert.deepEqual(f.run.units.map(unit => unit.ready), [true, false, true]);
+});
+
+for (const etapa of ["generación", "validación", "respaldo"] as const) test(`PLAN continúa tras fallo recuperable de ${etapa} en la segunda sesión`, async t => {
+  const f = prepararPlanes(t);
+  const segunda = f.run.units[1].id;
+  if (etapa === "respaldo") {
+    t.mock.method(createRequire(__filename)("../../course-sources/course-source-generation.service"), "attestCourseGeneration", async (_admin: unknown, _sources: unknown, plan: SessionPlan) => {
+      if (plan.blocks[0].purpose === "Sesión segunda") throw new CourseSourceError(409, "Contenido privado", "UNSUPPORTED_OUTPUT");
+      return null;
+    });
+  }
+  const resultado = await executeDeliveryRun(f.database, f.id, async (admin, run, unit) => {
+    const salida = await f.generar(admin, run, unit);
+    if (unit.id === segunda) {
+      if (etapa === "generación") throw new DOMException("Contenido privado", "TimeoutError");
+      if (etapa === "validación") return { ...salida, output: {} };
+      return { ...salida, output: { ...f.plan, blocks: [{ ...f.plan.blocks[0], purpose: "Sesión segunda" }] } };
+    }
+    return salida;
+  });
+  assert.equal(resultado.status, "FAILED");
+  assert.deepEqual([...new Set(f.generadas)], f.run.units.map(unit => unit.id));
+  assert.deepEqual(f.run.units.map(unit => unit.ready), [true, false, true]);
+  assert.deepEqual(f.run.units.map(unit => Boolean(unit.error)), [false, true, false]);
+  assert.ok(f.workspace.document.plans[f.run.units[2].id]);
+  assert.equal(f.workspace.document.plans[segunda], undefined);
+  assert.ok(f.run.units.every(unit => !unit.generating && unit.retryable === undefined));
+  assert.match(f.run.last_error!, etapa === "generación" ? /TIMEOUT/ : etapa === "validación" ? /INVALID_OUTPUT/ : /UNSUPPORTED_OUTPUT/);
+  assert.doesNotMatch(JSON.stringify(f.run.units) + f.run.last_error, /Contenido privado/);
+});
+
+for (const causa of ["acceso", "preparación", "persistencia", "entradas cambiadas"] as const) test(`PLAN detiene el lote por ${causa} y conserva la primera sesión`, async t => {
+  const f = prepararPlanes(t);
+  const segunda = f.run.units[1].id;
+  if (causa === "preparación" || causa === "entradas cambiadas") {
+    t.mock.method(createRequire(__filename)("../services/delivery-repository"), "readDeliveryContext", async () => {
+      if (f.run.units[0].ready) {
+        if (causa === "preparación") throw new Error("Contenido privado");
+        return { ...f.context, syllabusHash: "distinto" };
+      }
+      return structuredClone(f.context);
+    });
+  }
+  f.alGuardar(() => { if (causa === "persistencia") f.fallarGuardado(new Error("Guardado privado")); });
+  const resultado = await executeDeliveryRun(f.database, f.id, async (admin, run, unit) => {
+    const salida = await f.generar(admin, run, unit);
+    if (unit.id === segunda && causa === "acceso") throw { status: 401, message: "Credencial privada" };
+    return salida;
+  });
+  assert.equal(resultado.status, "FAILED");
+  assert.equal(f.run.units[0].ready, true);
+  assert.ok(f.workspace.document.plans[f.id]);
+  assert.equal(f.run.units[1].ready, false);
+  assert.ok(f.run.units[1].error);
+  assert.equal(f.run.units[1].generating, false);
+  assert.equal(f.run.units[2].attempts, undefined);
+  assert.ok(!f.generadas.includes(f.run.units[2].id));
+  assert.match(f.run.last_error!, causa === "acceso" ? /PROVIDER_CONFIGURATION/ : causa === "entradas cambiadas" ? /INPUT_CHANGED/ : causa === "persistencia" ? /Guardado/ : /Preparación/);
+  assert.doesNotMatch(JSON.stringify(f.run.units) + f.run.last_error, /Contenido privado|Guardado privado|Credencial privada/);
+  assert.ok(f.run.units.every(unit => unit.retryable === undefined));
+});
+
+for (const guarda of ["status", "lease_token", "expected_revision", "lease_expires_at", "organization_id", "artifact_id"] as const) test(`PLAN no reencola si cambia ${guarda}`, async t => {
+  const f = prepararPlanes(t);
+  f.alGuardar(() => f.avanzar(330_000));
+  f.antesDeEncolar(() => {
+    if (guarda === "expected_revision") f.run.expected_revision++;
+    else if (guarda === "lease_expires_at") f.run.lease_expires_at = "2000-01-01T00:00:00.000Z";
+    else f.run[guarda] = guarda === "status" ? "CANCELLED" : "sustituido";
+  });
+  const resultado = await executeDeliveryRun(f.database, f.id, f.generar);
+  assert.equal(resultado.status, "NOT_CLAIMED");
+  assert.notEqual(f.run.status, "QUEUED");
+  assert.deepEqual(f.generadas, [f.id]);
+  assert.ok(!f.eventos.some(item => item.event === "ejecucion_reencolada"));
+});
+
+test("PLAN conserva PAUSED sin procesar unidades y no crea una cadena vacía", async t => {
+  const f = prepararPlanes(t);
+  t.mock.method(createRequire(__filename)("../config/delivery-enabled"), "deliveryEnabled", () => {
+    f.avanzar(DELIVERY_LIMITS.runBudgetMs); return true;
+  });
+  assert.equal((await executeDeliveryRun(f.database, f.id, f.generar)).status, "PAUSED");
+  assert.equal(f.run.status, "PAUSED");
+  assert.deepEqual(f.generadas, []);
+  assert.ok(!f.escrituras.some(item => item.valores.status === "QUEUED"));
+});
+
+test("PLAN pasa a FAILED con unidad procesada y sin pendientes cuando solo quedan fallidas", async t => {
+  const f = prepararPlanes(t);
+  f.run.units = f.run.units.slice(0, 1);
+  const resultado = await executeDeliveryRun(f.database, f.id, async (admin, run, unit) => {
+    await f.generar(admin, run, unit);
+    f.avanzar(330_000);
+    throw new DOMException("Contenido privado", "TimeoutError");
+  });
+  assert.equal(resultado.status, "FAILED");
+  assert.equal(f.run.status, "FAILED");
+  assert.match(f.run.units[0].error!, /TIMEOUT/);
+  assert.match(f.run.last_error!, /TIMEOUT/);
+  assert.ok(!f.escrituras.some(item => item.valores.status === "QUEUED"));
+});
+
+for (const conError of [true, false]) test(`PLAN cierra PAUSED como FAILED sin mensaje de pausa ${conError ? "con error de sesión" : "con diagnóstico genérico"}`, async t => {
+  const f = prepararPlanes(t);
+  f.run.units[0].ready = true;
+  if (conError) f.run.units[1].error = "Generación · TIMEOUT: Error de la sesión anterior.";
+  f.alGuardar(() => f.avanzar(330_000));
+  const resultado = await executeDeliveryRun(f.database, f.id, f.generar, [f.run.units[2].id]);
+  assert.equal(resultado.status, "FAILED");
+  assert.equal(f.run.status, "FAILED");
+  assert.deepEqual(f.run.units.map(unit => unit.ready), [true, false, true]);
+  assert.equal(f.run.last_error, conError ? f.run.units[1].error : "Revisa las sesiones con errores.");
+  assert.doesNotMatch(f.run.last_error!, /pausa|reanuda/i);
+  assert.ok(!f.escrituras.some(item => item.valores.status === "QUEUED"));
+});
+
+test("AGENDA conserva el fallo de lote sin persistir errores por sesión ni reencolar", async t => {
+  const f = prepararPlanes(t);
+  f.run.operation = "AGENDA";
+  f.run.units = [{ id: "agenda", ready: false }];
+  const resultado = await executeDeliveryRun(f.database, f.id, async () => {
+    throw new DOMException("Contenido privado", "TimeoutError");
+  }, []);
+  assert.equal(resultado.status, "FAILED");
+  assert.match(f.run.last_error!, /TIMEOUT/);
+  assert.equal(f.run.units[0].error, undefined);
+  assert.equal(f.run.units[0].attempts, undefined);
+  assert.ok(!f.escrituras.some(item => item.valores.units || item.valores.status === "QUEUED"));
+});
+
+for (const cancelar of [false, true]) test(`el job de PLAN ${cancelar ? "no redespacha al perder la reserva" : "redespacha QUEUED con remaining"}`, async t => {
+  const f = prepararPlanes(t);
+  f.alGuardar(() => f.avanzar(330_000));
+  if (cancelar) f.antesDeEncolar(() => { f.run.status = "CANCELLED"; });
+  const despachos: unknown[] = [];
+  const { handler } = load<{ handler: (event: { httpMethod: string }) => Promise<{ statusCode: number; body: string }> }>("netlify/functions/course-delivery-background.ts", {
+    "./shared/http": {
+      parseVerifiedBackgroundBody: async () => ({ runId: f.id, remaining: f.run.units.map(unit => unit.id) }),
+      jsonResponse: (body: unknown, statusCode = 200) => ({ statusCode, body: JSON.stringify(body) }),
+    },
+    "./shared/bootstrap": { createServiceRoleClient: () => f.database },
+    "../../src/domains/course-delivery/services/delivery-generation": {
+      executeDeliveryRun: (admin: SupabaseClient, runId: string, _generate: unknown, remaining?: string[]) => {
+        assert.deepEqual(remaining, f.run.units.map(unit => unit.id));
+        return executeDeliveryRun(admin, runId, f.generar, remaining);
+      },
+    },
+    "../../src/lib/server/background-request-environment": { shouldDispatchBackgroundInProcess: () => false },
+    "../../src/domains/course-delivery/lib/delivery-failure-summary": { deliveryFailureSummary },
+    "../../src/lib/server/operational-logger": { createOperationalLogger: () => ({ error() {} }) },
+    "../../src/lib/server/background-function-client": {
+      dispatchBackgroundFunctionJson: async (name: string, payload: unknown) => { despachos.push({ name, payload: structuredClone(payload) }); },
+    },
+  }, { process: { env: {} } });
+  const respuesta = await handler({ httpMethod: "POST" });
+  assert.equal(respuesta.statusCode, 200);
+  assert.equal(JSON.parse(respuesta.body).status, cancelar ? "NOT_CLAIMED" : "QUEUED");
+  assert.deepEqual(despachos, cancelar ? [] : [{ name: "course-delivery-background",
+    payload: { runId: f.id, remaining: f.run.units.slice(1).map(unit => unit.id) } }]);
 });
 
 for (const scenario of ["editorial", "respaldo", "doble corrección", "rechazo persistente", "continuación", "cancelación", "cancelación durante síntesis", "iteración diapositivas", "diagnostico respaldo"]) test(`el worker de materiales gestiona ${scenario}`, async (testContext) => {

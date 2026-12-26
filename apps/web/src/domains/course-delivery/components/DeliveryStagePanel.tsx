@@ -107,6 +107,13 @@ export function DeliveryStagePanel({ controller, stage, coordinatedReview = fals
           {!canResume && run.status !== "RUNNING" && <p>No hay unidades que admitan reintento directo. Revisa las fuentes y el contenido señalado, o el límite de intentos, antes de iniciar otra generación.</p>}
           <button type="button" disabled={controller.busy} className={styles.button} data-variant="danger" onClick={() => { void controller.command({ action: "CANCEL", runId: run.id } as Parameters<typeof controller.command>[0]).catch(() => {}); }}><XCircle size={15} aria-hidden="true" />Cancelar ejecución</button>
         </div>}
+        {stage === 3 && run?.operation === "PLAN" && <div className="space-y-3" aria-label="Progreso de sesiones">
+          {(run.units as DeliveryRunUnit[]).map(unit => <article key={unit.id} className="space-y-2 rounded-2xl bg-[var(--engine-canvas)] p-4">
+            <p className="font-semibold">{document.agenda.find(session => session.id === unit.id)?.title || "Sesión"}</p>
+            <p>{unit.ready ? "Guardado" : unit.generating && run.status === "RUNNING" ? "Generando…" : unit.error ? "Requiere atención" : "Pendiente"}</p>
+            {unit.error && <p>{unit.error}</p>}
+          </article>)}
+        </div>}
         {stage === 5 && run?.operation === "MATERIALS" && <div className="space-y-3" aria-label="Progreso de sesiones">
           {(run.units as DeliveryRunUnit[]).map(unit => <article key={unit.id} className="space-y-2 rounded-2xl bg-[var(--engine-canvas)] p-4">
             <p className="font-semibold">{document.agenda.find(session => session.id === unit.id)?.title || "Sesión"}</p>

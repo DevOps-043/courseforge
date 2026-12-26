@@ -304,7 +304,8 @@ export async function executeDeliveryRun(admin: SupabaseClient, runId: string, g
   let diagnostic: ReturnType<typeof deliveryGenerationFailure> | null = null;
   let halt = false;
   const hasFallback = Boolean(run.snapshot.settings.model.fallback_model && run.snapshot.settings.model.fallback_model !== run.snapshot.settings.model.model_name);
-  const pending = run.units.filter(unit => !unit.ready && (run.operation !== "MATERIALS" || (unit.retryable !== false && (!remaining || remaining.includes(unit.id))))).map(unit => unit.id);
+  const pending = run.units.filter(unit => !unit.ready && (run.operation !== "MATERIALS" || unit.retryable !== false)
+    && (run.operation === "AGENDA" || !remaining || remaining.includes(unit.id))).map(unit => unit.id);
   const persistUnits = async () => {
     const { data: saved, error: saveError } = await admin.from("course_delivery_runs")
       .update({ units: run.units, updated_at: new Date().toISOString() })
@@ -331,7 +332,7 @@ export async function executeDeliveryRun(admin: SupabaseClient, runId: string, g
       stage = "PREPARATION"; activeUnit = unit.id;
       unit.attempts = (unit.attempts || 0) + 1;
       delete unit.error; unit.generating = true;
-      if (run.operation === "MATERIALS") await persistUnits();
+      if (run.operation !== "AGENDA") await persistUnits();
       try {
         logger.info("unidad_iniciada", { artifactId: run.artifact_id, unitId: unit.id, operation: run.operation, timeoutMs: deliveryGenerationTimeout(run.operation) });
         const context = await readDeliveryContext(admin, run.artifact_id, run.organization_id);
@@ -389,7 +390,8 @@ export async function executeDeliveryRun(admin: SupabaseClient, runId: string, g
         run.expected_revision = revision;
         logger.info("unidad_guardada", { artifactId: run.artifact_id, unitId: unit.id, operation: run.operation, model: generated.model });
       } catch (failure) {
-        if (run.operation !== "MATERIALS") throw failure;
+        // Agenda tiene una sola unidad y conserva el fallo del lote completo.
+        if (run.operation === "AGENDA") throw failure;
         if (stage === "GENERATION" && providerAccessFailure(failure)) {
           // Detener el lote sin bloquear la reanudación manual tras corregir el acceso.
           unit.generating = false;
@@ -400,7 +402,7 @@ export async function executeDeliveryRun(admin: SupabaseClient, runId: string, g
         const recovery = materialGenerationError(failure, stage);
         unit.generating = false; unit.error = failure instanceof DeliveryTemplateValidationError || failure instanceof SessionReviewError ? failure.message : recovery.message;
         if (failure instanceof SessionMaterialGroundingError) unit.error += failure.diagnostic;
-        unit.retryable = recovery.retryable && stage !== "PREPARATION" && stage !== "PERSISTENCE";
+        if (run.operation === "MATERIALS") unit.retryable = recovery.retryable && stage !== "PREPARATION" && stage !== "PERSISTENCE";
         diagnostic = deliveryGenerationFailure(failure, stage, deliveryGenerationTimeout(run.operation));
         logger.error("unidad_fallida", recovery, { unitId: unit.id, attempt: unit.attempts });
         await persistUnits();
@@ -416,7 +418,8 @@ export async function executeDeliveryRun(admin: SupabaseClient, runId: string, g
       model: run.snapshot.settings.model.model_name, timeoutMs: deliveryGenerationTimeout(run.operation) });
   }
   const lastError = status === "COMPLETED" ? null : diagnostic?.message || (status === "PAUSED" ? "La ejecución quedó en pausa antes de iniciar otra unidad. Se conserva el progreso; reanuda para completar los pendientes." : null);
-  if (run.operation === "MATERIALS") {
+  // Agenda no necesita continuación: su única unidad cabe en el presupuesto inicial.
+  if (run.operation !== "AGENDA") {
     // Solo se cede la reserva después de procesar una unidad. La cola explícita se conserva.
     if (status === "PAUSED" && !halt && activeUnit) {
       if (pending.length) {
@@ -427,17 +430,22 @@ export async function executeDeliveryRun(admin: SupabaseClient, runId: string, g
           .eq("status", "RUNNING").eq("lease_token", token).eq("expected_revision", run.expected_revision)
           .gt("lease_expires_at", now).select("id").maybeSingle();
         if (queueError) throw queueError;
+        if (queued) logger.info("ejecucion_reencolada", { operation: run.operation, pending: pending.length });
         return { status: queued ? "QUEUED" as const : "NOT_CLAIMED" as const, runId, remaining: pending };
       }
       status = "FAILED";
     }
+  }
+  if (run.operation === "MATERIALS") {
     const { data: finalStatus, error: finishError } = await admin.rpc("finish_delivery_material_run", { p_run: runId, p_token: token, p_status: status, p_error: status === "FAILED" ? diagnostic?.message ?? "Revisa las sesiones con errores." : lastError, p_halt: halt });
     if (finishError) throw finishError;
     return { status: finalStatus as typeof status | "QUEUED" | "NOT_CLAIMED", runId, remaining: pending };
   }
   const { error: finishError } = await admin.from("course_delivery_runs").update({
     status, lease_token: null, lease_expires_at: null, updated_at: new Date().toISOString(),
-    last_error: lastError,
+    last_error: run.operation === "PLAN" && status === "FAILED"
+      ? diagnostic?.message ?? run.units.findLast(unit => !unit.ready && unit.error)?.error ?? "Revisa las sesiones con errores."
+      : lastError,
   }).eq("id", runId).eq("lease_token", token).eq("status", "RUNNING");
   if (finishError) throw finishError;
   return { status, runId };
