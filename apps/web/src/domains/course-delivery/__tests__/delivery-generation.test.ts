@@ -415,7 +415,10 @@ for (const cancelar of [false, true]) test(`el job de PLAN ${cancelar ? "no rede
     payload: { runId: f.id, remaining: f.run.units.slice(1).map(unit => unit.id) } }]);
 });
 
-for (const scenario of ["editorial", "respaldo", "doble corrección", "rechazo persistente", "continuación", "cancelación", "cancelación durante síntesis", "iteración diapositivas", "diagnostico respaldo"]) test(`el worker de materiales gestiona ${scenario}`, async (testContext) => {
+for (const scenario of ["refuerzo", "varios campos", "formato", "editorial", "respaldo", "doble corrección", "rechazo persistente", "continuación", "cancelación", "cancelación durante síntesis", "iteración diapositivas", "diagnostico respaldo"]) test(`el worker de materiales gestiona ${scenario}`, async (testContext) => {
+  const multiple = scenario === "varios campos";
+  const follow = multiple || scenario === "refuerzo";
+  const format = scenario === "formato";
   const double = scenario === "doble corrección";
   const persistent = scenario === "rechazo persistente";
   const editorial = scenario === "editorial" || double;
@@ -449,6 +452,7 @@ for (const scenario of ["editorial", "respaldo", "doble corrección", "rechazo p
   const rest = limited ? [{ id: "siguiente", ready: false }] : [];
   run.units.push(...rest);
   const receipt = "10000000-0000-4000-8000-000000000002";
+  if (follow) material.documents!.followUp = { applicable: true, reason: "Repasar el caso", content: "Dato no respaldado" };
   const rejected = structuredClone(material);
   rejected.concepts[0].explanation = editorial ? "Requiere revisión humana" : "Afirmación sin respaldo";
   const reviewed: unknown[] = [];
@@ -456,8 +460,15 @@ for (const scenario of ["editorial", "respaldo", "doble corrección", "rechazo p
   testContext.mock.method(repository, "readDeliveryRunInputs", async () => context);
   testContext.mock.method(repository, "readDeliveryWorkspace", async () => workspace);
   testContext.mock.method(sourceService, "prepareCourseGeneration", async () => ({ sources: [] }));
-  testContext.mock.method(sourceService, "attestCourseGeneration", async (_admin: unknown, _context: unknown, output: typeof material, _models: unknown, _deadline: unknown, onUnsupported?: (detail: string) => void) => {
+  testContext.mock.method(sourceService, "attestCourseGeneration", async (_admin: unknown, _context: unknown, output: typeof material, _models: unknown, _deadline: unknown, onUnsupported?: (detail: string, changes?: unknown[]) => void) => {
     reviewed.push(output);
+    if (follow && reviewed.length === 1) {
+      onUnsupported?.("[CAMPO: documents.followUp.content] Motivo privado", multiple ? [
+        { path: "documents.followUp.content", original: "Dato no respaldado", replacement: "Retoma la actividad y revisa tu respuesta." },
+        { path: "slides[0].notes", original: "NOTA_RESERVADA", replacement: "Invita a contrastar las respuestas." },
+      ] : []);
+      throw new CourseSourceError(409, "Rechazado", "UNSUPPORTED_OUTPUT");
+    }
     if (groundingDiagnostic || persistent || (double && reviewed.length === 1)) {
       onUnsupported?.("[CAMPO: slides[0].points[0]] [CAMPO: activities[0].answer] Motivo privado");
       throw new CourseSourceError(409, "Rechazado", "UNSUPPORTED_OUTPUT");
@@ -481,6 +492,14 @@ for (const scenario of ["editorial", "respaldo", "doble corrección", "rechazo p
       assert.equal(payload.p_receipt, receipt);
       assert.deepEqual(payload.p_units, [{ id, ready: true, model: "gpt-4o", generating: false, attempts: 1 }, ...rest]);
       if (limited) now += 300_000;
+      if (follow) {
+        const saved = (payload.p_document as typeof workspace.document).materials[id];
+        assert.match(saved.documents!.followUp.content, /Retoma la actividad/);
+        assert.deepEqual(saved, reviewed[1]);
+        if (multiple) assert.equal(saved.slides[0].notes, "Invita a contrastar las respuestas.");
+        else assert.deepEqual(saved.slides, material.slides);
+        return { data: workspace.revision + 1, error: null };
+      }
       assert.deepEqual((payload.p_document as typeof workspace.document).materials[id], slidesOnly
         ? { ...material, slides: material.slides.map(slide => ({ ...slide, title: "Criterios desarrollados" })) }
         : material);
@@ -490,8 +509,18 @@ for (const scenario of ["editorial", "respaldo", "doble corrección", "rechazo p
   const corrections: (string | undefined)[] = [];
   const result = await executeDeliveryRun(database, id, async (_admin, _run, _unit, _deadline, correction) => {
     corrections.push(correction);
+    if (format && !correction) return { output: { ...material, activities: [] }, model: "gpt-4o" };
+    if (follow) return { output: material, model: "gpt-4o" };
     return { output: correction || cancelDuringCopy ? material : rejected, model: "gpt-4o" };
   });
+  if (follow || format) {
+    assert.equal(result.status, "COMPLETED");
+    assert.equal(corrections.length, follow ? 1 : 2);
+    assert.equal(reviewed.length, follow ? 2 : 1);
+    if (format) assert.match(corrections[1]!, /activities/);
+    else assert.equal(material.documents!.followUp.content, "Dato no respaldado");
+    return;
+  }
   if (double || persistent) {
     assert.equal(corrections.length, double ? 3 : 2);
     assert.equal(reviewed.length, 2);

@@ -8,7 +8,7 @@ import { runInlineValidation, type MaterialComponentRecord } from "./materials-l
 export function selectMaterialRetryTypes(input: MaterialsGenerationInput, saved: MaterialComponentRecord[], routeHash?: string | null): string[] {
   const components = selectLatestComponentsByType(saved);
   const validSourceIds = new Set(input.sources.map((source) => source.id));
-  const retry = input.lesson.components.filter((planned) => {
+  const retry: string[] = input.lesson.components.filter((planned) => {
     const component = components.find((candidate) => candidate.type === planned.type);
     if (!component || materialComponentDistributionIssue(component, routeHash)) return true;
     const dod = runInlineValidation({
@@ -21,6 +21,17 @@ export function selectMaterialRetryTypes(input: MaterialsGenerationInput, saved:
     return dod.errors.length > 0 || (!isVideoComponentType(component.type) && component.validation_status === "FAIL")
       || (input.requires_sources && (component.source_refs || []).some((id) => !validSourceIds.has(id)));
   }).map((component) => component.type);
+
+  // Una revalidación idéntica no puede recuperar referencias que faltan en toda la lección.
+  if (!retry.length && input.requires_sources) {
+    const planned = new Set<string>(input.lesson.components.map(item => item.type));
+    const savedPlan = components.filter(item => planned.has(item.type));
+    const used = new Set(savedPlan.flatMap(item => item.source_refs || []).filter(id => validSourceIds.has(id)));
+    if (used.size < Math.max(1, input.required_source_count || 0)) {
+      const target = savedPlan.find(item => !isVideoComponentType(item.type)) ?? savedPlan[0];
+      if (target) retry.push(target.type);
+    }
+  }
 
   // An empty selection means revalidate saved content, never regenerate everything.
   return retry;

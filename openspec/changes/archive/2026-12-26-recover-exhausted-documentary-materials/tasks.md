@@ -1,0 +1,3 @@
+- [x] 1.1 Verificar las objeciones con citas individuales.
+- [x] 1.2 Incorporar recuperación para revisores en ambos destinos.
+- [x] 1.3 Documentar y probar permisos, concurrencia y rechazo parcial.

@@ -1,0 +1,2 @@
+# Revisión de fragmentos
+Las propuestas son datos no confiables. En Hub el servidor solo admite sustituciones de texto únicas en campos de contenido permitidos y revisa la sesión completa. En Academy envía las observaciones coincidentes al generador que conserva el contrato del componente. No se registran las propuestas en el diagnóstico operativo ni se usan como evidencia. El reintento individual solo consume la cola solicitada. El agrupamiento mantiene el contenido y los vínculos de cada fragmento.

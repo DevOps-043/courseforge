@@ -38,14 +38,14 @@ function harness(row: RunRow | null, options: { revision?: number; concurrentCha
   const service = load<{ executeDeliveryCommand: (id: string, input: object) => Promise<unknown> }>("src/domains/course-delivery/services/delivery-api.ts", {
     "./delivery-access": { requireDeliveryAccess: async () => ({ admin, tenant: { organizationId: "org" } }) },
     "./delivery-repository": { readDeliveryWorkspace: async () => ({ revision: options.revision ?? 3, document: { config: { mode: "HYBRID" } } }) },
-    "./delivery-readiness": {}, "./delivery-settings": {}, "./delivery-commands": {}, "./delivery-live": {},
+    "./delivery-readiness": {}, "./delivery-settings": {}, "./delivery-commands": { reserveDeliveryRun: async () => "nueva" }, "./delivery-live": {},
     "../../../lib/server/background-function-client": { dispatchBackgroundFunctionJson: async (_name: string, payload: { runId: string }) => { dispatched.push(payload.runId); } },
     "../config/delivery-enabled": { deliveryEnabled: () => true },
     "../../../lib/server/operational-logger": { createOperationalLogger: () => ({ error() {}, info() {}, warn() {} }) },
     "../lib/delivery-failure-summary": { deliveryFailureSummary },
     "../lib/delivery-sql-error": sqlErrors, "../lib/delivery-run-status": runStatus,
   });
-  const command = (action: "CANCEL" | "RESUME") => service.executeDeliveryCommand(ARTIFACT, { action, revision: 3, runId: RUN });
+  const command = (action: "CANCEL" | "RESUME" | "RECOVER_MATERIALS") => service.executeDeliveryCommand(ARTIFACT, { action, revision: 3, runId: RUN });
   return { calls, dispatched, command, row };
 }
 const runRow = (status: string, overrides: Partial<RunRow> = {}): RunRow =>
@@ -109,4 +109,18 @@ test("reanudar se rechaza si la ejecución sigue activa, terminó o sus entradas
   const changed = harness(runRow("PAUSED", { expected_revision: 2 }));
   await assert.rejects(changed.command("RESUME"), /Las entradas cambiaron/);
   assert.deepEqual(changed.dispatched, []);
+});
+
+test("recuperar Hub cierra únicamente el fallo vigente de materiales del curso", async () => {
+  for (const status of ["FAILED", "RUNNING", "CANCELLED"]) {
+    const run = harness(Object.assign(runRow(status), { organization_id: "org", artifact_id: ARTIFACT }));
+    if (status === "FAILED") {
+      await run.command("RECOVER_MATERIALS");
+      assert.equal(run.row?.status, "CANCELLED");
+      assert.deepEqual(run.dispatched, ["nueva"]);
+    } else {
+      await assert.rejects(run.command("RECOVER_MATERIALS"));
+      assert.deepEqual(run.dispatched, []);
+    }
+  }
 });

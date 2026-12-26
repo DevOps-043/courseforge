@@ -8,6 +8,7 @@ import {
   markMaterialLessonForFixAction,
   runMaterialsFixIterationAction,
   startMaterialsGenerationAction,
+  extendExhaustedMaterialsAction,
   submitMaterialsToQaAction,
   validateMaterialLessonAction,
   validateMaterialsAction,
@@ -21,6 +22,7 @@ import { selectLatestComponentsByType } from "../lib/material-component-versions
 import { sortMaterialLessonsCanonically } from "../lib/material-lesson-order";
 
 export const materialsService = {
+  extendExhausted: extendExhaustedMaterialsAction,
   async getMaterialsByArtifactId(
     artifactId: string,
   ): Promise<MaterialsPayload | null> {

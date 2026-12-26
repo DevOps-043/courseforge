@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertDeliveryPromptBudget, DeliveryPromptBudgetError, measureDeliveryPrompt } from "../lib/delivery-prompt-budget";
 import { deliveryGenerationFailure } from "../lib/delivery-generation-failure";
 import { materialGenerationError } from "../../../lib/material-generation-error";
-import { generateDeliveryUnit } from "../services/delivery-generation";
+import { generateDeliveryUnit, groupSessionEvidence } from "../services/delivery-generation";
 import { DELIVERY_LIMITS } from "../config/delivery.config";
 import { documentFixture } from "./delivery-documents.fixture";
 
@@ -60,4 +60,14 @@ test("un contexto que supera el presupuesto se rechaza antes de llamar al provee
   const sample = JSON.stringify({ context: { curriculum: regular.snapshot.context.lessons, agenda: document.agenda, plan: document.plans[id], sources: regular.snapshot.context.sources } });
   t.diagnostic(`fixture de una sesión: contexto ${sample.length} caracteres; presupuesto ${DELIVERY_LIMITS.promptCharacters}`);
   assert.ok(sample.length < DELIVERY_LIMITS.promptCharacters);
+});
+
+test("23 fragmentos compartidos por tres lecciones mantienen sus vínculos sin triplicar el texto", () => {
+  const records = ["a", "b", "c"].flatMap(lessonId => Array.from({ length: 23 }, (_, index) => ({
+    id: String(index), lessonId, text: "Fragmento " + index,
+  })));
+  const result = groupSessionEvidence(records);
+  assert.equal(result.length, 23);
+  assert.deepEqual(result[0].lessonIds, ["a", "b", "c"]);
+  assert.equal(groupSessionEvidence([...records, { ...records[0], text: "Otra evidencia" }]).length, 24);
 });

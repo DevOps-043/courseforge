@@ -294,3 +294,23 @@ Para afirmaciones indexables, Academy pide pares de índices de afirmación y pa
 Ante `UNSUPPORTED_OUTPUT`, Hub usa hasta tres campos verificados del material rechazado para orientar una corrección documental. Puede consumir una generación, síntesis y revisión adicionales si ya hubo una corrección editorial y queda tiempo suficiente. Las diapositivas reciben únicamente indicaciones sobre campos públicos. El guardado sigue condicionado a una revisión favorable.
 
 Si la ejecución terminó con errores, revisa cada sesión y su cobertura documental. Reanuda las pendientes habilitadas. Si el rechazo impide el reintento directo, utiliza **Cancelar ejecución** antes de iniciar una nueva generación. Se conserva lo ya confirmado. El estado de Academy se muestra por separado.
+
+### Reanudación tras una generación parcial
+
+Cuando el auditor solo identifica el contenido del refuerzo posterior de Hub, se sustituye por un ejercicio de recuperación de la primera actividad. Se vuelven a verificar el formato y el respaldo de toda la sesión sin regenerar las láminas. Si se identifica un problema de formato tras corregir el respaldo, se admite el ajuste editorial restante dentro del plazo. Puede consumir IA adicional.
+
+Academy distingue las lecciones sin validar de las que requieren corrección. Revisa las versiones vigentes y, si solo falta cobertura de fuentes, elige un componente para regenerar, con preferencia por texto. La validación global espera a que se complete la generación. Reanudar no restablece los límites de intentos.
+
+### Corrección de varios campos
+
+La revisión de materiales puede proponer hasta seis sustituciones literales. Hub comprueba las rutas, la coincidencia única y el formato antes de volver a auditar la sesión. Si el ajuste directo no es aplicable, se conserva la corrección por generación dentro del presupuesto disponible. Academy usa fragmentos coincidentes para orientar la regeneración del componente. Las propuestas nunca sustituyen a las citas ni al recibo de revisión.
+
+Los fragmentos idénticos se envían una vez por sesión con sus vínculos de lección. Al reintentar una sesión desde una ejecución detenida, se consumen únicamente los reintentos solicitados. Los rechazos documentales nuevos permiten reintento manual sujeto al límite de la unidad.
+
+Las propuestas de Hub pueden ajustar respuestas esperadas, retroalimentación y errores críticos de los instrumentos. Se mantiene el evento que mide el indicador documental. La corrección rechaza los puntos y consignas modificados que incluyan una respuesta reservada completa, tanto de la versión original como de la propuesta.
+
+## Recuperación de materiales agotados
+
+En Materiales, una objeción localizada permite una segunda revisión si quedan al menos 15 segundos. Se exige respaldo literal verificable para cada observación y aprobación de la salida completa. La revisión puede consumir IA adicional.
+
+En Academy un revisor puede ampliar una vez de cinco a siete el límite de las lecciones agotadas que necesitan corrección o están bloqueadas. Se conserva el contador. Reanudar es una acción separada con consumo de IA. En Hub el revisor puede cerrar una ejecución fallida vigente e iniciar otra para pendientes. Si falla la reserva después del cierre, actualizar el estado y generar desde la revisión vigente. Los materiales confirmados vigentes se conservan.

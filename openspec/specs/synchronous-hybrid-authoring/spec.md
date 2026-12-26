@@ -212,3 +212,50 @@ Antes de generar cada unidad, el job de impartición SHALL comprobar que el tema
 #### Scenario: Curso de otra organización
 - **WHEN** la ejecución apunta a un curso que no pertenece a su organización
 - **THEN** la comprobación falla antes de leer tablas sin organización y no se genera contenido
+
+### Requirement: Reanudación de materiales híbridos incompletos
+El sistema SHALL conservar los resultados vigentes y distinguir los materiales generados de los validados.
+
+#### Scenario: Refuerzo aislado
+- **WHEN** el auditor identifica solo el contenido del refuerzo aplicable
+- **THEN** se revisa de nuevo la sesión completa tras ajustar el refuerzo sin regenerar las diapositivas
+
+#### Scenario: Cobertura insuficiente
+- **WHEN** una lección sin otros errores carece de referencias suficientes
+- **THEN** se elige un componente para corregir la cobertura en lugar de repetir una validación idéntica
+
+#### Scenario: Intentos agotados
+- **WHEN** todas las lecciones pendientes han agotado sus intentos
+- **THEN** el resumen muestra el límite y deshabilita la reanudación global
+
+### Requirement: Revisión localizada de materiales
+El sistema SHALL mantener la verificación completa del contenido corregido y separar propuestas de evidencia.
+
+#### Scenario: Varios textos rechazados
+- **WHEN** existen propuestas que coinciden exactamente con campos permitidos de la sesión
+- **THEN** se verifican las correcciones sin cambiar referencias y se audita la sesión antes del guardado
+
+#### Scenario: Reintento individual
+- **WHEN** una sesión se encola individualmente desde una ejecución detenida
+- **THEN** no se inician las demás sesiones pendientes salvo petición explícita
+
+### Requirement: Revisión de instrumentos de sesión
+El sistema SHALL verificar la métrica y las respuestas reservadas con la evidencia de la sesión.
+
+#### Scenario: Cambios relacionados
+- **WHEN** se proponen ajustes a un punto de lámina y una respuesta de instrumento
+- **THEN** se validan ambos textos y se rechaza la inserción de la respuesta completa en el punto modificado
+
+### Requirement: Recuperación documental de materiales agotados
+
+El sistema SHALL conservar los intentos registrados y exigir respaldo verificable al recuperar materiales.
+
+#### Scenario: Objeción de materiales localizada
+
+- **WHEN** una segunda revisión omite una afirmación cuestionada
+- **THEN** se conserva el rechazo sin emitir constancia
+
+#### Scenario: Revisor recupera pendientes
+
+- **WHEN** un revisor amplía lecciones agotadas de cinco intentos en Academy o recupera una ejecución fallida de Hub
+- **THEN** Academy permite dos intentos adicionales sin generarlos automáticamente o Hub reserva los pendientes conservando el contenido vigente

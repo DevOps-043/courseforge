@@ -105,3 +105,14 @@ test("un rechazo de credencial detiene el lote y permite reanudar la unidad", as
   assert.equal(run.units[0].generating, false);
   assert.equal(run.units[1].attempts, undefined);
 });
+
+test("el reintento individual solo procesa la sesión solicitada", async t => {
+  const { run, db, retries } = fixture(t);
+  retries.push(run.units[1].id);
+  const calls: string[] = [];
+  await executeDeliveryRun(db, "run", async (_admin, _run, unit) => {
+    calls.push(unit.id);
+    throw new DOMException("prueba", "TimeoutError");
+  }, []);
+  assert.deepEqual(calls, [run.units[1].id]);
+});

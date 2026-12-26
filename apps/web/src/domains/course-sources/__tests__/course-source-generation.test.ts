@@ -728,3 +728,29 @@ test("Temario ignora filas históricas vacías al comparar la Base pero detecta 
   await assert.rejects(prepare(["Crear"]), /entradas curriculares cambiaron/);
   assert.ok(await prepare(["Aplicar"]));
 });
+
+test("la revisión documental separa propuestas de corrección y evidencia confirmada", async () => {
+  const repairs = [{ path: "text", original: output.text, replacement: "Examinar el caso." }];
+  const rejected = fixture("DOCUMENTS_ONLY", true, [], undefined, { ...grounding, supported: false, citations: [], repairs });
+  let proposed: unknown;
+  await assert.rejects(rejected.service.attestCourseGeneration(rejected.database, context, output, "modelo",
+    Date.now() + 30000, (_reason: string, values: unknown) => { proposed = values; }), { groundingReason: "UNSUPPORTED_OUTPUT" });
+  assert.deepEqual(proposed, repairs);
+  assert.equal(rejected.effects.some(effect => effect.name === "attest_course_source_generation"), false);
+  const accepted = fixture("DOCUMENTS_ONLY", true, [], undefined, { ...grounding, repairs: [] });
+  assert.equal(await accepted.service.attestCourseGeneration(accepted.database, context, output, "modelo"), id(3));
+});
+
+test("Materiales exige respaldo individual en segunda revisión sin inventar rutas ni citas", async () => {
+  const value = { slides: [{ points: [output.text], notes: "El manual exige verificar la identidad." }] };
+  for (const mode of ["completa", "parcial", "inválida"]) {
+    const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number) => attempt === 1
+      ? { ...grounding, supported: false, explanation: "[CAMPO: slides[0].points[0]] [CAMPO: slides[0].notes]", citations: [] }
+      : { ...indexedGrounding, citations: mode === "parcial" ? indexedGrounding.citations
+        : [...indexedGrounding.citations, { claimIndex: 1, quoteIndex: mode === "completa" ? 0 : 999 }] });
+    const task = current.service.attestCourseGeneration(current.database, context, value, "modelo", Date.now() + 60000);
+    if (mode === "completa") await task;
+    else await assert.rejects(task, { groundingReason: "UNSUPPORTED_OUTPUT" });
+    assert.equal(current.effects.filter(e => e.name === "attest_course_source_generation").length, mode === "completa" ? 1 : 0);
+  }
+});

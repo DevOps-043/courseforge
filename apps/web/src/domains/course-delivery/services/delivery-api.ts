@@ -23,6 +23,7 @@ export const deliveryCommandSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("SAVE"), revision: z.number().int().nonnegative(), kind: z.enum(["CONFIG", "AGENDA", "HYBRID_ROUTE", "PLAN", "MATERIALS"]), sessionId: z.uuid().optional(), syllabusHash: z.string().regex(/^[a-f0-9]{64}$/).optional(), value: z.unknown() }).strict(),
   z.object({ action: z.literal("GENERATE"), revision: z.number().int().nonnegative(), operation: z.enum(["AGENDA", "PLAN", "MATERIALS"]), locked: z.array(z.uuid()).max(24).optional() }).strict(),
   z.object({ action: z.literal("ITERATE_SLIDES"), revision: z.number().int().nonnegative(), sessionId: z.uuid(), instructions: z.string().trim().min(1).max(2000) }).strict(),
+  z.object({ action: z.literal("RECOVER_MATERIALS"), revision: z.number().int().nonnegative(), runId: z.uuid() }).strict(),
   z.object({ action: z.literal("RETRY_UNIT"), revision: z.number().int().nonnegative(), runId: z.uuid(), unitId: z.uuid() }).strict(),
   z.object({ action: z.literal("APPROVE"), revision: z.number().int().nonnegative(), operation: z.enum(["PLAN", "MATERIALS"]) }).strict(),
   z.object({ action: z.enum(["RESUME", "CANCEL"]), revision: z.number().int().nonnegative(), runId: z.uuid() }).strict(),
@@ -90,8 +91,8 @@ async function recordDispatchFailure(admin: SupabaseClient, runId: string, failu
   const { error } = await admin.from("course_delivery_runs").update({ status: "FAILED", last_error: lastError }).eq("id", runId).eq("status", "QUEUED");
   if (error) logger.error("marca_despacho_fallido_no_guardada", deliveryFailureSummary(error));
 }
-async function dispatch(runId: string) {
-  await dispatchBackgroundFunctionJson("course-delivery-background", { runId }, {
+async function dispatch(runId: string, remaining?: string[]) {
+  await dispatchBackgroundFunctionJson("course-delivery-background", { runId, ...(remaining ? { remaining } : {}) }, {
     fallbackError: "La ejecución quedó reservada. Reanuda si no comienza.",
     localHandlerLoader: () => import("../../../../netlify/functions/course-delivery-background"),
   });
@@ -100,7 +101,7 @@ export async function executeDeliveryCommand(artifactId: string, input: z.infer<
   if(input.action==="DELIVER")return deliverLivePreparation(artifactId,input.revision,input.sourceSessionId,input.target);
   if(input.action==="SEND_AGENDA")return sendLiveAgenda(artifactId,input.revision);
   if(input.action==="LIVE_TARGETS")return livePreparationTargets(artifactId);
-  const { tenant, admin } = await requireDeliveryAccess(artifactId, ["APPROVE", "PREVIEW_RESTORE", "RESTORE_DRAFT"].includes(input.action));
+  const { tenant, admin } = await requireDeliveryAccess(artifactId, ["APPROVE", "PREVIEW_RESTORE", "RESTORE_DRAFT", "RECOVER_MATERIALS"].includes(input.action));
   if (!deliveryEnabled()) throw new Error("La autoría sincrónica no está habilitada.");
   const workspace = await readDeliveryWorkspace(admin, artifactId, tenant.organizationId);
   if (input.action === "RETRY_UNIT") {
@@ -108,7 +109,7 @@ export async function executeDeliveryCommand(artifactId: string, input: z.infer<
       p_artifact: artifactId, p_organization: tenant.organizationId, p_run: input.runId, p_unit: input.unitId,
     });
     if (error) throw new Error("No se pudo encolar el reintento. Actualiza el estado y verifica las entradas, el límite de intentos y la migración de reintentos.");
-    if (shouldDispatch) await dispatch(input.runId);
+    if (shouldDispatch) await dispatch(input.runId, []);
     return { runId: input.runId, queued: true };
   }
   if (workspace.revision !== input.revision) throw new Error("Otra edición cambió el curso. Actualiza antes de continuar.");
@@ -121,6 +122,21 @@ export async function executeDeliveryCommand(artifactId: string, input: z.infer<
   }
   if (input.action === "SAVE") return { revision: await editDelivery(admin, workspace, input.kind, input.value, input.sessionId, input.syllabusHash) };
   if (input.action === "APPROVE") return { revision: await approveDelivery(admin, workspace, input.operation, tenant.userId, tenant.userEmail) };
+  if (input.action === "RECOVER_MATERIALS") {
+    const { data: closed, error } = await admin.from("course_delivery_runs")
+      .update({ status: "CANCELLED", lease_token: null, lease_expires_at: null })
+      .eq("artifact_id", artifactId).eq("organization_id", tenant.organizationId).eq("id", input.runId)
+      .eq("operation", "MATERIALS").eq("status", "FAILED").eq("expected_revision", workspace.revision)
+      .select("id").maybeSingle();
+    if (error || !closed) throw new Error("La ejecución fallida cambió. Actualiza el estado de Hub.");
+    const runId = await reserveDeliveryRun(admin, workspace, "MATERIALS", []);
+    try { await dispatch(runId); }
+    catch (failure) {
+      await recordDispatchFailure(admin, runId, failure, "No se pudo iniciar la recuperación. Reanuda las pendientes.");
+      throw new Error("No se pudo iniciar la recuperación. Actualiza Hub antes de reintentar.");
+    }
+    return { runId };
+  }
   if (input.action === "REGENERATE") {
     if (!workspace.document.agenda.some(session => session.id === input.sessionId)) throw new Error("Sesión ajena al curso.");
     const document = structuredClone(workspace.document);
