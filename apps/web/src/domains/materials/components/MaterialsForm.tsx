@@ -258,6 +258,7 @@ export function MaterialsContent({
 
       {materials.state === "PHASE3_NEEDS_FIX" && !isGenerating && !allLessonsGenerated && (
         <MaterialsRecoveryPanel
+          lessons={materials.lessons}
           notes={materials.qa_decision?.notes}
           isStarting={isStartingGeneration}
           onResume={startGeneration}

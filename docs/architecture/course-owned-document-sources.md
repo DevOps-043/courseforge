@@ -294,3 +294,9 @@ Para afirmaciones indexables, Academy pide pares de índices de afirmación y pa
 Ante `UNSUPPORTED_OUTPUT`, Hub usa hasta tres campos verificados del material rechazado para orientar una corrección documental. Puede consumir una generación, síntesis y revisión adicionales si ya hubo una corrección editorial y queda tiempo suficiente. Las diapositivas reciben únicamente indicaciones sobre campos públicos. El guardado sigue condicionado a una revisión favorable.
 
 Si la ejecución terminó con errores, revisa cada sesión y su cobertura documental. Reanuda las pendientes habilitadas. Si el rechazo impide el reintento directo, utiliza **Cancelar ejecución** antes de iniciar una nueva generación. Se conserva lo ya confirmado. El estado de Academy se muestra por separado.
+
+### Reanudación tras una generación parcial
+
+Cuando el auditor solo identifica el contenido del refuerzo posterior de Hub, se sustituye por un ejercicio de recuperación de la primera actividad. Se vuelven a verificar el formato y el respaldo de toda la sesión sin regenerar las láminas. Si se identifica un problema de formato tras corregir el respaldo, se admite el ajuste editorial restante dentro del plazo. Puede consumir IA adicional.
+
+Academy distingue las lecciones sin validar de las que requieren corrección. Revisa las versiones vigentes y, si solo falta cobertura de fuentes, elige un componente para regenerar, con preferencia por texto. La validación global espera a que se complete la generación. Reanudar no restablece los límites de intentos.
