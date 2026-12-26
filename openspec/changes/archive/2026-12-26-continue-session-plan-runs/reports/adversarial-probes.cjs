@@ -8,7 +8,7 @@ const vm = require('node:vm');
 const ts = require('typescript');
 const { execFileSync } = require('node:child_process');
 
-const raiz = resolve(__dirname, '../../../..');
+const raiz = resolve(__dirname, '../../../../..');
 const compilada = resolve(raiz, 'apps/web/.tmp/course-delivery-tests/src/domains/course-delivery/__tests__/delivery-generation.test.js');
 const cargar = createRequire(compilada);
 const { executeDeliveryRun } = cargar('../services/delivery-generation');

@@ -507,3 +507,11 @@ según la decisión explícita del supervisor, sin implementar modificaciones de
 producto para ellos. No se realizaron operaciones remotas ni llamadas a
 proveedores reales. No se archivó el cambio ni se hizo commit o push. Trabajo
 detenido para revisión final; la integración y 4.4 permanecen pendientes.
+
+## Archivo (2026-12-26)
+
+El cambio se archivó tras integrarse en `main` (commit `0d477bd9`). Los comandos
+anteriores conservan la ruta original como registro histórico. Al mover las sondas
+a `archive/`, su raíz relativa se ajustó a `../../../../..`. Ejecución posterior:
+`node --test openspec/changes/archive/2026-12-26-continue-session-plan-runs/reports/adversarial-probes.cjs`,
+código 0, 8/8 aprobadas, después de `npm run test:course-delivery` (código 0).

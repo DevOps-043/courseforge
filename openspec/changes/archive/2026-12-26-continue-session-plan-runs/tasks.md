@@ -33,4 +33,4 @@
   códigos de salida en `reports/verification.md`.
 - [x] 4.3 Revisión adversarial: cadenas de redespacho, cancelación y guardado concurrente,
   lease vencido, gasto no solicitado y rollback con ejecuciones en `QUEUED`.
-- [ ] 4.4 Archivar el cambio después de integrarlo en la rama objetivo.
+- [x] 4.4 Archivar el cambio después de integrarlo en la rama objetivo.
