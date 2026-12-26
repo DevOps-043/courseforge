@@ -93,8 +93,9 @@ test("worker conserva unidades guardadas y reanuda solo pendientes con la config
   }
 });
 
-for (const scenario of ["refuerzo", "formato", "editorial", "respaldo", "doble corrección", "rechazo persistente", "continuación", "cancelación", "cancelación durante síntesis", "iteración diapositivas", "diagnostico respaldo"]) test(`el worker de materiales gestiona ${scenario}`, async (testContext) => {
-  const follow = scenario === "refuerzo";
+for (const scenario of ["refuerzo", "varios campos", "formato", "editorial", "respaldo", "doble corrección", "rechazo persistente", "continuación", "cancelación", "cancelación durante síntesis", "iteración diapositivas", "diagnostico respaldo"]) test(`el worker de materiales gestiona ${scenario}`, async (testContext) => {
+  const multiple = scenario === "varios campos";
+  const follow = multiple || scenario === "refuerzo";
   const format = scenario === "formato";
   const double = scenario === "doble corrección";
   const persistent = scenario === "rechazo persistente";
@@ -137,10 +138,13 @@ for (const scenario of ["refuerzo", "formato", "editorial", "respaldo", "doble c
   testContext.mock.method(repository, "readDeliveryContext", async () => context);
   testContext.mock.method(repository, "readDeliveryWorkspace", async () => workspace);
   testContext.mock.method(sourceService, "prepareCourseGeneration", async () => ({ sources: [] }));
-  testContext.mock.method(sourceService, "attestCourseGeneration", async (_admin: unknown, _context: unknown, output: typeof material, _models: unknown, _deadline: unknown, onUnsupported?: (detail: string) => void) => {
+  testContext.mock.method(sourceService, "attestCourseGeneration", async (_admin: unknown, _context: unknown, output: typeof material, _models: unknown, _deadline: unknown, onUnsupported?: (detail: string, changes?: unknown[]) => void) => {
     reviewed.push(output);
     if (follow && reviewed.length === 1) {
-      onUnsupported?.("[CAMPO: documents.followUp.content] Motivo privado");
+      onUnsupported?.("[CAMPO: documents.followUp.content] Motivo privado", multiple ? [
+        { path: "documents.followUp.content", original: "Dato no respaldado", replacement: "Retoma la actividad y revisa tu respuesta." },
+        { path: "slides[0].notes", original: "NOTA_RESERVADA", replacement: "Invita a contrastar las respuestas." },
+      ] : []);
       throw new CourseSourceError(409, "Rechazado", "UNSUPPORTED_OUTPUT");
     }
     if (groundingDiagnostic || persistent || (double && reviewed.length === 1)) {
@@ -170,7 +174,8 @@ for (const scenario of ["refuerzo", "formato", "editorial", "respaldo", "doble c
         const saved = (payload.p_document as typeof workspace.document).materials[id];
         assert.match(saved.documents!.followUp.content, /Retoma la actividad/);
         assert.deepEqual(saved, reviewed[1]);
-        assert.deepEqual(saved.slides, material.slides);
+        if (multiple) assert.equal(saved.slides[0].notes, "Invita a contrastar las respuestas.");
+        else assert.deepEqual(saved.slides, material.slides);
         return { data: workspace.revision + 1, error: null };
       }
       assert.deepEqual((payload.p_document as typeof workspace.document).materials[id], slidesOnly

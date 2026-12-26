@@ -728,3 +728,15 @@ test("Temario ignora filas históricas vacías al comparar la Base pero detecta 
   await assert.rejects(prepare(["Crear"]), /entradas curriculares cambiaron/);
   assert.ok(await prepare(["Aplicar"]));
 });
+
+test("la revisión documental separa propuestas de corrección y evidencia confirmada", async () => {
+  const repairs = [{ path: "text", original: output.text, replacement: "Examinar el caso." }];
+  const rejected = fixture("DOCUMENTS_ONLY", true, [], undefined, { ...grounding, supported: false, citations: [], repairs });
+  let proposed: unknown;
+  await assert.rejects(rejected.service.attestCourseGeneration(rejected.database, context, output, "modelo",
+    Date.now() + 30000, (_reason: string, values: unknown) => { proposed = values; }), { groundingReason: "UNSUPPORTED_OUTPUT" });
+  assert.deepEqual(proposed, repairs);
+  assert.equal(rejected.effects.some(effect => effect.name === "attest_course_source_generation"), false);
+  const accepted = fixture("DOCUMENTS_ONLY", true, [], undefined, { ...grounding, repairs: [] });
+  assert.equal(await accepted.service.attestCourseGeneration(accepted.database, context, output, "modelo"), id(3));
+});

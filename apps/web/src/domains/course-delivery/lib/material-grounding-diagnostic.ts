@@ -1,4 +1,5 @@
 import { CourseSourceError } from "../../course-sources/course-source-error";
+import type { MaterialRepair } from "../../course-sources/course-source-generation";
 import type { SessionMaterials } from "../types/delivery.schemas";
 
 /** Solo rutas existentes; el motivo libre del proveedor nunca se publica. */
@@ -46,4 +47,26 @@ export class SessionMaterialGroundingError extends CourseSourceError {
   constructor(error: CourseSourceError, readonly diagnostic: string) {
     super(error.status, error.message, error.groundingReason, error.verificationCode, error.baseSection);
   }
+}
+
+// Nunca aplicar rutas arbitrarias, cambiar enlaces ni modificar el borrador recibido.
+export function repairSessionText<T extends SessionMaterials>(material: T, proposals: MaterialRepair[]): T | null {
+  const updated = structuredClone(material);
+  const allowed = /^(?:documents\.(?:jobAid|followUp|absence)\.content|slides\[\d+\]\.(?:notes|points\[\d+\])|activities\[\d+\]\.(?:answer|instructions)|quizzes\[\d+\]\.explanation|concepts\[\d+\]\.(?:explanation|example)|preparation\.(?:understand|explain|conduct|deepen|expand))$/;
+  for (const { path, original, replacement } of proposals) {
+    if (!allowed.test(path) || !original.trim() || !replacement.trim() || original === replacement || /[<>]|https?:\/\//i.test(original + replacement)) return null;
+    const parts = path.replace(/\[(\d+)\]/g, ".$1").split(".");
+    const key = parts.pop()!;
+    let parent: unknown = updated;
+    for (const part of parts) {
+      if (!parent || typeof parent !== "object" || !Object.hasOwn(parent, part)) return null;
+      parent = (parent as Record<string, unknown>)[part];
+    }
+    if (!parent || typeof parent !== "object" || !Object.hasOwn(parent, key)) return null;
+    const record = parent as Record<string, unknown>;
+    const current = record[key];
+    if (typeof current !== "string" || current.split(original).length !== 2) return null;
+    record[key] = current.replace(original, () => replacement);
+  }
+  return proposals.length ? updated : null;
 }

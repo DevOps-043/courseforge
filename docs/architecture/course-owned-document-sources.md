@@ -300,3 +300,9 @@ Si la ejecución terminó con errores, revisa cada sesión y su cobertura docume
 Cuando el auditor solo identifica el contenido del refuerzo posterior de Hub, se sustituye por un ejercicio de recuperación de la primera actividad. Se vuelven a verificar el formato y el respaldo de toda la sesión sin regenerar las láminas. Si se identifica un problema de formato tras corregir el respaldo, se admite el ajuste editorial restante dentro del plazo. Puede consumir IA adicional.
 
 Academy distingue las lecciones sin validar de las que requieren corrección. Revisa las versiones vigentes y, si solo falta cobertura de fuentes, elige un componente para regenerar, con preferencia por texto. La validación global espera a que se complete la generación. Reanudar no restablece los límites de intentos.
+
+### Corrección de varios campos
+
+La revisión de materiales puede proponer hasta seis sustituciones literales. Hub comprueba las rutas, la coincidencia única y el formato antes de volver a auditar la sesión. Si el ajuste directo no es aplicable, se conserva la corrección por generación dentro del presupuesto disponible. Academy usa fragmentos coincidentes para orientar la regeneración del componente. Las propuestas nunca sustituyen a las citas ni al recibo de revisión.
+
+Los fragmentos idénticos se envían una vez por sesión con sus vínculos de lección. Al reintentar una sesión desde una ejecución detenida, se consumen únicamente los reintentos solicitados. Los rechazos documentales nuevos permiten reintento manual sujeto al límite de la unidad.

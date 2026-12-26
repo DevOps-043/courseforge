@@ -90,8 +90,8 @@ async function recordDispatchFailure(admin: SupabaseClient, runId: string, failu
   const { error } = await admin.from("course_delivery_runs").update({ status: "FAILED", last_error: lastError }).eq("id", runId).eq("status", "QUEUED");
   if (error) logger.error("marca_despacho_fallido_no_guardada", deliveryFailureSummary(error));
 }
-async function dispatch(runId: string) {
-  await dispatchBackgroundFunctionJson("course-delivery-background", { runId }, {
+async function dispatch(runId: string, remaining?: string[]) {
+  await dispatchBackgroundFunctionJson("course-delivery-background", { runId, ...(remaining ? { remaining } : {}) }, {
     fallbackError: "La ejecución quedó reservada. Reanuda si no comienza.",
     localHandlerLoader: () => import("../../../../netlify/functions/course-delivery-background"),
   });
@@ -108,7 +108,7 @@ export async function executeDeliveryCommand(artifactId: string, input: z.infer<
       p_artifact: artifactId, p_organization: tenant.organizationId, p_run: input.runId, p_unit: input.unitId,
     });
     if (error) throw new Error("No se pudo encolar el reintento. Actualiza el estado y verifica las entradas, el límite de intentos y la migración de reintentos.");
-    if (shouldDispatch) await dispatch(input.runId);
+    if (shouldDispatch) await dispatch(input.runId, []);
     return { runId: input.runId, queued: true };
   }
   if (workspace.revision !== input.revision) throw new Error("Otra edición cambió el curso. Actualiza antes de continuar.");

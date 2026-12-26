@@ -518,9 +518,12 @@ test("Nexus revisa de nuevo el componente corregido y guarda solo contenido conf
     return { success: true, content: { components: { DIALOGUE: dialogue }, source_refs_used: [sourceId] } };
   });
   const reviews: string[] = [];
-  testContext.mock.method(sourceService, "attestCourseGeneration", async (_admin: unknown, _context: unknown, component: { title: string }, _models: unknown, _deadline: unknown, explain?: (detail: string) => void) => {
+  testContext.mock.method(sourceService, "attestCourseGeneration", async (_admin: unknown, _context: unknown, component: { title: string }, _models: unknown, _deadline: unknown, explain?: (detail: string, repairs: unknown[]) => void) => {
     reviews.push(component.title);
-    explain?.("[CAMPO: title] [CAMPO: inexistente] Motivo privado");
+    explain?.("[CAMPO: title] [CAMPO: inexistente] Motivo privado", [
+      { path: "title", original: original.title, replacement: corrected.title },
+      { path: "title", original: "inexistente", replacement: "no usar" },
+    ]);
     if (component.title === original.title) throw new CourseSourceError(409, "Rechazado", "UNSUPPORTED_OUTPUT");
     return receipt;
   });
@@ -534,7 +537,7 @@ test("Nexus revisa de nuevo el componente corregido y guarda solo contenido conf
   assert.deepEqual(reviews, [original.title, corrected.title]);
   assert.equal(requests.length, 2);
   assert.match(requests[1].fix_instructions || "", /sin respaldo/);
-  assert.match(requests[1].fix_instructions || "", /title/);
+  assert.match(requests[1].fix_instructions || "", /Versión corregida/);
   assert.doesNotMatch(requests[1].fix_instructions || "", /inexistente|Motivo privado/);
   assert.equal(writes.length, 1);
   const [row] = writes[0].p_rows as Array<{ content: { title: string }; assets: Record<string, unknown> }>;

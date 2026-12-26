@@ -33,6 +33,8 @@ import {
   resolvePassageGrounding,
   indexGroundingClaims,
   sourceGroundingSchema,
+  materialReviewSchema,
+  type UnsupportedReview,
   sourceTextHash,
   validateSourceGrounding,
   SOURCE_GENERATION_LIMITS,
@@ -278,7 +280,7 @@ export async function attestCourseGeneration(
   output: unknown,
   models: string | string[],
   deadlineMs = Date.now() + SOURCE_GENERATION_LIMITS.timeoutMs,
-  onUnsupported?: (explanation: string) => void,
+  onUnsupported?: UnsupportedReview,
 ) {
   if (!context) return null;
   const grounding = await reviewCourseGeneration(admin, context, output, models, deadlineMs, onUnsupported);
@@ -333,7 +335,7 @@ async function reviewCourseGeneration(
   output: unknown,
   models: string | string[],
   deadlineMs: number,
-  onUnsupported?: (explanation: string) => void,
+  onUnsupported?: UnsupportedReview,
 ) {
   await assertCourseGenerationCurrent(admin, context);
   const settings = await readCourseSourcePolicy(admin, context.artifactId);
@@ -369,7 +371,9 @@ async function reviewCourseGeneration(
       };
       const { object, usage } = await (quotes
         ? generateObject({ ...request, schema: indexedPassageGroundingSchema })
-        : generateObject({ ...request, schema: sourceGroundingSchema }));
+        : context.stage === "MATERIALS"
+          ? generateObject({ ...request, schema: materialReviewSchema })
+          : generateObject({ ...request, schema: sourceGroundingSchema }));
       await recordAiSdkUsage({
         supabase: admin,
         usage,
@@ -379,10 +383,11 @@ async function reviewCourseGeneration(
       });
       // El detalle se usa exclusivamente como contexto del siguiente intento.
       // Nunca forma parte del error público ni del registro operativo.
-      if (!object.supported) onUnsupported?.(object.explanation);
+      const { repairs, ...review } = "repairs" in object ? materialReviewSchema.parse(object) : { ...object, repairs: undefined };
+      if (!object.supported) onUnsupported?.(object.explanation, repairs);
       const candidate = quotes && claims
         ? resolvePassageGrounding(indexedPassageGroundingSchema.parse(object), claims, quotes)
-        : object;
+        : review;
       grounding = validateSourceGrounding(context, output, candidate);
       break;
     } catch (error) {

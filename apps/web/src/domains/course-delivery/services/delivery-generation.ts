@@ -2,7 +2,7 @@ import { copyBudgetForSlideType, LEARNER_SLIDE_COPY_RULES } from "../../producti
 import { synthesizeSessionSlideCopy, SessionSlideCopyError } from "./session-slide-copy";
 import { randomUUID } from "node:crypto";
 import { prepareCourseGeneration, attestCourseGeneration } from "../../course-sources/course-source-generation.service";
-import { MATERIAL_GROUNDING_CORRECTION, MATERIAL_SOURCE_RULES, PLAN_SOURCE_RULES } from "../../course-sources/course-source-generation";
+import { type UnsupportedReview, type MaterialRepair, MATERIAL_GROUNDING_CORRECTION, MATERIAL_SOURCE_RULES, PLAN_SOURCE_RULES } from "../../course-sources/course-source-generation";
 import { CourseSourceError } from "../../course-sources/course-source-error";
 import { generateObject, NoObjectGeneratedError } from "ai";
 import { z } from "zod";
@@ -28,7 +28,7 @@ import { sessionPlanInputHash, sessionMaterialInputHash } from "./delivery-readi
 import { deliveryEnabled } from "../config/delivery-enabled";
 import { DeliveryPlanValidationError, planGenerationRequirements, validateGeneratedSessionPlan } from "../lib/delivery-plan-generation";
 import { materialGenerationError } from "../../../lib/material-generation-error";
-import { materialRepairHints, materialGroundingDiagnostic, SessionMaterialGroundingError } from "../lib/material-grounding-diagnostic";
+import { repairSessionText, materialRepairHints, materialGroundingDiagnostic, SessionMaterialGroundingError } from "../lib/material-grounding-diagnostic";
 
 /** Solo advertencias deterministas. No transportar texto del proveedor a la cola de revisión. */
 class SessionReviewError extends Error {}
@@ -42,10 +42,24 @@ function outputSchema(operation: DeliveryOperation, hybrid: boolean): z.ZodType 
   if (operation === "PLAN") return hybrid ? hybridPlanOutputSchema : sessionPlanSchema;
   return hybrid ? hybridMaterialsOutputSchema : synchronousMaterialsResponseSchema;
 }
+export function groupSessionEvidence<T extends { id: string; lessonId: string }>(sources: T[]) {
+  const groups = new Map<string, T & { lessonIds: string[] }>();
+  for (const source of sources) {
+    const { lessonId, ...data } = source;
+    const key = JSON.stringify(data);
+    const group = groups.get(key);
+    if (!group) groups.set(key, { ...source, lessonIds: [lessonId] });
+    else if (!group.lessonIds.includes(lessonId)) group.lessonIds.push(lessonId);
+  }
+  return [...groups.values()];
+}
+
 export async function generateDeliveryUnit(admin: SupabaseClient, run: DeliveryRun, unit: DeliveryRunUnit, deadline = Infinity, correction?: string) {
   const settings = run.snapshot.settings;
   const session = run.snapshot.document.agenda.find(item => item.id === unit.id);
-  const sources = run.snapshot.context.sources.filter(source => session?.coverage.some(item => item.lessonId === source.lessonId));
+  const scoped = run.snapshot.context.sources.filter(source => session?.coverage.some(item => item.lessonId === source.lessonId));
+  // Un mismo fragmento documental puede estar vinculado a varias lecciones.
+  const sources = run.operation === "MATERIALS" ? groupSessionEvidence(scoped) : scoped;
   const hybrid = run.snapshot.document.config.mode === "HYBRID";
   const requirements = run.operation === "PLAN" && session ? planGenerationRequirements(run.snapshot.document, session) : undefined;
   const allowed = requirements?.allowedLinks.map(link => link.lessonId) || [];
@@ -147,7 +161,7 @@ interface UnitStep {
   logger: ReturnType<typeof createOperationalLogger>; setStage: (stage: DeliveryGenerationStage) => void;
   /** El modelo recibe IDs en el contexto; el documento guarda nombres legibles. */
   readable: (output: unknown) => unknown;
-  review: (output: unknown, model: string, onUnsupported?: (explanation: string) => void) => ReturnType<typeof attestCourseGeneration>;
+  review: (output: unknown, model: string, onUnsupported?: UnsupportedReview) => ReturnType<typeof attestCourseGeneration>;
 }
 type UnitResult = { generated: GeneratedUnit; sourceReceipt: Awaited<ReturnType<typeof attestCourseGeneration>> };
 function requireSession(document: DeliveryDocument, sessionId: string) {
@@ -213,9 +227,10 @@ async function applyMaterialsUnit(step: UnitStep, session: AgendaSession, genera
   let material: ReturnType<typeof validate> | undefined;
   let sourceReceipt: UnitResult["sourceReceipt"];
   let hints: ReturnType<typeof materialRepairHints> | undefined;
+  let proposals: MaterialRepair[] = [];
   const reviewMaterial = async (value: ReturnType<typeof validate>, model: string) => {
     let explanation = "";
-    try { return await step.review(value, model, detail => { explanation = detail; }); }
+    try { return await step.review(value, model, (detail, repairs) => { explanation = detail; proposals = repairs ?? []; }); }
     catch (failure) {
       if (failure instanceof CourseSourceError && failure.groundingReason === "UNSUPPORTED_OUTPUT") {
         hints = materialRepairHints(value, explanation);
@@ -263,6 +278,16 @@ async function applyMaterialsUnit(step: UnitStep, session: AgendaSession, genera
       break;
     } catch (failure) {
       if (run.snapshot.slideIteration) throw failure;
+      if (material && failure instanceof SessionMaterialGroundingError && !correctedGrounding && proposals.length) {
+        const revised = repairSessionText(material, proposals);
+        if (revised) {
+          correctedGrounding = true;
+          step.setStage("VALIDATION");
+          material = validate(revised);
+          sourceReceipt = await reviewMaterial(material, generated.model);
+          break;
+        }
+      }
       // Un refuerzo de recuperación activa no requiere reconstruir la sesión ni sus láminas.
       if (material && failure instanceof SessionMaterialGroundingError && hints?.followUpOnly && !correctedGrounding) {
         const revised = structuredClone(material);
@@ -421,7 +446,8 @@ export async function executeDeliveryRun(admin: SupabaseClient, runId: string, g
           ? "Revisa el formato de estos campos de la sesión. " + failure.issues.slice(0, 5).map(issue => issue.path.join(".")).join(", ")
           : failure instanceof DeliveryTemplateValidationError || failure instanceof SessionReviewError ? failure.message : recovery.message;
         if (failure instanceof SessionMaterialGroundingError) unit.error += failure.diagnostic;
-        unit.retryable = recovery.retryable && stage !== "PREPARATION" && stage !== "PERSISTENCE";
+        unit.retryable = (recovery.retryable || failure instanceof SessionMaterialGroundingError)
+          && stage !== "PREPARATION" && stage !== "PERSISTENCE";
         diagnostic = deliveryGenerationFailure(failure, stage, deliveryGenerationTimeout(run.operation));
         logger.error("unidad_fallida", recovery, { unitId: unit.id, attempt: unit.attempts });
         await persistUnits();
