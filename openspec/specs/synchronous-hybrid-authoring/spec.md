@@ -190,3 +190,17 @@ El sistema SHALL verificar la métrica y las respuestas reservadas con la eviden
 #### Scenario: Cambios relacionados
 - **WHEN** se proponen ajustes a un punto de lámina y una respuesta de instrumento
 - **THEN** se validan ambos textos y se rechaza la inserción de la respuesta completa en el punto modificado
+
+### Requirement: Recuperación documental de materiales agotados
+
+El sistema SHALL conservar los intentos registrados y exigir respaldo verificable al recuperar materiales.
+
+#### Scenario: Objeción de materiales localizada
+
+- **WHEN** una segunda revisión omite una afirmación cuestionada
+- **THEN** se conserva el rechazo sin emitir constancia
+
+#### Scenario: Revisor recupera pendientes
+
+- **WHEN** un revisor amplía lecciones agotadas de cinco intentos en Academy o recupera una ejecución fallida de Hub
+- **THEN** Academy permite dos intentos adicionales sin generarlos automáticamente o Hub reserva los pendientes conservando el contenido vigente
