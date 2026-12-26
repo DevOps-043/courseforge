@@ -8,7 +8,11 @@ type Actions = typeof import("../../actions/materials.actions");
 function actionFixture(options: { authorized?: boolean; rpcError?: { code?: string; message: string }; state?: string; exhausted?: boolean; dispatchFails?: boolean } = {}) {
   const calls: Array<{ name: string; payload?: Record<string, unknown> }> = [];
   const query = {
-    select: () => query, eq: () => query,
+    select: () => query, eq: () => query, data: [{ id: "agotada" }],
+    in: (column: string, values: string[]) => {
+      if (column === "id") assert.deepEqual(Array.from(values), ["agotada"]);
+      return query;
+    },
     single: async () => ({ data: { version: 99 }, error: null }),
     update: () => { calls.push({ name: "recovery" }); return query; },
   };
@@ -22,10 +26,18 @@ function actionFixture(options: { authorized?: boolean; rpcError?: { code?: stri
     "../../course-delivery/lib/academy-scope": {},
     "@/lib/server/artifact-action-auth": {}, "@/lib/server/pipeline-dirty-actions": {},
     "@/domains/video-duration/video-duration-policy": {}, "@/domains/video-duration/video-duration-plan": {},
-    "../services/materials-generation-recovery": {}, "../services/materials-qa.service": {}, "./materials-action-db": {},
+    "../services/materials-generation-recovery": {}, "../services/materials-qa.service": {}, "./materials-action-db": {
+      fetchMaterialsSnapshot: async () => ({
+        materials: { id: "materials", version: 7, state: "PHASE3_NEEDS_FIX" },
+        lessons: [5, 7].map(limit => ({ id: limit === 5 ? "agotada" : "extendida", state: "NEEDS_FIX", iteration_count: limit, max_iterations: limit })),
+      }),
+    },
     "../lib/material-retry-error": { materialRetryFailure },
     "./materials-action-context": {
       createMaterialsActionError: (error: string) => ({ success: false, error }),
+      getAuthorizedMaterialsReviewerContext: async () => options.authorized === false
+        ? { ok: false, errorResult: { success: false } }
+        : { ok: true, admin, artifactId: "artifact", materials: { version: 7, state: "PHASE3_NEEDS_FIX" } },
       getAuthorizedLessonMaterialsContext: async () => {
         calls.push({ name: "authorize" });
         return options.authorized === false
@@ -181,4 +193,14 @@ test("un marcado sin snapshot firmado exige refrescar y no abre un cliente privi
     "../../src/domains/materials/lib/material-retry-error": { materialRetryFailure },
   });
   assert.equal((await worker.handler({ httpMethod: "POST" })).statusCode, 409);
+});
+
+test("ampliar exige revisor y versión vigente, excluye límites ya ampliados y no genera", async () => {
+  for (const [authorized, version] of [[false, 7], [true, 6], [true, 7]] as const) {
+    const { actions, calls } = actionFixture({ authorized });
+    const result = await actions.extendExhaustedMaterialsAction("materials", version);
+    const allowed = authorized && version === 7;
+    assert.equal(result.success, allowed);
+    assert.deepEqual(calls.map(call => call.name), allowed ? ["recovery"] : []);
+  }
 });

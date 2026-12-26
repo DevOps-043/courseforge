@@ -34,6 +34,7 @@ import {
   indexGroundingClaims,
   sourceGroundingSchema,
   materialReviewSchema,
+  contestedMaterialClaims,
   type UnsupportedReview,
   sourceTextHash,
   validateSourceGrounding,
@@ -350,6 +351,7 @@ async function reviewCourseGeneration(
   let unavailable = { code: "GROUNDING_TIMEOUT", message: "Se agotó el tiempo disponible para comprobar el respaldo." };
   const reviewers = [...new Set(Array.isArray(models) ? models : [models])];
   let citationFailure: CourseSourceGroundingRejection | undefined;
+  let disputed: string[] | undefined;
   for (let index = 0; index < reviewers.length; index++) {
     const model = reviewers[index];
     const startedAt = Date.now();
@@ -360,12 +362,16 @@ async function reviewCourseGeneration(
     if (timeoutMs < 1000) break;
     try {
       const usePassages = context.stage === "BASE" || context.stage === "SYLLABUS" || context.stage === "PLAN";
-      const indexed = usePassages ? indexGroundingClaims(output) : [];
+      const indexed = disputed ? [...new Set([...disputed, ...indexGroundingClaims(output)])]
+        : usePassages ? indexGroundingClaims(output) : [];
       const claims = indexed.length ? indexed : undefined;
       const quotes = claims ? indexSourceQuotes(context.sources) : undefined;
       const request = {
         model: resolveAiModel(model),
-        prompt: groundingPrompt(context, output, citationFailure, claims, quotes),
+        prompt: (disputed
+          ? "Segunda revisión independiente. Revisa TODA la salida. Los primeros " + disputed.length
+            + " elementos de indexedClaims (índices 0 a " + (disputed.length - 1) + ") requieren una comprobación específica. Busca el evento y la magnitud en los pasajes, leyendo filas y fragmentos adyacentes. Solo declara supported=true si cada uno queda justificado y toda la salida es fiel. Cita cada uno por su claimIndex con uno o más quoteIndex que demuestren su respaldo. Si queda alguna duda devuelve supported=false.\n"
+          : "") + groundingPrompt(context, output, citationFailure, claims, quotes),
         maxRetries: 0,
         abortSignal: AbortSignal.timeout(timeoutMs),
       };
@@ -384,11 +390,25 @@ async function reviewCourseGeneration(
       // El detalle se usa exclusivamente como contexto del siguiente intento.
       // Nunca forma parte del error público ni del registro operativo.
       const { repairs, ...review } = "repairs" in object ? materialReviewSchema.parse(object) : { ...object, repairs: undefined };
-      if (!object.supported) onUnsupported?.(object.explanation, repairs);
+      if (!object.supported && !disputed) {
+        onUnsupported?.(object.explanation, repairs);
+        if (context.stage === "MATERIALS" && deadlineMs - Date.now() >= 15_000) {
+          const contested = contestedMaterialClaims(output, object.explanation, repairs ?? []);
+          if (contested.length) {
+            disputed = contested;
+            reviewers.splice(index + 1, reviewers.length, reviewers[index + 1] ?? model);
+            continue;
+          }
+        }
+      }
       const candidate = quotes && claims
         ? resolvePassageGrounding(indexedPassageGroundingSchema.parse(object), claims, quotes)
         : review;
-      grounding = validateSourceGrounding(context, output, candidate);
+      const verified = validateSourceGrounding(context, output, candidate);
+      if (disputed && disputed.some(text => !verified.citations.some(citation => citation.claim === text))) {
+        throw new CourseSourceError(409, "No se pudo justificar cada afirmación observada.", "UNSUPPORTED_OUTPUT");
+      }
+      grounding = verified;
       break;
     } catch (error) {
       if (error instanceof CourseSourceError) {
@@ -396,6 +416,9 @@ async function reviewCourseGeneration(
           "revision_contenido_rechazada", sourceGroundingFailure(error),
           { artifactId: context.artifactId, stage: context.stage, model, sourceCount: context.sources.length },
         );
+        if (disputed && error.groundingReason) {
+          throw new CourseSourceError(409, "La revisión documental requiere corregir el contenido.", "UNSUPPORTED_OUTPUT");
+        }
         if (!citationFailure && error.groundingReason && error.groundingReason !== "UNSUPPORTED_OUTPUT") {
           citationFailure = error.groundingReason;
           if (deadlineMs - Date.now() < 1000) throw error;
@@ -421,6 +444,7 @@ async function reviewCourseGeneration(
       });
     }
   }
+  if (!grounding && disputed) throw new CourseSourceError(409, "Se conserva el rechazo documental inicial.", "UNSUPPORTED_OUTPUT");
   if (!grounding)
     throw new CourseSourceError(
       503,

@@ -234,6 +234,8 @@ export function MaterialsStatsGrid({ lessons }: { lessons: MaterialLesson[] }) {
 }
 
 interface MaterialsRecoveryPanelProps {
+  onExtend?: () => Promise<void>;
+  role?: string | null;
   lessons: MaterialLesson[];
   notes?: string;
   isStarting: boolean;
@@ -241,11 +243,12 @@ interface MaterialsRecoveryPanelProps {
 }
 
 export function MaterialsRecoveryPanel({
-  lessons, notes,
+  lessons, notes, onExtend, role,
   isStarting,
   onResume,
 }: MaterialsRecoveryPanelProps) {
   const pending = lessons.filter(lesson => ["NEEDS_FIX", "PENDING", "BLOCKED", "GENERATING"].includes(lesson.state));
+  const exhausted = pending.filter(item => ["NEEDS_FIX", "BLOCKED"].includes(item.state) && item.iteration_count === 5 && item.max_iterations === 5).length;
   const available = pending.filter(lesson => lesson.iteration_count < lesson.max_iterations).length;
   return (
     <div role="status" className="p-4 space-y-3 bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800 rounded-lg">
@@ -257,6 +260,13 @@ export function MaterialsRecoveryPanel({
         {lessons.length ? `Se pueden reanudar ${available} de ${pending.length} lecciones pendientes de generación o corrección. Se conservan los componentes válidos.` : "Reanuda la generación para preparar las lecciones."}
         {pending.length > available && " Algunas lecciones agotaron sus intentos. Revisa los errores de esas lecciones antes de continuar."}
       </p>
+      {exhausted > 0 && onExtend && REVIEWER_ROLE_SET.has(role || "") && <div className="space-y-2">
+        <p className="text-sm">Puedes habilitar dos intentos adicionales por lección una sola vez. Se conserva el historial. La generación se inicia por separado y consume IA.</p>
+        <button type="button" disabled={isStarting} onClick={onExtend}
+          className="rounded-lg border border-current px-4 py-2 text-sm font-medium">
+          Habilitar 2 intentos más en {exhausted} {exhausted === 1 ? "lección" : "lecciones"}
+        </button>
+      </div>}
       <button
         onClick={onResume}
         disabled={isStarting || (lessons.length > 0 && !available)}

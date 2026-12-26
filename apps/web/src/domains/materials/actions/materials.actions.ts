@@ -117,6 +117,27 @@ export async function getArtifactComponentsSnapshotAction(artifactId: string) {
   });
 }
 
+/** Ampliación única y explícita. Conserva las iteraciones y no despacha generación. */
+export async function extendExhaustedMaterialsAction(materialsId: string, version: number) {
+  return withMaterialsActionBoundary("No se pudieron recuperar los intentos", async () => {
+    const context = await getAuthorizedMaterialsReviewerContext(materialsId);
+    if (!context.ok) return context.errorResult;
+    const stale = () => createMaterialsActionError("El estado cambió o no hay intentos recuperables. Actualiza los materiales.");
+    if (context.materials.state !== "PHASE3_NEEDS_FIX" || context.materials.version !== version) return stale();
+    const snapshot = await fetchMaterialsSnapshot(context.admin, context.artifactId);
+    if (snapshot.error || snapshot.materials?.id !== materialsId || snapshot.materials.version !== version
+      || snapshot.materials.state !== "PHASE3_NEEDS_FIX") return stale();
+    const ids = snapshot.lessons.filter(lesson => ["NEEDS_FIX", "BLOCKED"].includes(lesson.state)
+      && lesson.iteration_count === 5 && lesson.max_iterations === 5).map(lesson => lesson.id);
+    if (!ids.length) return stale();
+    const result = await context.admin.from("material_lessons").update({ max_iterations: 7 })
+      .eq("materials_id", materialsId).in("id", ids).in("state", ["NEEDS_FIX", "BLOCKED"])
+      .eq("iteration_count", 5).eq("max_iterations", 5).select("id");
+    if (result.error || !result.data?.length) return stale();
+    return { success: true as const, count: result.data.length };
+  });
+}
+
 export async function startMaterialsGenerationAction(artifactId: string) {
   return withMaterialsActionBoundary("Unhandled start generation error", async () => {
     const context = await getAuthorizedArtifactMaterialsContext(artifactId);

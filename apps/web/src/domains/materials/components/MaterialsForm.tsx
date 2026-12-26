@@ -262,6 +262,8 @@ export function MaterialsContent({
           notes={materials.qa_decision?.notes}
           isStarting={isStartingGeneration}
           onResume={startGeneration}
+          onExtend={controller.extendExhausted}
+          role={profile?.platform_role}
         />
       )}
 

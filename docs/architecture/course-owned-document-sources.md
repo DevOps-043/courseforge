@@ -308,3 +308,9 @@ La revisión de materiales puede proponer hasta seis sustituciones literales. Hu
 Los fragmentos idénticos se envían una vez por sesión con sus vínculos de lección. Al reintentar una sesión desde una ejecución detenida, se consumen únicamente los reintentos solicitados. Los rechazos documentales nuevos permiten reintento manual sujeto al límite de la unidad.
 
 Las propuestas de Hub pueden ajustar respuestas esperadas, retroalimentación y errores críticos de los instrumentos. Se mantiene el evento que mide el indicador documental. La corrección rechaza los puntos y consignas modificados que incluyan una respuesta reservada completa, tanto de la versión original como de la propuesta.
+
+## Recuperación de materiales agotados
+
+En Materiales, una objeción localizada permite una segunda revisión si quedan al menos 15 segundos. Se exige respaldo literal verificable para cada observación y aprobación de la salida completa. La revisión puede consumir IA adicional.
+
+En Academy un revisor puede ampliar una vez de cinco a siete el límite de las lecciones agotadas que necesitan corrección o están bloqueadas. Se conserva el contador. Reanudar es una acción separada con consumo de IA. En Hub el revisor puede cerrar una ejecución fallida vigente e iniciar otra para pendientes. Si falla la reserva después del cierre, actualizar el estado y generar desde la revisión vigente. Los materiales confirmados vigentes se conservan.

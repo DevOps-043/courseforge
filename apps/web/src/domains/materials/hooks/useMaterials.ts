@@ -15,6 +15,7 @@ interface UseMaterialsReturn {
   error: string | null;
   actionError: string | null;
   startGeneration: () => Promise<void>;
+  extendExhausted: () => Promise<void>;
   runFixIteration: (lessonId: string, fixInstructions: string, componentTypes?: string[]) => Promise<void>;
   validateLesson: (lessonId: string) => Promise<void>;
   markLessonForFix: (lessonId: string) => Promise<void>;
@@ -132,6 +133,19 @@ export function useMaterials(artifactId: string): UseMaterialsReturn {
       setIsStartingGeneration(false);
     }
   }, [artifactId, loadMaterials]);
+
+  const extendExhausted = useCallback(async () => {
+    if (!materials || isStartingGeneration) return;
+    setIsStartingGeneration(true);
+    setActionError(null);
+    try {
+      const result = await materialsService.extendExhausted(materials.id, materials.version);
+      if (!result.success) setActionError(result.error);
+      await loadMaterials();
+    } catch {
+      setActionError("No se pudo confirmar la recuperación de intentos. Actualiza el estado.");
+    } finally { setIsStartingGeneration(false); }
+  }, [materials, isStartingGeneration, loadMaterials]);
 
   const runFixIteration = useCallback(
     async (lessonId: string, fixInstructions: string, componentTypes?: string[]) => {
@@ -296,6 +310,7 @@ export function useMaterials(artifactId: string): UseMaterialsReturn {
     error,
     actionError,
     startGeneration,
+    extendExhausted,
     runFixIteration,
     validateLesson,
     markLessonForFix,
