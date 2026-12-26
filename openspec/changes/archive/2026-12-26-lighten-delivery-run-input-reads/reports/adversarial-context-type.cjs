@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const { resolve } = require('node:path');
 const ts = require('typescript');
-const raiz = resolve(__dirname, '../../../..');
+const raiz = resolve(__dirname, '../../../../..');
 const base = resolve(raiz, 'apps/web');
 const config = ts.readConfigFile(resolve(base, 'tsconfig.course-delivery-test.json'), ts.sys.readFile);
 assert.equal(config.error, undefined);

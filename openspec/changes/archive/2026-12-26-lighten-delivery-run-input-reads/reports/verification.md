@@ -615,3 +615,18 @@ aviso LF/CRLF de la guía operativa. Todas las comprobaciones solicitadas para
 esta corrección terminaron con salida 0. Los registros anteriores con salida 1
 se conservan como evidencia histórica de RA-01, ahora resuelto. El trabajo se
 detiene para revisión: 4.5 sigue pendiente, sin archivo, commit ni push.
+
+## Archivo (2026-12-26)
+
+El cambio se integró en `main` con el commit `00f02240` y se archivó con
+`openspec archive lighten-delivery-run-input-reads --yes`. La CLI añadió el
+requisito «El job comprueba entradas por unidad sin lecturas innecesarias» a
+`openspec/specs/synchronous-hybrid-authoring/spec.md`; se eliminó la línea en
+blanco final que dejó la CLI.
+
+Al moverse a `archive/`, las sondas quedaron un nivel más abajo: se corrigió su
+raíz relativa de `'../../../..'` a `'../../../../..'` en los tres scripts. Tras
+`npm run test:course-delivery` (317/317, salida 0), las tres sondas salen 0:
+`adversarial-context-type.cjs`, `adversarial-input-reads.cjs` y
+`measure-input-reads.cjs`. Validación posterior: `openspec:validate` y
+`docs:check` con salida 0; `git diff --check` con salida 0. Sin push.

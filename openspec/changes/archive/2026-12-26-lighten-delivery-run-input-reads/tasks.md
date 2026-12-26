@@ -36,4 +36,4 @@
   desfasado, aislamiento por organización y detección de cambios a mitad de ejecución.
   Ejecutada; RA-01 de prioridad baja corregido por decisión del supervisor, con evidencia
   en `reports/verification.md`.
-- [ ] 4.5 Archivar el cambio después de integrarlo en la rama objetivo.
+- [x] 4.5 Archivar el cambio después de integrarlo en la rama objetivo.
