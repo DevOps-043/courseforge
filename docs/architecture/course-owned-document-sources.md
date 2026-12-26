@@ -306,3 +306,5 @@ Academy distingue las lecciones sin validar de las que requieren corrección. Re
 La revisión de materiales puede proponer hasta seis sustituciones literales. Hub comprueba las rutas, la coincidencia única y el formato antes de volver a auditar la sesión. Si el ajuste directo no es aplicable, se conserva la corrección por generación dentro del presupuesto disponible. Academy usa fragmentos coincidentes para orientar la regeneración del componente. Las propuestas nunca sustituyen a las citas ni al recibo de revisión.
 
 Los fragmentos idénticos se envían una vez por sesión con sus vínculos de lección. Al reintentar una sesión desde una ejecución detenida, se consumen únicamente los reintentos solicitados. Los rechazos documentales nuevos permiten reintento manual sujeto al límite de la unidad.
+
+Las propuestas de Hub pueden ajustar respuestas esperadas, retroalimentación y errores críticos de los instrumentos. Se mantiene el evento que mide el indicador documental. La corrección rechaza los puntos y consignas modificados que incluyan una respuesta reservada completa, tanto de la versión original como de la propuesta.

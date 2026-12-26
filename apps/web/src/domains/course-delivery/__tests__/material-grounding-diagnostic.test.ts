@@ -37,3 +37,17 @@ test("las propuestas de revisión no pueden modificar referencias ni campos ambi
   material.slides[0].notes += change.original;
   assert.equal(repairSessionText(material, [change]), null);
 });
+
+test("corrige juntos el evento de la métrica y los instrumentos sin divulgar las respuestas", () => {
+  const { material } = documentFixture();
+  material.slides[0].points = ["Casos con primer contacto en el plazo"];
+  const point = { path: "slides[0].points[0]", original: "primer contacto", replacement: "seguimiento" };
+  const answer = { path: "documents.instruments[0].expectedAnswer", original: "RESPUESTA_RESERVADA", replacement: "Calcular el porcentaje con seguimiento" };
+  const updated = repairSessionText(material, [point, answer]);
+  assert.equal(updated?.slides[0].points[0], "Casos con seguimiento en el plazo");
+  assert.equal(updated?.documents?.instruments[0].expectedAnswer, answer.replacement);
+  assert.deepEqual(updated?.documents?.instruments[0].participantCriteria, material.documents?.instruments[0].participantCriteria);
+  assert.equal(repairSessionText(material, [{ ...point, replacement: answer.original }]), null);
+  assert.equal(repairSessionText(material, [{ ...point, replacement: answer.replacement }, answer]), null);
+  assert.equal(repairSessionText(material, [{ ...answer, path: "documents.instruments[0].sourceRefs[0]" }]), null);
+});

@@ -52,7 +52,7 @@ export class SessionMaterialGroundingError extends CourseSourceError {
 // Nunca aplicar rutas arbitrarias, cambiar enlaces ni modificar el borrador recibido.
 export function repairSessionText<T extends SessionMaterials>(material: T, proposals: MaterialRepair[]): T | null {
   const updated = structuredClone(material);
-  const allowed = /^(?:documents\.(?:jobAid|followUp|absence)\.content|slides\[\d+\]\.(?:notes|points\[\d+\])|activities\[\d+\]\.(?:answer|instructions)|quizzes\[\d+\]\.explanation|concepts\[\d+\]\.(?:explanation|example)|preparation\.(?:understand|explain|conduct|deepen|expand))$/;
+  const allowed = /^(?:documents\.instruments\[\d+\]\.(?:expectedAnswer|feedback|criticalErrors\[\d+\])|documents\.(?:jobAid|followUp|absence)\.content|slides\[\d+\]\.(?:notes|points\[\d+\])|activities\[\d+\]\.(?:answer|instructions)|quizzes\[\d+\]\.explanation|concepts\[\d+\]\.(?:explanation|example)|preparation\.(?:understand|explain|conduct|deepen|expand))$/;
   for (const { path, original, replacement } of proposals) {
     if (!allowed.test(path) || !original.trim() || !replacement.trim() || original === replacement || /[<>]|https?:\/\//i.test(original + replacement)) return null;
     const parts = path.replace(/\[(\d+)\]/g, ".$1").split(".");
@@ -66,7 +66,19 @@ export function repairSessionText<T extends SessionMaterials>(material: T, propo
     const record = parent as Record<string, unknown>;
     const current = record[key];
     if (typeof current !== "string" || current.split(original).length !== 2) return null;
-    record[key] = current.replace(original, () => replacement);
+    const corrected = current.replace(original, () => replacement);
+    record[key] = corrected;
   }
+  const reserved = [material, updated].flatMap(session => [
+    ...session.activities.map(item => item.answer),
+    ...(session.documents?.instruments ?? []).map(item => item.expectedAnswer),
+  ]).map(text => text.trim().toLowerCase()).filter(Boolean);
+  const publicText = (session: T) => [
+    ...session.slides.flatMap(slide => slide.points),
+    ...session.activities.map(activity => activity.instructions),
+  ];
+  const before = publicText(material);
+  if (publicText(updated).some((text, index) => text !== before[index]
+    && reserved.some(answer => text.toLowerCase().includes(answer)))) return null;
   return proposals.length ? updated : null;
 }
