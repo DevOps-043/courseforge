@@ -504,6 +504,18 @@ de una persona familiarizada con el dominio, sin tiempos de aprobación/desplieg
   AGENDA y la ventana sistemática de 1–2 semanas siguen pendientes; no se cambia
   el estado a «verificado en ambiente» ni el límite.
   [Muestra y percentiles](../../openspec/changes/audit-technical-debt-2026-11/reports/hybrid-prompt-environment-2026-12-21.md).
+- **Reducción local del prompt:** se eliminó `outputContract` del texto en las tres
+  operaciones; el esquema sigue llegando por salida estructurada. PLAN y MATERIALS
+  envían solo el temario relevante, un esquema compacto de toda la agenda y los
+  objetivos adyacentes. Las fuentes conservan selección, agrupación y campos, y
+  siguen dominando el tamaño. La evidencia antes/después es **sintética**
+  (120 lecciones, 24 sesiones); no estima la reducción en cursos reales. La
+  referencia real sigue siendo la muestra anterior de TD-33; el 10–15 % de ahorro
+  es una estimación sobre esos dos eventos, no una medición del cambio desplegado.
+  El estado permanece **en curso** y el presupuesto de **400 000** caracteres
+  sigue provisional, sin calibración ni nueva medición en ambiente. Quedan el
+  piloto pedagógico y la ventana representativa antes de cerrar la deuda.
+  [Verificación local](../../openspec/changes/trim-delivery-unit-prompt/reports/verification.md).
 - **Aceptación original:** medir caracteres o tokens por operación con fixtures,
   fijar un presupuesto por modelo, recortar fuentes con criterio explícito y rechazar
   con mensaje accionable antes de llamar al proveedor; registrar el tamaño en el log

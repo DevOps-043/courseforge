@@ -105,6 +105,12 @@ Los prompts admiten organización/global/default versionado y se muestran en el 
 
 La ejecución fija texto, versión, origen, modelo, parámetros, hash y contexto. Reintentos conservan esa instantánea. Editar Configuración afecta a nuevas ejecuciones, sin regenerar contenido aprobado. Se registra el modelo realmente utilizado y uso de IA mediante la instrumentación existente.
 
+El contrato de salida se envía una sola vez mediante el esquema estructurado del proveedor, sin `outputContract` en el texto del prompt. AGENDA conserva el temario y la agenda previa completos. PLAN recibe las lecciones cubiertas y todas las vinculables según `planRequirements.allowedLinks`; MATERIALS recibe las cubiertas, las de `nexusLinks` y la de `quizLessonId` del plan aprobado. El orden sigue siendo el del temario.
+
+En PLAN y MATERIALS, el desglose de `prompt_medido` sustituye `context.agenda` por `context.agendaOutline` (todas las sesiones con `id`, `title` y `minutes`) y `context.adjacentSessions` (título y objetivos de la anterior y la siguiente, cuando existen). Se mantiene `context.curriculum`, ahora acotado a esas lecciones. `outputContract` desaparece del desglose en las tres operaciones. El evento conserva `characters`, `sections` y `limit`, sin contenido.
+
+La selección, agrupación y campos de `context.sources` permanecen intactos. Las validaciones posteriores y las huellas siguen usando el temario y la agenda completos. El presupuesto de 400 000 caracteres sigue provisional; las mediciones sintéticas no lo calibran ni acreditan calidad en ambiente. La comparación de repetición entre sesiones, vínculos y rechazos requiere un piloto autorizado. [Evidencia local y límites](../../openspec/changes/trim-delivery-unit-prompt/reports/verification.md).
+
 ## Activación controlada
 
 1. El [plan de activación de Engine](../../openspec/changes/complete-live-preparation-delivery/reports/engine-activation-plan.md) registra la aprobación de emsjctbdevufloxntjll. La migración se ejecutó manualmente; el catálogo y permisos esperados constan en el postflight aportado. Comprobar/reconciliar el historial antes de db push y no repetir el archivo de creación. El guard de versiones no aplica SQL ni verifica el historial remoto.
