@@ -61,6 +61,7 @@ export class DocumentaryBaseBatchError extends CourseSourceError {
 
 export function sourcePersistenceError(error: { message: string; code?: string }): never {
   if (error.code === "PGRST202" && /(?:all_course_source_materials|course_source_all_material_context)/.test(error.message)) throw new CourseSourceError(503, "Falta aplicar la migración 20261120010000_all_validated_material_sources.sql en Architect antes de usar el conjunto completo de fuentes.");
+  if (error.code === "PGRST202" && error.message.includes("read_course_source_syllabus_evidence")) throw new CourseSourceError(503, "Falta aplicar la migración 20261228130000_syllabus_documentary_evidence.sql antes de generar Temario con fuentes documentales.");
   if (error.message.includes("SOURCE_SET_INCOMPLETE")) throw new CourseSourceError(409, "Faltan fuentes válidas con contenido para una o más lecciones. Completa la búsqueda o procesa documentos.");
   if (error.message.includes("SOURCE_GENERATION_RUNNING")) throw new CourseSourceError(409, "La búsqueda sigue en curso. Espera a que termine antes de continuar a Materiales.");
   if (error.message.includes("SOURCE_PLAN_REQUIRED")) throw new CourseSourceError(409, "Aprueba el plan vigente antes de continuar a Materiales.");

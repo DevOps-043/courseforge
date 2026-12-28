@@ -3,9 +3,11 @@ import { createOperationalLogger } from "../../lib/server/operational-logger";
 import type { DocumentaryBatchCounts } from "./course-source-base-progress";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { generateObject } from "ai";
+import { z } from "zod";
 import {
   BASE_BATCH_LIMITS,
   baseBatchFindingsSchema,
+  evidenceFromFindings,
   planBaseBatches,
   readBaseBatches,
 } from "./course-source-base-batches";
@@ -150,10 +152,19 @@ export async function prepareCourseGeneration(
     locator: fragment.locator,
   }));
   const canonicalLesson = lessonId?.replace(/-G\d+$/i, "") || null;
-  const useBaseBatches = stage === "BASE" && baseBatch && sources.reduce(
+  const exceedsDirectContext = sources.reduce(
     (length, source) => length + source.text.length, 0,
   ) > SOURCE_GENERATION_LIMITS.structureCharacters;
-  if (!useBaseBatches) checkGenerationBudget(sources);
+  const useBaseBatches = stage === "BASE" && baseBatch && exceedsDirectContext;
+  // Temario con fuentes largas usa las citas verificadas por la lectura completa de Base.
+  // Las citas se revalidan contra el texto vigente antes de registrar el snapshot.
+  const baseEvidence = stage === "SYLLABUS" && exceedsDirectContext
+    ? evidenceFromFindings(
+      new Map(sources.map(item => [item.id, item])),
+      await readSyllabusBaseEvidence(admin, artifactId, settings.organization_id, settings.revision),
+    )
+    : null;
+  if (!useBaseBatches && !baseEvidence) checkGenerationBudget(sources);
   const { data: snapshotId, error: snapshotError } = await admin.rpc(
     "snapshot_course_source_generation",
     {
@@ -184,6 +195,11 @@ export async function prepareCourseGeneration(
     sources,
     ...(syllabusVersion !== undefined ? { syllabusVersion } : {}),
   };
+  if (baseEvidence) {
+    context.sources = baseEvidence;
+    await assertCourseGenerationCurrent(admin, context);
+    return context;
+  }
   if (useBaseBatches) {
     const { purpose, model, deadline } = baseBatch;
     const durable = baseBatch.revision !== undefined;
@@ -270,6 +286,50 @@ export async function prepareCourseGeneration(
   }
   return context;
 }
+// Se construye al usarse: algunos consumidores sustituyen el módulo de lotes.
+const syllabusEvidenceSchema = () => z.object({
+  revision: z.number().int().nonnegative(),
+  units: z.number().nonnegative(),
+  fragments: z.number().int().nonnegative(),
+  findings: z.array(baseBatchFindingsSchema.shape.findings).nullable(),
+});
+
+export const SYLLABUS_BASE_EVIDENCE_REQUIRED =
+  "Los documentos superan el contexto directo de Temario y no hay una lectura completa de Base para la revisión vigente. Genera o regenera Base y vuelve a intentar.";
+
+async function readSyllabusEvidence(admin: SupabaseClient, artifactId: string, organizationId: string) {
+  const { data, error } = await admin.rpc("read_course_source_syllabus_evidence", {
+    p_artifact: artifactId, p_organization: organizationId,
+  });
+  if (error) sourcePersistenceError(error);
+  const parsed = syllabusEvidenceSchema().safeParse(data);
+  if (!parsed.success) throw new CourseSourceError(409, "No se pudo comprobar la evidencia documental del Temario. Actualiza el curso y vuelve a intentar.");
+  return parsed.data;
+}
+
+async function readSyllabusBaseEvidence(admin: SupabaseClient, artifactId: string, organizationId: string, revision: number) {
+  const evidence = await readSyllabusEvidence(admin, artifactId, organizationId);
+  if (evidence.revision !== revision)
+    throw new CourseSourceError(409, "Las fuentes cambiaron durante la preparación del Temario. Actualiza el curso y vuelve a generar.");
+  if (!evidence.findings) throw new CourseSourceError(409, SYLLABUS_BASE_EVIDENCE_REQUIRED);
+  return evidence.findings;
+}
+
+/**
+ * Comprobación previa sin leer texto: evita reservar una iteración de Temario
+ * que fallaría de forma determinista. El llamante debe haber autorizado el curso.
+ */
+export async function assertSyllabusSourcesReady(admin: SupabaseClient, artifactId: string) {
+  const settings = await readCourseSourcePolicy(admin, artifactId);
+  if (!settings || settings.policy === "WEB_ONLY") return;
+  if (!settings.policy) throw new CourseSourceError(409, "Elige la política de fuentes del curso antes de generar.");
+  const evidence = await readSyllabusEvidence(admin, artifactId, settings.organization_id);
+  if (!evidence.fragments) throw new CourseSourceError(409, "Faltan fuentes con texto extraído suficiente para generar.");
+  if (evidence.fragments > 1000) throw new CourseSourceError(413, "Demasiados fragmentos para generar. Divide el alcance del curso.");
+  if (evidence.units > SOURCE_GENERATION_LIMITS.structureCharacters && !evidence.findings)
+    throw new CourseSourceError(409, SYLLABUS_BASE_EVIDENCE_REQUIRED);
+}
+
 function executionIdentifier(artifactId: string, stage: string, key: string) {
   const hash = sourceTextHash(`${artifactId}:${stage}:${key}`);
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-${hash.slice(12, 16)}-${hash.slice(16, 20)}-${hash.slice(20, 32)}`;

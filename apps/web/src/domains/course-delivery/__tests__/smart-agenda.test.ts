@@ -22,7 +22,7 @@ test("la transferencia de agenda excluye evidencias, referencias y datos reserva
     version: 1, sessions: [{ id, title: session.title, minutes: 80, description: "Comparar" }],
   });
 });
-test("LIA construye el recorrido de estudio antes de la clase y conserva bloqueos", () => {
+test("SofLIA construye el recorrido de estudio antes de la clase y conserva bloqueos", () => {
   const doc = emptyDeliveryDocument();
   doc.config.mode = "HYBRID";
   Object.assign(doc, buildSmartAgenda(doc, lessons, 1, { sessions: [session] }, [], newId));
@@ -32,7 +32,7 @@ test("LIA construye el recorrido de estudio antes de la clase y conserva bloqueo
   assert.deepEqual(result.agenda, doc.agenda);
   assert.deepEqual(result.hybridRoute, doc.hybridRoute);
 });
-test("LIA rechaza referencias externas, cobertura incompleta y cantidades incorrectas", () => {
+test("SofLIA rechaza referencias externas, cobertura incompleta y cantidades incorrectas", () => {
   const doc = emptyDeliveryDocument();
   assert.throws(() => buildSmartAgenda(doc, lessons, 2, { sessions: [session] }, [], newId), /cantidad/);
   assert.throws(() => buildSmartAgenda(doc, lessons, 1, { sessions: [{ ...session, coverage: [

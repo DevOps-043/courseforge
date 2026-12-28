@@ -10,11 +10,11 @@ interface AppBranding {
 }
 
 export const APP_CONFIG: AppBranding = Object.freeze({
-  name: "SofLIA Architect",
+  name: "SofLIA CourseForge",
   shortName: "SofLIA",
   description: "Plataforma educativa con IA",
   logo: Object.freeze({ src: "/Logo.png" }),
   iconSrc: "/icon.png",
   supportEmail: "support@soflia.ai",
-  assistant: Object.freeze({ name: "Lia", displayName: "SofLIA" }),
+  assistant: Object.freeze({ name: "SofLIA", displayName: "SofLIA" }),
 });

@@ -6,9 +6,9 @@ La funcionalidad exige habilitación explícita. La [evidencia de ejecución](..
 
 El [análisis](../architecture/synchronous-hybrid-course-flow-analysis.md) conserva la intención y el [plan](../architecture/synchronous-hybrid-course-implementation-plan.md) las entregas. Este documento describe los contratos implementados y sus límites.
 
-## Agenda completa con LIA
+## Agenda completa con SofLIA
 
-En Temario, con la modalidad guardada y el temario aprobado, elige **Generar agenda completa con LIA**. La ejecución AGENDA utiliza el modelo y el prompt de la organización. Si hay una distribución guardada, protege las sesiones que desees mantener antes de confirmar la regeneración. Los cambios locales deben guardarse o descartarse primero. La alternativa sin IA conserva la propuesta local.
+En Temario, con la modalidad guardada y el temario aprobado, elige **Generar agenda completa con SofLIA**. La ejecución AGENDA utiliza el modelo y el prompt de la organización. Si hay una distribución guardada, protege las sesiones que desees mantener antes de confirmar la regeneración. Los cambios locales deben guardarse o descartarse primero. La alternativa sin IA conserva la propuesta local.
 
 La generación comprueba cobertura principal, referencias, cantidad, duración configurada y títulos aptos para In Live. En híbridos se construye el estudio previo desde la cobertura o se conserva el recorrido guardado. Una salida inválida no sustituye el documento. La generación correcta guarda la distribución, deja planes y materiales pendientes de revisión y no reserva aulas.
 

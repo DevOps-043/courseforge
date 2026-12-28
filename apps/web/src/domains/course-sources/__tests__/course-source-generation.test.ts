@@ -5,7 +5,7 @@ import { load } from "../../../app/login/__tests__/source-test-loader";
 import * as generation from "../course-source-generation";
 import * as baseBatches from "../course-source-base-batches";
 import * as materialSet from "../course-source-material-set";
-import { CourseSourceError, sourceGroundingFailure } from "../course-source-error";
+import { CourseSourceError, sourceGroundingFailure, sourcePersistenceError } from "../course-source-error";
 import { createOperationalLogger } from "../../../lib/server/operational-logger";
 import * as syllabusGeneration from "../../syllabus/lib/syllabus-generation";
 import * as syllabusDuration from "../../syllabus/lib/lesson-duration-estimator";
@@ -233,7 +233,7 @@ test("el presupuesto rechaza excesos y conserva evidencia posterior a 12000 cara
   assert.throws(() => generation.checkGenerationBudget([]), /Faltan/);
 });
 
-function fixture(policy: string | null = "DOCUMENTS_ONLY", approved = true, longSources: generation.GenerationSource[] = [], providerFailure?: Error, auditorOutput: unknown = grounding) {
+function fixture(policy: string | null = "DOCUMENTS_ONLY", approved = true, longSources: generation.GenerationSource[] = [], providerFailure?: Error, auditorOutput: unknown = grounding, syllabusEvidence: unknown = null) {
   const effects: { name: string; payload: Record<string, unknown> }[] = [];
   let modelCalls = 0;
   const service = load<{
@@ -242,6 +242,7 @@ function fixture(policy: string | null = "DOCUMENTS_ONLY", approved = true, long
     ) => Promise<generation.CourseGenerationContext | null>;
     attestCourseGeneration: (...args: unknown[]) => Promise<string | null>;
     attestAcademyPlanByModule: (...args: unknown[]) => Promise<{ lessons: unknown[]; sourceEvidenceId: string | null }>;
+    assertSyllabusSourcesReady: (...args: unknown[]) => Promise<void>;
   }>(
     "src/domains/course-sources/course-source-generation.service.ts",
     {
@@ -337,6 +338,8 @@ function fixture(policy: string | null = "DOCUMENTS_ONLY", approved = true, long
             ? "a".repeat(32)
             : name === "course_source_snapshot_current"
               ? true
+              : name === "read_course_source_syllabus_evidence"
+                ? syllabusEvidence
               : name === "read_course_source_base_batch_progress"
                 ? { status: "COMPLETE", findings: [[{ fragmentId: longSources.at(-1)!.id,
                   quote: "La última regla exige autorización.", finding: "Aplicar autorización" }]] }
@@ -753,4 +756,78 @@ test("Materiales exige respaldo individual en segunda revisión sin inventar rut
     else await assert.rejects(task, { groundingReason: "UNSUPPORTED_OUTPUT" });
     assert.equal(current.effects.filter(e => e.name === "attest_course_source_generation").length, mode === "completa" ? 1 : 0);
   }
+});
+
+const longSyllabusSources = () => Array.from({ length: 64 }, (_, index) => ({
+  ...source, id: id(index + 100), text: "La última regla exige autorización.".padEnd(2000, "a"),
+}));
+const syllabusFindings = (fragmentId: string, quote = "La última regla exige autorización.") =>
+  [[{ fragmentId, quote, finding: "Aplicar autorización" }]];
+
+test("Temario con fuentes largas usa las citas verificadas de Base y vincula el manifiesto completo", async () => {
+  const sources = longSyllabusSources();
+  const current = fixture("DOCUMENTS_ONLY", true, sources, undefined, grounding,
+    { revision: 4, units: 128_000, fragments: 64, findings: syllabusFindings(sources.at(-1)!.id) });
+  const context = await current.service.prepareCourseGeneration(current.database, id(4), "SYLLABUS", null, undefined, "syllabus:1");
+  assert.deepEqual(context!.sources.map(item => item.id), [sources.at(-1)!.id]);
+  assert.equal(context!.sources[0].text, "La última regla exige autorización.");
+  const snapshot = current.effects.find(effect => effect.name === "snapshot_course_source_generation");
+  assert.equal(snapshot?.payload.p_stage, "SYLLABUS");
+  assert.deepEqual(Array.from(snapshot!.payload.p_manifest as { id: string }[], item => item.id), sources.map(item => item.id));
+  assert.equal(current.effects.some(effect => effect.name === "create_course_source_batch_run"), false);
+  assert.ok(current.effects.some(effect => effect.name === "course_source_snapshot_current"));
+  assert.equal(current.calls(), 0);
+});
+
+test("Temario con fuentes largas rechaza sin evidencia completa, con revisión distinta o cita sin respaldo", async () => {
+  const sources = longSyllabusSources();
+  const cases: [unknown, RegExp][] = [
+    [{ revision: 4, units: 128_000, fragments: 64, findings: null }, /lectura completa de Base/],
+    [{ revision: 5, units: 128_000, fragments: 64, findings: syllabusFindings(sources[0].id) }, /fuentes cambiaron/],
+    [{ revision: 4, units: 128_000, fragments: 64, findings: syllabusFindings(sources[0].id, "Una cita que no aparece en el fragmento.") }, /perdió su respaldo/],
+    [{ revision: "4" }, /No se pudo comprobar la evidencia/],
+  ];
+  for (const [evidence, message] of cases) {
+    const current = fixture("DOCUMENTS_ONLY", true, sources, undefined, grounding, evidence);
+    await assert.rejects(
+      current.service.prepareCourseGeneration(current.database, id(4), "SYLLABUS", null, undefined, "syllabus:1"),
+      (error: unknown) => error instanceof CourseSourceError && error.status === 409 && message.test(error.message),
+    );
+    assert.equal(current.effects.some(effect => effect.name === "snapshot_course_source_generation"), false);
+  }
+});
+
+test("Temario con fuentes cortas conserva el contexto directo sin consultar la evidencia de Base", async () => {
+  const current = fixture();
+  const context = await current.service.prepareCourseGeneration(current.database, id(4), "SYLLABUS", null, undefined, "syllabus:1");
+  assert.equal(context!.sources.length, 2);
+  assert.equal(current.effects.some(effect => effect.name === "read_course_source_syllabus_evidence"), false);
+});
+
+test("la comprobación previa de Temario decide sin leer texto y omite el flujo web", async () => {
+  const web = fixture("WEB_ONLY");
+  await web.service.assertSyllabusSourcesReady(web.database, id(4));
+  assert.equal(web.effects.length, 0);
+  const cases: [unknown, number | null][] = [
+    [{ revision: 4, units: 90_000, fragments: 40, findings: null }, null],
+    [{ revision: 4, units: 128_000, fragments: 64, findings: [[]] }, null],
+    [{ revision: 4, units: 128_000, fragments: 64, findings: null }, 409],
+    [{ revision: 4, units: 0, fragments: 0, findings: null }, 409],
+    [{ revision: 4, units: 900_000, fragments: 1001, findings: [[]] }, 413],
+  ];
+  for (const [evidence, status] of cases) {
+    const current = fixture("DOCUMENTS_ONLY", true, [], undefined, grounding, evidence);
+    const check = current.service.assertSyllabusSourcesReady(current.database, id(4));
+    if (status === null) await check;
+    else await assert.rejects(check, (error: unknown) => error instanceof CourseSourceError && error.status === status);
+    assert.deepEqual(current.effects.map(effect => effect.name), ["read_course_source_syllabus_evidence"]);
+    assert.deepEqual({ ...current.effects[0].payload }, { p_artifact: id(4), p_organization: id(20) });
+  }
+});
+
+test("la RPC de evidencia de Temario ausente nombra la migración pendiente", () => {
+  assert.throws(
+    () => sourcePersistenceError({ code: "PGRST202", message: "Could not find the function public.read_course_source_syllabus_evidence" }),
+    (error: unknown) => error instanceof CourseSourceError && error.status === 503 && /20261228130000/.test(error.message),
+  );
 });

@@ -25,7 +25,7 @@ const routes = [
   ...["GET", "POST"].map(method => ({ file: "src/app/api/syllabus/imports/route.ts", method, body: { action: "start", artifactId: id, primaryDocumentId: id, supportDocumentIds: [], idempotencyKey: id } })),
   { file: "src/app/api/storage/signed-upload-url/route.ts", method: "POST", body: { bucket: "thumbnails", purpose: "thumbnail", filePath: "imagen.png" } },
 ];
-function fixture(file: string, stage: string, failure: unknown, review?: { allowed: boolean; from: () => unknown }) {
+function fixture(file: string, stage: string, failure: unknown, review?: { allowed: boolean; from: () => unknown }, overrides: Record<string, unknown> = {}) {
   let effects = 0;
   const downstream = () => { effects++; throw new Error("Efecto posterior no permitido"); };
   const fail = (point: string) => { if (stage === point) throw failure; };
@@ -59,6 +59,7 @@ function fixture(file: string, stage: string, failure: unknown, review?: { allow
     "@/domains/production/media-storage.config": { HYPERFRAMES_PRIVATE_SOURCE_BUCKET: "fuentes-privadas" },
     "@/domains/publication/thumbnail-upload-policy": load("src/domains/publication/thumbnail-upload-policy.ts"),
   });
+  Object.assign(dependencies, overrides);
   const handlers = load<Record<string, (request: Request) => Promise<Response>>>(file, dependencies);
   return { handlers, effects: () => effects };
 }
@@ -136,4 +137,32 @@ describe("rechazo del temario", () => {
       assert.equal(writes, expected === 200 ? 1 : 0);
     });
   }
+});
+
+describe("comprobación previa de fuentes del temario", () => {
+  it("rechaza fuentes largas sin evidencia de Base sin reservar una iteración", async () => {
+    class CourseSourceError extends Error { constructor(readonly status: number, message: string) { super(message); } }
+    let writes = 0;
+    const syllabus = { update: () => { writes++; return syllabus; }, insert: () => { writes++; return syllabus; } };
+    const iteration = load("src/domains/syllabus/lib/syllabus-iteration.ts");
+    const f = fixture("src/app/api/syllabus/route.ts", "review", null, { allowed: true, from: () => syllabus }, {
+      "@/domains/syllabus/services/syllabus-workflow-read": { readSyllabusWithOrigin: async () => ({ data: null, error: null }) },
+      "@/domains/syllabus/lib/syllabus-iteration": iteration,
+      "@/domains/course-sources/course-source-error": { CourseSourceError },
+      "@/domains/course-sources/course-source-generation.service": {
+        assertSyllabusSourcesReady: async () => { throw new CourseSourceError(409, "Genera o regenera Base y vuelve a intentar."); },
+        prepareCourseGeneration: async () => { throw new Error("No debe preparar contexto"); },
+      },
+    });
+    const response = await f.handlers.POST(new Request("https://example.invalid/api/syllabus", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ artifactId: id, ideaCentral: "Idea", objetivos: ["Objetivo"], route: "B_NO_SOURCE" }),
+    }));
+    assert.equal(response.status, 409);
+    const body = await response.json();
+    assert.equal(body.code, "CONFLICT");
+    assert.match(body.message ?? body.error ?? JSON.stringify(body), /regenera Base/);
+    assert.equal(writes, 0);
+    assert.equal(f.effects(), 0);
+  });
 });

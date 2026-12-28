@@ -1,4 +1,4 @@
-import { prepareCourseGeneration } from "@/domains/course-sources/course-source-generation.service";
+import { assertSyllabusSourcesReady, prepareCourseGeneration } from "@/domains/course-sources/course-source-generation.service";
 import { attestGeneratedSyllabus } from "@/domains/syllabus/lib/syllabus-documentary-recovery";
 import { attestEditedDocumentarySyllabus } from "@/domains/syllabus/services/syllabus-documentary-edit";
 import { readCourseSourcePolicy } from "@/domains/course-sources/course-source-review.service";
@@ -567,6 +567,9 @@ export async function POST(request: Request) {
       });
     }
 
+    // Un rechazo determinista de fuentes no debe consumir una iteración.
+    await assertSyllabusSourcesReady(admin, artifactId);
+
     reservedIteration = getNextSyllabusIteration(
       currentSyllabus?.iteration_count,
     );
@@ -857,6 +860,13 @@ export async function POST(request: Request) {
     }
     const unavailable = authorizationUnavailableResponse(error, requestId);
     if (unavailable) return unavailable;
+    if (error instanceof CourseSourceError) {
+      logger.warn("syllabus.sources_rejected", { artifactId: reservationArtifactId, status: error.status });
+      return apiErrorResponse({
+        code: error.status >= 500 ? API_ERROR_CODE.dependencyUnavailable : API_ERROR_CODE.conflict,
+        message: error.message, requestId, retryable: error.status >= 500, status: error.status,
+      });
+    }
     logger.error("syllabus.generation_failed", error);
     if (error instanceof SyllabusOutputValidationError) {
       return apiErrorResponse({

@@ -177,6 +177,7 @@ Proceso principal: `syllabus-generation-background.ts`
 - Genera modulos y lecciones.
 - Valida estructura y cobertura Bloom.
 - Selecciona ruta `A_WITH_SOURCE` o `B_NO_SOURCE`.
+- Con fuentes documentales de más de 120,000 unidades, usa las citas verificadas de la lectura completa de Base para la revisión vigente. Sin esa lectura, `POST /api/syllabus` responde 409 sin consumir iteración. Requiere la migración `20261228130000` (sin aplicación remota). Ver [Temario con fuentes largas](../../openspec/changes/syllabus-long-documentary-sources/design.md).
 - Estado esperado: `STEP_READY_FOR_QA`.
 
 ### Fase 3: PLAN INSTRUCCIONAL

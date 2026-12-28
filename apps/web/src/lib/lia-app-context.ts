@@ -1,5 +1,5 @@
 import { APP_CONFIG } from "../config/app";
-// Contexto de la aplicacion SofLIA - Engine para Lia AI Agent
+// Contexto de la aplicación para el asistente SofLIA.
 
 export const APP_CONTEXT = `
 # ${APP_CONFIG.name} - Mapa de la Aplicacion

@@ -1,0 +1,9 @@
+- [x] 1. Diagnosticar el bloqueo de Temario con fuentes largas y registrar la evidencia en design.md.
+- [x] 2. Migración aditiva: RPC `read_course_source_syllabus_evidence` y manifiesto completo de SYLLABUS en el snapshot.
+- [x] 3. Servicio: evidencia de Base revalidada antes del snapshot y `assertSyllabusSourcesReady`.
+- [x] 4. POST de `/api/syllabus`: comprobación previa a la reserva y mapeo de `CourseSourceError`.
+- [x] 5. Pruebas unitarias del servicio y de la ruta.
+- [x] 6. Documentación canónica y plan de fuentes largas.
+- [ ] 7. Aplicar la migración y desplegar (requiere autorización).
+- [ ] 8. Piloto con un conjunto documental de más de 120,000 unidades y Base completa.
+- [ ] 9. Cambio posterior: Plan instruccional con fuentes largas.

@@ -7,6 +7,16 @@ El sistema SHALL obtener la identidad de presentación de una configuración pú
 - **THEN** UI, metadata, prompts predeterminados y exportaciones nuevas utilizan el nombre configurado
 - **AND** el contenido histórico no se reescribe
 
+#### Scenario: Nombre SofLIA CourseForge
+- **WHEN** se carga la configuración pública del producto
+- **THEN** el nombre completo es `SofLIA CourseForge`, en sustitución de `SofLIA Architect`
+- **AND** el nombre corto sigue siendo `SofLIA`
+
+#### Scenario: Identidad del asistente en el flujo síncrono
+- **WHEN** se utiliza la agenda síncrona o el contexto predeterminado del asistente
+- **THEN** el asistente se identifica como `SofLIA`
+- **AND** las rutas e identificadores técnicos existentes se conservan
+
 ### Requirement: Compatibilidad técnica
 El sistema SHALL conservar identificadores de autenticación, proveedores, formatos, eventos y almacenamiento durante un cambio de marca.
 

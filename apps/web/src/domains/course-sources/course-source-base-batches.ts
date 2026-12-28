@@ -140,7 +140,8 @@ function pendingBatch(state: z.infer<typeof progressSchema>): never {
   throw new DocumentaryBasePendingError(`La lectura de las fuentes quedó pendiente.${progress} Los lotes confirmados se conservan.`);
 }
 
-function evidenceFromFindings(sources: ReadonlyMap<string, GenerationSource>, findings: Finding[][]) {
+/** Convierte hallazgos confirmados en extractos literales revalidados contra el texto vigente. */
+export function evidenceFromFindings(sources: ReadonlyMap<string, GenerationSource>, findings: Finding[][]) {
   const excerpts = new Map<string, Set<string>>();
   for (const finding of findings.flat()) {
     const source = sources.get(finding.fragmentId);

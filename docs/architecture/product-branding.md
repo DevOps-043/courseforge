@@ -1,6 +1,6 @@
 # Identidad global del producto
 
-Estado: identidad configurada como **SofLIA Architect** el 2026-10-28.
+Estado: identidad configurada como **SofLIA CourseForge** el 2026-12-28.
 
 ## Fuente de configuración
 
@@ -14,10 +14,10 @@ La identidad pública vive en [app.ts](../../apps/web/src/config/app.ts). Es un 
 | `logo.src` | Ruta pública del logo en login, registro, dashboard y sidebar |
 | `iconSrc` | Icono de pestaña declarado por metadata raíz |
 | `supportEmail` | Contacto y enlace de correo de la política de privacidad |
-| `assistant.name` | Identidad de Lia en el contexto predeterminado |
+| `assistant.name` | Identidad de SofLIA en el contexto predeterminado |
 | `assistant.displayName` | Identidad visible del asistente de edición y Bundle Agent |
 
-El nombre completo del producto es **SofLIA Architect** y el nombre corto sigue siendo **SofLIA**. Producto y asistente pueden cambiar de forma independiente. La plataforma externa SofLIA conserva sus textos de login, usuarios y publicación: es otra integración, no el nombre de esta aplicación. Logo, icono y contacto conservan sus recursos actuales hasta disponer de reemplazos aprobados.
+El nombre completo del producto es **SofLIA CourseForge** (anteriormente **SofLIA Architect**) y el nombre corto sigue siendo **SofLIA**. El asistente usa **SofLIA** tanto en su contexto predeterminado como en su presentación visible. Producto y asistente pueden cambiar de forma independiente. La plataforma externa SofLIA conserva sus textos de login, usuarios y publicación: es otra integración, no el nombre de esta aplicación. Logo, icono y contacto conservan sus recursos actuales hasta disponer de reemplazos aprobados.
 
 ## Procedimiento para cambiar la marca
 
