@@ -247,7 +247,7 @@ latencia en ambiente. La referencia real sigue siendo la muestra de TD-33 del
 2026-12-21: MATERIALS de 149078 caracteres y PLAN de 93109. El **10–15 %** previsto
 en la propuesta es una estimación sobre esos dos eventos, no una medición del
 cambio en cursos reales ni una extrapolación de la fixture. Véase la
-[muestra original](../../audit-technical-debt-2026-11/reports/hybrid-prompt-environment-2026-12-21.md).
+[muestra original](../../../audit-technical-debt-2026-11/reports/hybrid-prompt-environment-2026-12-21.md).
 
 | Total (caracteres) | Antes | Después | Reducción |
 | --- | ---: | ---: | ---: |
@@ -496,3 +496,26 @@ Tras escribir los informes finales se repitieron `docs:check` y
 **773 documentos**, también el informe de revisión nuevo. Logs locales:
 `.tmp/trim-delivery-final-docs-check-after-review.log` y
 `.tmp/trim-delivery-final-diff-check-after-review.log`.
+
+## Archivo (2026-12-28)
+
+El cambio se integró en `main` con el commit `ec77afef` y se archivó con
+`openspec archive trim-delivery-unit-prompt --yes`. La CLI añadió el requisito «El
+prompt de cada sesión envía solo el contexto que la sesión usa» a
+`openspec/specs/synchronous-hybrid-authoring/spec.md`; se eliminó la línea en
+blanco final que dejó la CLI.
+
+Antes del commit se quitó el espacio final de las líneas de contexto vacías de
+`checkpoint-2.diff` y del diff incluido en este informe, para que
+`git diff --check` pase. Esos diffs son ilustrativos; el diff aplicado está en el
+commit.
+
+Al moverse a `archive/`, `reports/reference-hashes.cjs` quedó un nivel más abajo:
+se corrigió su raíz relativa de `"../../../.."` a `"../../../../.."`. Sale 0 y
+reproduce las nueve huellas. El enlace del informe a la muestra de TD-33 se
+actualizó a la nueva profundidad. Validación posterior: `openspec:validate`,
+`docs:check` y `git diff --check` con salida 0. Sin push.
+
+Pendiente fuera de esta ejecución: el piloto pedagógico en un ambiente autorizado.
+Incluye revisar que, en materiales híbridos, los ids de lecciones asíncronas de
+`hybridRoute` sin título en `curriculum` no afectan a la salida.

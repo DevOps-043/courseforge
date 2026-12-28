@@ -28,4 +28,4 @@
   dominando y que el presupuesto sigue provisional.
 - [x] 3.4 Revisión adversarial: equivalencia de las secciones no tocadas, lecciones
   necesarias que falten, premisa del modo estricto y efecto en `AGENDA`.
-- [ ] 3.5 Archivar el cambio después de integrarlo en la rama objetivo.
+- [x] 3.5 Archivar el cambio después de integrarlo en la rama objetivo.

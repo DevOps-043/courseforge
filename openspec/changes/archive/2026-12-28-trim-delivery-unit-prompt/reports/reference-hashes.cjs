@@ -10,7 +10,7 @@ const { createHash } = require("node:crypto");
 const ts = require("typescript");
 const { z } = require("zod");
 
-const raiz = path.resolve(__dirname, "../../../..");
+const raiz = path.resolve(__dirname, "../../../../..");
 const referencia = "ec59c84d5632b0eb61fa884f479183455d8c4402";
 const rutaServicio = "apps/web/src/domains/course-delivery/services/delivery-generation.ts";
 const compilado = path.join(raiz, "apps/web/.tmp/course-delivery-tests/src/domains/course-delivery");
