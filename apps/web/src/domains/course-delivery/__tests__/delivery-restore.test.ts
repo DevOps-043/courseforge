@@ -87,6 +87,16 @@ test("deniega historial ajeno, revisión futura, temario cambiado y aprobaciones
   assert.equal(f.saved.length, 0);
 });
 
+test("una revisión no conservada explica la retención sin guardar y mantiene los filtros por curso y organización", async () => {
+  const f = fixture();
+  f.unavailable();
+  await assert.rejects(f.commands.previewDeliveryRestore(f.admin, f.workspace, 1), {
+    message: "La revisión no está disponible en este curso y organización. Solo se conservan las 20 revisiones más recientes y las que tienen plan y materiales aprobados.",
+  });
+  assert.deepEqual(f.filters, [["artifact_id", f.workspace.artifact_id], ["organization_id", f.workspace.organization_id], ["revision", 1]]);
+  assert.equal(f.saved.length, 0);
+});
+
 test("API exige revisor, rechaza una edición tardía y no proyecta respuestas privadas en la previsualización", async () => {
   const f = fixture(); let allowed = false; let restored = 0; let read = 0;
   const service = load<typeof import("../services/delivery-api")>("src/domains/course-delivery/services/delivery-api.ts", {

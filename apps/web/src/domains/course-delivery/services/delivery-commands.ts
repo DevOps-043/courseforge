@@ -28,7 +28,7 @@ export async function previewDeliveryRestore(admin: SupabaseClient, workspace: D
   const { data, error } = await admin.from("course_delivery_versions").select("document")
     .eq("artifact_id", workspace.artifact_id).eq("organization_id", workspace.organization_id)
     .eq("revision", sourceRevision).maybeSingle();
-  if (error || !data) throw new Error("La revisión no está disponible en este curso y organización.");
+  if (error || !data) throw new Error("La revisión no está disponible en este curso y organización. Solo se conservan las 20 revisiones más recientes y las que tienen plan y materiales aprobados.");
   const document = deliveryDocumentSchema.parse(data.document);
   const context = await readDeliveryContext(admin, workspace.artifact_id, workspace.organization_id);
   if (workspace.document.config.mode !== "HYBRID" || document.config.mode !== "HYBRID" ||

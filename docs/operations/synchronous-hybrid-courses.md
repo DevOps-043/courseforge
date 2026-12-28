@@ -74,7 +74,7 @@ B-rolls de sesión: Producción permite cargar MP4/WebM como apoyos opcionales, 
 
 Las tablas nuevas son course_delivery_workspaces, course_delivery_versions y course_delivery_runs. No se guardan sesiones como lecciones Nexus ficticias. El borrador es un agregado JSON validado y acotado por curso; las unidades del run conservan progreso por sesión. Un trigger conserva las revisiones anteriores antes de modificar el agregado.
 
-Las tablas privadas y RPCs solo permiten acceso del backend. Las funciones SQL de impartición (migración base, reintentos coordinados de materiales y respaldo documental) mantienen los privilegios del llamador mediante SECURITY INVOKER y search_path vacío. Las capacidades nuevas de modelos/prompts tienen políticas restrictivas que impiden editarlas directamente desde navegador mediante políticas históricas de settings, incluida la promoción de una fila legacy a una capacidad síncrona.
+Las tablas privadas y RPCs solo permiten acceso del backend. Las RPC SQL de impartición (guardado, reintentos coordinados de materiales y respaldo documental) mantienen los privilegios del llamador mediante SECURITY INVOKER y search_path vacío. El trigger de historial usa una función SECURITY DEFINER con search_path vacío, revocada para PUBLIC, anon y authenticated; no concede DELETE sobre el historial a los roles de aplicación. Las capacidades nuevas de modelos/prompts tienen políticas restrictivas que impiden editarlas directamente desde navegador mediante políticas históricas de settings, incluida la promoción de una fila legacy a una capacidad síncrona.
 
 ## Límites actuales
 
@@ -87,7 +87,32 @@ Las tablas privadas y RPCs solo permiten acceso del backend. Las funciones SQL d
 - Mientras una ejecución está en cola o en curso, el panel consulta cada 3 segundos `GET …/delivery?view=progress`, que solo devuelve la revisión y la ejecución más reciente, con la misma autorización por identidad, rol y organización. El snapshot completo se recarga cuando cambia la revisión, cambia la ejecución o esta termina, además de al recuperar el foco y en la consulta manual. `?progress=1` conserva la respuesta completa para clientes anteriores durante el despliegue; su retirada es un cambio posterior.
 - La suficiencia pedagógica de las fuentes requiere revisión humana; una referencia válida no acredita por sí sola exactitud semántica.
 
-La serialización es por curso y se limita a transacciones cortas; no hay locks durante llamadas a IA. No se promete carga masiva ni existe un benchmark de producción. El historial de revisiones puede crecer: no hay limpieza automática ni eliminación de revisiones aprobadas. Las ejecuciones `COMPLETED` y `CANCELLED` liberan su instantánea privada (`snapshot`, hasta 8 MiB) al terminar; conservan la fila, el estado, las unidades y el error. Las ejecuciones activas, en pausa o fallidas la conservan para reanudar y reintentar. La [migración de liberación](../../supabase/migrations/20261219120000_release_finished_delivery_run_snapshots.sql) se aplica manualmente y también libera las ejecuciones ya terminadas; su aplicación fue informada el 2026-12-19, con el postflight sugerido en el [reporte](../../openspec/changes/release-finished-delivery-snapshots/reports/verification.md); el espacio se reutiliza tras `VACUUM`.
+La serialización es por curso y se limita a transacciones cortas; no hay locks durante llamadas a IA. No se promete carga masiva ni existe un benchmark de producción. El historial conserva las veinte versiones más recientes por curso y todas las aprobadas; estas últimas pueden crecer sin límite. Las ejecuciones `COMPLETED` y `CANCELLED` liberan su instantánea privada (`snapshot`, hasta 8 MiB) al terminar; conservan la fila, el estado, las unidades y el error. Las ejecuciones activas, en pausa o fallidas la conservan para reanudar y reintentar. La [migración de liberación](../../supabase/migrations/20261219120000_release_finished_delivery_run_snapshots.sql) se aplica manualmente y también libera las ejecuciones ya terminadas; su aplicación fue informada el 2026-12-19, con el postflight sugerido en el [reporte](../../openspec/changes/release-finished-delivery-snapshots/reports/verification.md); el espacio se reutiliza tras `VACUUM`.
+
+## Retención y medición del historial
+
+La [migración de retención](../../supabase/migrations/20261228120000_retain_delivery_versions.sql) **ya fue aplicada manualmente**, según confirmación del usuario. Esta confirmación no es un postflight remoto ejecutado por el agente; el supervisor registrará la evidencia de aplicación y medición en la tarea 4.4. No debe modificarse el archivo ni reaplicarse en un entorno remoto como parte de esta verificación local. Si aparece un defecto, su corrección requiere una migración nueva.
+
+Cada guardado conserva las veinte versiones históricas más recientes del curso y todas las que tienen `planApproval` y `materialsApproval` como objetos JSON. La marca `approved` se calcula al insertar; claves ausentes, `null` o una sola aprobación dan falso. Esta marca conserva un superconjunto de lo restaurable: no sustituye la validación completa de modalidad, temario y coherencia de aprobaciones. Una revisión podada devuelve un mensaje que explica la retención.
+
+La poda inicial y las podas de cada guardado **son irreversibles**: revertir la función o la columna no recupera las filas borradas sin un respaldo verificable. El espacio se reutiliza tras `VACUUM`; no se fuerza `VACUUM FULL` ni se acredita una reducción de disco del sistema operativo.
+
+La consulta siguiente es de **solo lectura** y funciona antes y después de añadir la columna `approved`, porque calcula la misma condición desde el documento. Devuelve versiones, aprobadas y suma de `pg_column_size(document)` por curso y en total. Solo se ejecutó contra PGlite en las pruebas; la medición remota corresponde a la persona autorizada. No reconstruye una medición anterior si no se guardó antes de la aplicación. Los bytes de valores JSONB no incluyen el tamaño completo de tablas e índices ni acreditan espacio devuelto al sistema operativo. La lectura puede recorrer todo el historial y examinar documentos grandes; debe elegirse una ventana operativa apropiada al volumen real.
+
+<!-- medicion-retencion-versiones -->
+```sql
+select
+  case when grouping(artifact_id) = 1 then 'TOTAL' else artifact_id::text end as curso,
+  count(*) as versiones,
+  count(*) filter (where coalesce((jsonb_typeof(document->'planApproval') = 'object'
+    and jsonb_typeof(document->'materialsApproval') = 'object'), false)) as aprobadas,
+  coalesce(sum(pg_column_size(document)), 0) as bytes_documentos
+from public.course_delivery_versions
+group by grouping sets ((artifact_id), ())
+order by grouping(artifact_id), artifact_id;
+```
+
+La poda por guardado usa la clave primaria `(artifact_id, revision)` y la marca booleana sin leer los documentos en su filtro. Puede recorrer versiones aprobadas antiguas que deben conservarse; no promete coste constante ni un límite global de filas. Pruebas y límites: [verificación de retención](../../openspec/changes/retain-delivery-versions/reports/verification.md).
 
 ## Modelos y prompts
 
