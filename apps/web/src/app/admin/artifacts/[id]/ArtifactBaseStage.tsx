@@ -326,6 +326,16 @@ export function ArtifactBaseStage({
                   {reviewError}
                 </p>
               )}
+              {reviewState === "approved" && artifact.generation_metadata?.source_configuration_dirty === true && (
+                <div className="mt-4 space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
+                  <p>Las fuentes del curso cambiaron después de aprobar la Base. Comprueba que sigue respaldada por los documentos actuales: la comprobación usa IA, conserva el texto y la aprobación, y no reabre las etapas siguientes.</p>
+                  <button type="button" onClick={onVerifyEvidence}
+                    disabled={isRegenerating || Boolean(editingSection) || isSavingBaseContent}
+                    className="rounded-xl bg-[var(--engine-action)] px-4 py-2 font-semibold text-[var(--engine-on-action)] disabled:opacity-50">
+                    {isSavingBaseContent ? "Comprobando…" : "Comprobar respaldo con las fuentes actuales"}
+                  </button>
+                </div>
+              )}
               {reviewState === "pending" && (needsEvidence || artifact.state === "ESCALATED") && (
                 <div className="mt-4 space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
                   <p>{needsEvidence

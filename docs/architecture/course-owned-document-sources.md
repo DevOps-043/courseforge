@@ -281,6 +281,8 @@ Diseño de las fases siguientes y criterios de aceptación: [OpenSpec](../../ope
 
 Si la aprobación devuelve SOURCE_GENERATION_STALE, **Comprobar respaldo** solicita una revisión con IA sobre la Base almacenada y las fuentes actuales. Conserva nombres, objetivos y descripción. Un resultado favorable permite volver a pulsar **Aprobar Fase 1**. La comprobación exige permisos de revisión y una versión vigente. Si se detecta contenido sin respaldo, revisa el campo indicado y las fuentes antes de reintentar. **Regenerar Base** requiere confirmación porque reemplaza el contenido.
 
+Si las fuentes cambian después de aprobar la Base, la Base queda marcada con `source_configuration_dirty` y la aprobación de Materiales devuelve `SOURCE_UPSTREAM_REVIEW_REQUIRED`. La etapa Base aprobada muestra **Comprobar respaldo con las fuentes actuales**: revisa con IA el texto almacenado y, si está respaldado, renueva el recibo y retira la marca. Conserva el texto y la aprobación humana, y no reabre Temario, Plan ni Materiales. Si la revisión rechaza la Base, no cambia nada y se muestra el motivo.
+
 ## Seguimiento del plan de Academy
 
 En el paso 3, al iniciar el plan se mantiene el formulario y se bloquea otro envío hasta conocer el estado. Las lecturas posteriores son silenciosas. Si falla la lectura, **Consultar estado** vuelve a leer sin generar. Un fallo de revisión se muestra junto al formulario.

@@ -234,8 +234,18 @@ test("comprobar respaldo conserva los textos y no aprueba ni invalida fases post
   assert.equal(current.filters.updated_at, updatedAt);
 });
 
-test("no emite respaldo sin autorización, con cambios, sin documentos o ante rechazo", async () => {
-  for (const current of [fixture(true, false), fixture(true), fixture(false), fixture(true, true, true, false, true)]) {
+test("una Base aprobada renueva su respaldo sin cambiar texto, aprobación ni fases posteriores", async () => {
+  const current = fixture(true);
+  assert.equal((await current.action.revalidateBaseEvidenceAction(course, updatedAt)).success, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(current.reviews)), [currentBase]);
+  assert.deepEqual(Object.keys(current.writes[0]).sort(), ["generation_metadata", "source_evidence_id", "updated_at", "validation_report"]);
+  assert.equal((current.writes[0].generation_metadata as { source_configuration_dirty?: boolean }).source_configuration_dirty, false);
+  assert.equal(current.dirty(), 0);
+  assert.equal(current.filters.state, "APPROVED");
+});
+
+test("no emite respaldo sin autorización, sin documentos o ante rechazo", async () => {
+  for (const current of [fixture(true, false), fixture(false), fixture(true, true, true, false, true), fixture(true, true, true)]) {
     assert.equal((await current.action.revalidateBaseEvidenceAction(course, updatedAt)).success, false);
     assert.equal(current.writes.length, 0);
   }

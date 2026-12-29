@@ -382,7 +382,7 @@ async function persistBase(artifactId: string, updates: ArtifactContentUpdates, 
       const { data: current, error } = await admin.from("artifacts")
         .select("nombres, objetivos, descripcion, state, updated_at, generation_metadata, source_evidence_id")
         .eq("id", artifactId).eq("organization_id", artifact.organization_id).maybeSingle();
-      if (error || !current || (!evidenceOnly && !current.source_evidence_id) || current.state === "GENERATING" || (evidenceOnly && current.state === "APPROVED")) return { success: false, error: "Genera una Base documental antes de editarla." };
+      if (error || !current || (!evidenceOnly && !current.source_evidence_id) || current.state === "GENERATING") return { success: false, error: "Genera una Base documental antes de editarla." };
       if (expectedUpdatedAt && expectedUpdatedAt !== current.updated_at) return { success: false, error: "La Base cambió. Recarga antes de editarla." };
       const candidate = { nombres: parsed.data.nombres ?? current.nombres, objetivos: evidenceOnly ? current.objetivos : parsed.data.objetivos ?? normalizeBaseObjectives(current.objetivos ?? []),
         descripcion: parsed.data.descripcion ? { ...current.descripcion, ...parsed.data.descripcion } : current.descripcion };
@@ -400,6 +400,8 @@ async function persistBase(artifactId: string, updates: ArtifactContentUpdates, 
         .eq("id", artifactId).eq("organization_id", artifact.organization_id).eq("updated_at", current.updated_at).eq("state", current.state)
         .select("id, updated_at").maybeSingle();
       if (result.error || !result.data) return { success: false, error: "La Base o sus fuentes cambiaron durante la revisión. Recarga antes de guardar." };
+      // Solo comprobar respaldo conserva texto y estado (también una Base aprobada):
+      // las etapas siguientes no cambian de vigencia.
       if (!evidenceOnly) await markDownstreamDirtyAction(artifactId, 1, "Idea Central");
       return { success: true, updatedAt: result.data.updated_at, validation };
     }

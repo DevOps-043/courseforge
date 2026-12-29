@@ -333,9 +333,12 @@ export default function ArtifactClientView({
           return;
         }
         setArtifact(current => ({ ...current, updated_at: result.updatedAt,
-          validation_report: result.validation ?? current.validation_report }));
+          validation_report: result.validation ?? current.validation_report,
+          generation_metadata: { ...current.generation_metadata, source_configuration_dirty: false } }));
         setNeedsEvidence(false);
-        showToast("Respaldo verificado. Ya puedes aprobar la Fase 1.", "success");
+        showToast(artifact.state === "APPROVED"
+          ? "Respaldo verificado con las fuentes actuales. La Fase 1 sigue aprobada."
+          : "Respaldo verificado. Ya puedes aprobar la Fase 1.", "success");
         return;
       }
       const result = await updateArtifactStatusAction(artifact.id, operation, version);
