@@ -60,7 +60,7 @@ solo de la lección/ámbito solicitado y con referencia HTTPS pública sin firma
 Título y URL solos no reemplazan contenido. Recibos de varias lecciones quedan
 vinculados al ámbito; no pueden reutilizarse para otra lección.
 
-Los límites se mantienen: hasta 1000 fuentes por snapshot y 60000 unidades de
+Los límites se mantienen: hasta 1000 fuentes por snapshot y 300000 unidades de
 contexto en Materiales; exceso produce error sin selección o truncamiento ocultos.
 Cambios de política/revisión, identidad curricular o conjunto válido invalidan el
 snapshot. Añadir una fuente válida también invalida el conjunto anterior aunque

@@ -4,7 +4,7 @@ import { CourseSourceError, type CourseSourceGroundingRejection } from "./course
 
 export const SOURCE_GENERATION_LIMITS = {
   structureCharacters: 120_000,
-  lessonCharacters: 60_000,
+  lessonCharacters: 300_000,
   outputCharacters: 180_000,
   timeoutMs: 120_000,
 } as const;

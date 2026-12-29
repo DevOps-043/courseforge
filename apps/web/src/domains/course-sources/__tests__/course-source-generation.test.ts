@@ -225,7 +225,7 @@ test("el presupuesto rechaza excesos y conserva evidencia posterior a 12000 cara
   assert.throws(
     () =>
       generation.checkGenerationBudget(
-        [{ ...source, text: "a".repeat(60_001) }],
+        [{ ...source, text: "a".repeat(generation.SOURCE_GENERATION_LIMITS.lessonCharacters + 1) }],
         true,
       ),
     /presupuesto/,
