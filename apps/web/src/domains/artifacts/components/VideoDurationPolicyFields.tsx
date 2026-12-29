@@ -1,6 +1,7 @@
 "use client";
 import { useId } from "react";
 import { FieldHelp } from "@/components/ui/FieldHelp";
+import { Input } from '@/components/ui/TextField';
 
 import { EngineSelect } from "@/components/ui/EngineSelect";
 import {
@@ -87,7 +88,7 @@ export function VideoDurationPolicyFields({
         ]}
       />
 
-      <div className={showHelp ? "grid grid-cols-1 gap-3 xl:grid-cols-3" : "grid grid-cols-3 gap-3"}>
+      <div className={showHelp ? "grid grid-cols-1 gap-3 xl:grid-cols-3" : "grid grid-cols-1 gap-3 sm:grid-cols-3"}>
         <DurationInput
           help={showHelp ? "Duración mínima esperada de cada video. Debe ser menor o igual al objetivo." : undefined}
           invalid={invalidFields.has("minimumDurationSeconds")}
@@ -150,16 +151,12 @@ function DurationInput(props: {
     <div className="space-y-1 text-xs text-gray-500 dark:text-[var(--engine-muted)]">
       <span className="flex items-center justify-between gap-2"><label htmlFor={id}>{props.label}</label>{props.help && <FieldHelp label={`${props.label} por video`} description={props.help} />}</span>
       <span className="flex items-center gap-1">
-        <input
+        <Input
           id={id}
           aria-label={`${props.label} min`}
           aria-describedby={props.invalid ? "video-duration-policy-error" : undefined}
           aria-invalid={props.invalid}
-          className={`min-w-0 w-full rounded-lg border bg-white px-2 py-2 text-sm text-gray-900 focus:outline-none dark:bg-[var(--engine-canvas)] dark:text-white ${
-            props.invalid
-              ? "border-red-500 focus:border-red-500 dark:border-red-400"
-              : "border-gray-200 focus:border-[var(--engine-accent)]/40 dark:border-white/10"
-          }`}
+          className="min-w-0"
           max={props.max ?? 60}
           min={props.min ?? 1}
           onChange={(event) => props.onChange(event.target.value)}

@@ -1,4 +1,8 @@
 "use client";
+import lessonStyles from '@/components/ui/DocumentLesson.module.css';
+import { Button } from '@/shared/components/Button';
+import { EngineIcon } from '@/components/ui/EngineIcon';
+import { FileText, RefreshCw, Save, Check, Sparkles } from 'lucide-react';
 import { EngineSelect } from "@/components/ui/EngineSelect";
 import { useState } from "react";
 import { SyllabusDocumentUploader } from "./SyllabusDocumentUploader";
@@ -11,8 +15,6 @@ interface Props {
   artifactId: string;
   onCompleted: () => Promise<void>;
 }
-const buttonClass =
-  "rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40";
 
 export function SyllabusImportPanel({ artifactId, onCompleted }: Props) {
   const state = useSyllabusImport(artifactId, onCompleted);
@@ -47,10 +49,10 @@ export function SyllabusImportPanel({ artifactId, onCompleted }: Props) {
       });
   };
   return (
-    <section className="space-y-5 rounded-2xl border border-emerald-300 bg-white p-5 text-gray-900 dark:bg-gray-900 dark:text-white">
+    <section className={lessonStyles.panel}>
       <div>
-        <h3 className="text-lg font-bold">Usar mi temario existente</h3>
-        <p className="mt-1 text-sm text-gray-500">
+        <h3 className={lessonStyles.title}>Usar mi temario existente</h3>
+        <p className={lessonStyles.intro}>
           Importa tu estructura, revisa la interpretación y completa los
           objetivos faltantes. Las ampliaciones se muestran como propuestas.
         </p>
@@ -58,7 +60,7 @@ export function SyllabusImportPanel({ artifactId, onCompleted }: Props) {
       {state.error && (
         <p
           role="alert"
-          className="rounded-lg bg-red-50 p-3 text-sm text-red-800"
+          className="engine-alert engine-alert--danger"
         >
           {state.error}
         </p>
@@ -90,7 +92,7 @@ export function SyllabusImportPanel({ artifactId, onCompleted }: Props) {
               ]);
             }}
           />
-          <label className="block text-sm">
+          <label className={lessonStyles.field}>
             Documento que contiene el temario
             <EngineSelect
               aria-label="Documento que contiene el temario"
@@ -114,7 +116,7 @@ export function SyllabusImportPanel({ artifactId, onCompleted }: Props) {
               {state.documents
                 .filter((document) => document.id !== primaryId)
                 .map((document) => (
-                  <label key={document.id} className="flex gap-2">
+                  <label key={document.id} className={lessonStyles.checkbox}>
                     <input
                       type="checkbox"
                       checked={supportIds.includes(document.id)}
@@ -131,9 +133,9 @@ export function SyllabusImportPanel({ artifactId, onCompleted }: Props) {
                 ))}
             </fieldset>
           )}
-          <button
+          <Button size="compact" variant="primary" icon={<EngineIcon icon={FileText} size="compact" />}
             type="button"
-            className={buttonClass}
+
             disabled={blocked || !primaryId || supportIds.length > 7}
             onClick={() => {
               setAcknowledged(false);
@@ -147,7 +149,7 @@ export function SyllabusImportPanel({ artifactId, onCompleted }: Props) {
             }}
           >
             Interpretar este temario
-          </button>
+          </Button>
           {entry && (
             <>
               {state.busy && (
@@ -159,8 +161,8 @@ export function SyllabusImportPanel({ artifactId, onCompleted }: Props) {
               {entry.status === "FAILED" && (
                 <div className="space-y-2">
                   <p role="alert">{entry.error_message}</p>
-                  <button
-                    className={buttonClass}
+                  <Button size="compact" variant="primary" icon={<EngineIcon icon={RefreshCw} size="compact" />}
+
                     disabled={
                       blocked ||
                       entry.attempt_count >= SYLLABUS_IMPORT_POLICY.maxAttempts
@@ -168,7 +170,7 @@ export function SyllabusImportPanel({ artifactId, onCompleted }: Props) {
                     onClick={() => command("retry")}
                   >
                     Reintentar operación
-                  </button>
+                  </Button>
                 </div>
               )}
               {(entry.status === "REVIEW_REQUIRED" ||
@@ -177,13 +179,13 @@ export function SyllabusImportPanel({ artifactId, onCompleted }: Props) {
                   entry.candidate_outline.length > 0)) && (
                 <>
                   <h4 className="font-semibold">Estructura interpretada</h4>
-                  <p className="text-sm text-gray-500">
+                  <p className={lessonStyles.intro}>
                     Revisa títulos, orden y temas contra tu documento. Las
                     correcciones que guardes quedarán registradas como
                     decisiones tuyas.
                   </p>
                   {state.original && (
-                    <details className="rounded-lg border p-3 text-sm">
+                    <details className={lessonStyles.original}>
                       <summary>
                         Consultar texto original: {state.original.filename}
                       </summary>
@@ -193,7 +195,7 @@ export function SyllabusImportPanel({ artifactId, onCompleted }: Props) {
                     </details>
                   )}
                   {entry.extracted_outline?.length ? (
-                    <details className="rounded-lg border p-3 text-sm">
+                    <details className={lessonStyles.original}>
                       <summary>
                         Comparar con la primera interpretación del documento
                       </summary>
@@ -216,7 +218,7 @@ export function SyllabusImportPanel({ artifactId, onCompleted }: Props) {
                   ) : null}
                   {(entry.issues.length > 0 ||
                     entry.unassigned_topics.length > 0) && (
-                    <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+                    <div className={lessonStyles.warning}>
                       {entry.issues.map((issue, index) => (
                         <p key={index}>{issue}</p>
                       ))}
@@ -236,10 +238,10 @@ export function SyllabusImportPanel({ artifactId, onCompleted }: Props) {
                     }}
                     disabled={blocked}
                   />
-                  <div className="flex flex-wrap gap-3">
-                    <button
+                  <div className={lessonStyles.actions}>
+                    <Button size="compact" variant="primary" icon={<EngineIcon icon={Save} size="compact" />}
                       type="button"
-                      className={buttonClass}
+
                       disabled={blocked || !dirty}
                       onClick={() =>
                         void state.command({
@@ -252,22 +254,22 @@ export function SyllabusImportPanel({ artifactId, onCompleted }: Props) {
                       }
                     >
                       Guardar correcciones
-                    </button>
-                    <button
+                    </Button>
+                    <Button size="compact" variant="ghost" icon={<EngineIcon icon={RefreshCw} size="compact" />}
                       type="button"
                       disabled={blocked}
-                      className="text-sm underline"
+
                       onClick={() => {
                         setAcknowledged(false);
                         void state.refresh();
                       }}
                     >
                       Recargar revisión guardada
-                    </button>
+                    </Button>
                   </div>
                   {entry.status === "REVIEW_REQUIRED" && (
                     <>
-                      <label className="flex gap-2 text-sm">
+                      <label className={lessonStyles.checkbox}>
                         <input
                           type="checkbox"
                           checked={acknowledged}
@@ -278,9 +280,9 @@ export function SyllabusImportPanel({ artifactId, onCompleted }: Props) {
                         Revisé el documento, resolví los temas pendientes y
                         confirmo esta estructura.
                       </label>
-                      <button
+                      <Button size="compact" variant="primary" icon={<EngineIcon icon={Check} size="compact" />}
                         type="button"
-                        className={buttonClass}
+
                         disabled={
                           blocked ||
                           dirty ||
@@ -290,22 +292,22 @@ export function SyllabusImportPanel({ artifactId, onCompleted }: Props) {
                         onClick={() => command("confirm")}
                       >
                         Confirmar estructura
-                      </button>
+                      </Button>
                     </>
                   )}
                   {entry.status === "CONFIRMED" && (
-                    <div className="flex flex-wrap gap-3">
-                      <button
+                    <div className={lessonStyles.actions}>
+                      <Button size="compact" variant="primary" icon={<EngineIcon icon={Sparkles} size="compact" />}
                         type="button"
-                        className={buttonClass}
+
                         disabled={blocked || dirty}
                         onClick={() => command("enrich")}
                       >
                         Completar objetivos y preparar temario
-                      </button>
-                      <button
+                      </Button>
+                      <Button size="compact" variant="primary" icon={<EngineIcon icon={Sparkles} size="compact" />}
                         type="button"
-                        className={buttonClass}
+
                         disabled={blocked || dirty}
                         onClick={() => {
                           setAcceptedIds([]);
@@ -313,14 +315,14 @@ export function SyllabusImportPanel({ artifactId, onCompleted }: Props) {
                         }}
                       >
                         Revisar posibles ampliaciones
-                      </button>
+                      </Button>
                     </div>
                   )}
                   {entry.proposals.length > 0 && (
                     <div className="space-y-3 rounded-xl border p-4">
                       <h4 className="font-semibold">Ampliaciones propuestas</h4>
                       {entry.proposals.map((proposal) => (
-                        <label key={proposal.id} className="block text-sm">
+                        <label key={proposal.id} className={lessonStyles.field}>
                           <input
                             type="checkbox"
                             checked={acceptedIds.includes(proposal.id)}
@@ -340,9 +342,9 @@ export function SyllabusImportPanel({ artifactId, onCompleted }: Props) {
                         Solo las seleccionadas se agregarán al borrador. Deberás
                         revisar y confirmar nuevamente la estructura.
                       </p>
-                      <button
+                      <Button size="compact" variant="primary"
                         type="button"
-                        className={buttonClass}
+
                         disabled={blocked || dirty}
                         onClick={() => {
                           setAcknowledged(false);
@@ -356,7 +358,7 @@ export function SyllabusImportPanel({ artifactId, onCompleted }: Props) {
                         }}
                       >
                         Aplicar decisión
-                      </button>
+                      </Button>
                     </div>
                   )}
                 </>

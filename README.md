@@ -11,6 +11,9 @@ herramienta apuntan a esas fuentes; el estado de cambios vive en OpenSpec.
 La [auditoría de deuda técnica](TECHNICAL_DEBT_AUDIT.md) registra la línea base,
 la cobertura efectiva, los hallazgos priorizados y las verificaciones pendientes.
 
+El [estándar frontend SofLIA](docs/standards/frontend-design-system.md) define
+tipografías locales, colores por tema y controles compartidos estándar/compactos.
+
 SofLIA Architect crea cursos a partir de una idea, documentos propios o un paquete SCORM. Permite estructurar el temario, desarrollar el plan instruccional, curar fuentes, generar materiales y producir recursos audiovisuales. Los cursos se entregan a SofLIA Academy. En los talleres híbridos, Academy gestiona la revisión y la programación, y Hub ejecuta las sesiones en directo.
 
 El producto es un flujo operativo con aprobaciones humanas, contratos de datos versionados, configuracion por organizacion, importacion de assets externos, monitoreo de consumo de IA y una capa de produccion audiovisual (editor de composicion, HeyGen, slides, efectos de sonido y procesamiento de audio).

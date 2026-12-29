@@ -10,7 +10,7 @@
 .summary::-webkit-details-marker { display: none; }
 .summary > svg:first-child { flex-shrink: 0; color: var(--engine-accent); }
 .summary > span:nth-of-type(1) { flex: 1 1 auto; min-width: 0; }
-.count { padding: .125rem .625rem; border-radius: 999px; background: color-mix(in srgb, var(--engine-accent) 12%, transparent); color: var(--engine-accent); font-size: .75rem; font-weight: 600; }
+.count { padding: .125rem .625rem; border-radius: 999px; background: color-mix(in srgb, var(--engine-accent) 12%, transparent); color: var(--engine-link); font-size: .75rem; font-weight: 600; }
 .chevron { flex-shrink: 0; color: var(--engine-text-muted); transition: transform 250ms ease; }
 details[open] > summary .chevron { transform: rotate(180deg); }
 .body { display: grid; gap: 1.25rem; padding: 0 1.5rem 1.5rem; }
@@ -24,7 +24,7 @@ details[open] > summary .chevron { transform: rotate(180deg); }
 .choice { display: flex; align-items: flex-start; gap: .75rem; padding: 1rem; border-radius: .75rem; background: var(--engine-surface-solid); cursor: pointer; transition: box-shadow 160ms ease, background-color 160ms ease; }
 .choice:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--engine-accent) 30%, transparent); }
 .choice:has(input:checked) { background: color-mix(in srgb, var(--engine-accent) 8%, var(--engine-surface-solid)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--engine-accent) 55%, transparent); }
-.choice:has(input:focus-visible) { outline: 2px solid var(--engine-accent); outline-offset: 3px; }
+.choice:has(input:focus-visible) { outline: 2px solid var(--engine-focus); outline-offset: 3px; }
 .choice input { flex-shrink: 0; margin-top: .25rem; accent-color: var(--engine-accent); }
 .choice strong { display: block; font-size: .875rem; font-weight: 600; }
 .choice small { display: block; margin-top: .375rem; color: var(--engine-text-muted); font-size: .8125rem; line-height: 1.6; }
@@ -35,20 +35,20 @@ details[open] > summary .chevron { transform: rotate(180deg); }
   transition: border-color 160ms ease, background-color 160ms ease;
 }
 .upload:hover { border-color: var(--engine-accent); background: color-mix(in srgb, var(--engine-accent) 7%, var(--engine-canvas)); }
-.upload:has(input:focus-visible) { outline: 2px solid var(--engine-accent); outline-offset: 3px; }
+.upload:has(input:focus-visible) { outline: 2px solid var(--engine-focus); outline-offset: 3px; }
 .upload:has(input:disabled) { opacity: .6; cursor: progress; }
 .uploadIcon { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: .875rem; background: color-mix(in srgb, var(--engine-accent) 12%, transparent); color: var(--engine-accent); }
 .picker { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; width: 100%; min-width: 0; margin: .25rem 0; padding: .375rem; border-radius: .75rem; background: var(--engine-surface-solid); }
 .pickerButton { display: inline-flex; align-items: center; min-height: 2.25rem; padding: .5rem 1rem; border-radius: .625rem; background: var(--engine-action, var(--engine-accent)); color: var(--engine-on-action, var(--engine-primary)); font-size: .8125rem; font-weight: 600; }
 .pickerName { min-width: 0; overflow: hidden; color: var(--engine-text-muted); font-size: .8125rem; text-overflow: ellipsis; white-space: nowrap; }
-.library button, .policy button, .search button {
+.library button:not(:global(.engine-button)):not([role="combobox"]), .policy button:not(:global(.engine-button)):not([role="combobox"]), .search button:not(:global(.engine-button)):not([role="combobox"]) {
   display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.5rem; padding: .5rem 1rem;
   border: 0; border-radius: .75rem; background: color-mix(in srgb, var(--engine-text) 7%, transparent); color: var(--engine-text);
   font: inherit; font-size: .8125rem; font-weight: 600; cursor: pointer; transition: background-color 160ms ease, color 160ms ease, filter 160ms ease;
 }
-.library button:hover:not(:disabled), .policy button:hover:not(:disabled), .search button:hover:not(:disabled) { background: color-mix(in srgb, var(--engine-text) 11%, transparent); }
-.library button:disabled, .policy button:disabled, .search button:disabled { opacity: .45; cursor: not-allowed; }
-.library :is(button, summary):focus-visible, .policy button:focus-visible, .search button:focus-visible { outline: 2px solid var(--engine-accent); outline-offset: 3px; }
+.library button:not(:global(.engine-button)):not([role="combobox"]):hover:not(:disabled), .policy button:not(:global(.engine-button)):not([role="combobox"]):hover:not(:disabled), .search button:not(:global(.engine-button)):not([role="combobox"]):hover:not(:disabled) { background: color-mix(in srgb, var(--engine-text) 11%, transparent); }
+.library button:not(:global(.engine-button)):not([role="combobox"]):disabled, .policy button:not(:global(.engine-button)):not([role="combobox"]):disabled, .search button:not(:global(.engine-button)):not([role="combobox"]):disabled { opacity: .45; cursor: not-allowed; }
+.library :is(button, summary):focus-visible, .policy button:not(:global(.engine-button)):not([role="combobox"]):focus-visible, .search button:not(:global(.engine-button)):not([role="combobox"]):focus-visible { outline: 2px solid var(--engine-focus); outline-offset: 3px; }
 .policy .save { justify-self: start; background: var(--engine-action, var(--engine-accent)); color: var(--engine-on-action, var(--engine-primary)); }
 .policy .save:hover:not(:disabled) { background: var(--engine-action, var(--engine-accent)); filter: brightness(1.08); }
 .empty { margin: 0; padding: 1rem 1.125rem; border-radius: .75rem; background: var(--engine-canvas); color: var(--engine-text-muted); font-size: .875rem; }

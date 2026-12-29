@@ -13,25 +13,25 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        background: '#050B14', // Deepest dark blue from reference
-        surface: '#0F172A', // Slightly lighter for cards
+        background: 'var(--engine-canvas)',
+        surface: 'var(--engine-surface)',
         primary: {
-          DEFAULT: '#00E5C0', // The bright teal/green from the image
-          hover: '#00CDB0',
-          dark: '#00B59C',
+          DEFAULT: 'var(--engine-accent)',
+          hover: 'var(--engine-accent-hover)',
+          dark: 'var(--engine-accent-strong)',
         },
         secondary: {
-          DEFAULT: '#1F5AF6', // The deep blue
-          hover: '#1a4bd3',
+          DEFAULT: 'var(--engine-primary)',
+          hover: 'var(--engine-primary-hover)',
         },
         text: {
-          main: '#FFFFFF',
-          muted: '#94A3B8',
+          main: 'var(--engine-text)',
+          muted: 'var(--engine-text-muted)',
         }
       },
       backgroundImage: {
         "gradient-radial": "radial-gradient(var(--tw-gradient-stops))",
-        "hero-glow": "radial-gradient(circle at 50% 50%, rgba(31, 90, 246, 0.15), transparent 70%)",
+        "hero-glow": "radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--engine-accent) 15%, transparent), transparent 70%)",
       },
       animation: {
         "float-slow": "float 8s ease-in-out infinite",

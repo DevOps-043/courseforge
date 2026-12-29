@@ -1,13 +1,27 @@
 @import "tailwindcss";
 @import "./engine-design-system.css";
+@import "./engine-controls.css";
 
 @variant dark (&:where(.dark, .dark *));
 
 @theme {
   --color-background: var(--engine-canvas);
   --color-surface: var(--engine-surface);
+  --color-action: var(--engine-action);
+  --color-on-action: var(--engine-on-action);
+  --color-accent: var(--engine-accent);
+  --color-content: var(--engine-text);
+  --color-content-muted: var(--engine-text-muted);
+  --color-border: var(--engine-border);
   --color-primary: var(--engine-accent);
   --color-secondary: var(--engine-primary);
+}
+
+@theme inline {
+  --font-sans: var(--font-system-ui);
+  --font-display: var(--font-system-display);
+  --font-label: var(--font-system-label);
+  --font-mono: var(--font-system-mono);
 }
 
 /* Tailwind 4 usa currentColor como borde por defecto: en tema oscuro, cada `border`

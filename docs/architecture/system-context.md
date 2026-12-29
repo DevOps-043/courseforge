@@ -14,6 +14,9 @@ SofLIA Architect es una plataforma multi-tenant para crear, validar, producir y 
 
 - **Monorepo npm workspaces**: `apps/web` y `apps/api`.
 - **Frontend**: Next.js 16, React 19, TypeScript, TailwindCSS 4, Zustand, Remotion Player.
+- **Sistema visual**: fuentes locales Newsreader, Inter Tight e IBM Plex Sans;
+  tokens engine por tema y controles estándar/compactos. Contrato y cobertura:
+  [estándar frontend](../standards/frontend-design-system.md).
 - **Backend web**: Next.js API routes y Netlify Functions para jobs largos del pipeline.
 - **Backend de producción**: Next.js API routes y workers especializados. El servidor Express legado en `apps/api/src/server.ts` solo monta `GET /health`; no monta render local/Lambda ni builds cloud. El worker de escritorio fue retirado de las rutas HTTP; persisten módulos y tablas residuales, que no prueban exposición activa.
 - **DB/Auth**: Supabase PostgreSQL con RLS, tabla `profiles`, Auth Bridge JWT HS256 y soporte multi-organizacion.

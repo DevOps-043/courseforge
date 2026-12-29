@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, ChevronDown } from "lucide-react";
+import { EngineIcon } from './EngineIcon';
 import {
   useEffect,
   useId,
@@ -24,6 +25,10 @@ export interface EngineSelectOption {
 
 interface EngineSelectProps {
   "aria-label"?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
+  help?: string;
+  error?: string;
   className?: string;
   disabled?: boolean;
   id?: string;
@@ -40,6 +45,10 @@ interface EngineSelectProps {
 
 export function EngineSelect({
   "aria-label": ariaLabel,
+  "aria-describedby": describedBy,
+  "aria-invalid": invalid,
+  help,
+  error,
   className,
   disabled = false,
   id,
@@ -257,7 +266,7 @@ export function EngineSelect({
           <span className={styles.optionTitle}>{option.label}</span>
           {option.description ? <span className={styles.description}>{option.description}</span> : null}
         </span>
-        {selected ? <Check size={15} className={styles.check} aria-hidden="true" /> : null}
+        {selected ? <EngineIcon icon={Check} size="compact" className={styles.check} /> : null}
       </span>
     );
   }
@@ -316,6 +325,8 @@ export function EngineSelect({
         aria-haspopup="listbox"
         aria-activedescendant={activeOptionId}
         aria-required={required}
+        aria-invalid={error ? true : invalid}
+        aria-describedby={[describedBy, help && `${triggerId}-help`, error && `${triggerId}-error`].filter(Boolean).join(' ') || undefined}
         onBlur={close}
         onClick={() => (menuOpen ? close() : open())}
         onKeyDown={handleKeyDown}
@@ -329,9 +340,12 @@ export function EngineSelect({
           ) : null}
         </span>
         <span className={styles.chevron} aria-hidden="true">
-          <ChevronDown size={15} strokeWidth={1.8} />
+          <EngineIcon icon={ChevronDown} size="compact" />
         </span>
       </button>
+
+      {help && <span id={`${triggerId}-help`} className="engine-field-help">{help}</span>}
+      {error && <span id={`${triggerId}-error`} className="engine-field-error" role="alert">{error}</span>}
 
       {menu && (useTopLayer ? menu : createPortal(menu, document.body))}
     </span>

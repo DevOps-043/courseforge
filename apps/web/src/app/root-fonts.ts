@@ -1,20 +1,25 @@
-import { IBM_Plex_Sans, Inter_Tight, Newsreader } from 'next/font/google';
+import localFont from 'next/font/local';
 
-export const newsreader = Newsreader({
-  subsets: ['latin'],
+// Familias licenciadas y versionadas: el build no descarga Google Fonts.
+export const newsreader = localFont({
+  src: [
+    { path: './fonts/newsreader-roman.ttf', weight: '300 400', style: 'normal' },
+    { path: './fonts/newsreader-italic.ttf', weight: '300 400', style: 'italic' },
+  ],
   variable: '--font-newsreader',
-  weight: ['300', '400'],
-  style: ['normal', 'italic'],
+  display: 'swap',
 });
 
-export const interTight = Inter_Tight({
-  subsets: ['latin'],
+export const interTight = localFont({
+  src: './fonts/inter-tight.ttf',
   variable: '--font-inter-tight',
-  weight: ['400', '500', '600', '700'],
+  weight: '400 700',
+  display: 'swap',
 });
 
-export const ibmPlexSans = IBM_Plex_Sans({
-  subsets: ['latin'],
+export const ibmPlexSans = localFont({
+  src: './fonts/ibm-plex-sans.ttf',
   variable: '--font-ibm-plex',
-  weight: ['400', '500', '600'],
+  weight: '400 600',
+  display: 'swap',
 });

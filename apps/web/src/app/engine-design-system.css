@@ -14,7 +14,7 @@
   --engine-accent-strong: #009987;
   --engine-accent-hover: #00b89a;
   --engine-action: #0a2540;
-  --engine-on-action: #f8fafc;
+  --engine-on-action: #ffffff;
   --engine-canvas: #f5f8fb;
   --engine-canvas-deep: #edf3f7;
   --engine-surface: rgb(255 255 255 / 0.92);
@@ -38,7 +38,7 @@
 .dark {
   color-scheme: dark;
   --engine-action: #00d4b3;
-  --engine-on-action: #052019;
+  --engine-on-action: #0a2540;
   --engine-canvas: #0f1419;
   --engine-canvas-deep: #0a0d12;
   --engine-surface: color-mix(in srgb, #1e2329 91%, transparent);
@@ -121,8 +121,8 @@ code,
 }
 
 :focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--engine-accent) 17%, transparent) !important;
+  outline: 2px solid var(--engine-focus, var(--engine-action));
+  outline-offset: 3px;
 }
 
 .soflia-engine-shell {

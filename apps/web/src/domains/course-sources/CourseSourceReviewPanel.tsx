@@ -1,4 +1,10 @@
 "use client";
+import { EngineIcon } from '@/components/ui/EngineIcon';
+import { Save, RefreshCw, Check, ChevronDown } from 'lucide-react';
+import { Button } from '@/shared/components/Button';
+import { Input } from '@/components/ui/TextField';
+import { EngineSelect } from '@/components/ui/EngineSelect';
+import lessonStyles from '@/components/ui/DocumentLesson.module.css';
 import { useCallback, useEffect, useState } from "react";
 import { sourceJsonRequest } from "./course-source.client";
 import { sourceReviewSnapshotSchema } from "./course-source-review.schema";
@@ -200,14 +206,14 @@ export function CourseSourceReviewPanel({
       {snapshot?.policy === "WEB_ONLY" && (
         <p>Flujo web histórico conservado.</p>
       )}
-      <button
+      <Button size="compact" variant="primary" icon={<EngineIcon icon={Save} size="compact" />}
         type="button"
-        className={styles.save}
+
         disabled={busy || !snapshot || !policy || policy === snapshot.policy}
         onClick={() => void command("policy")}
       >
         Guardar política
-      </button>
+      </Button>
       {!snapshot?.configured && snapshot && (
         <p className="text-sm">
           Tu curso conserva el flujo web actual mientras no configures una política documental.
@@ -235,7 +241,7 @@ export function CourseSourceReviewPanel({
             acreditan suficiencia.
           </p>
           <div className="flex flex-wrap gap-2">
-            <button
+            <Button size="compact" variant="secondary" icon={<EngineIcon icon={RefreshCw} size="compact" />}
               disabled={busy}
               onClick={() =>
                 void refresh().catch(() =>
@@ -244,20 +250,20 @@ export function CourseSourceReviewPanel({
               }
             >
               Actualizar revisión
-            </button>
-            <button
+            </Button>
+            <Button size="compact" variant="secondary"
               disabled={busy || !snapshot.policy}
               onClick={() => void command("propose")}
             >
               {pendingAction === "propose" ? "Proponiendo asociaciones…" : "Proponer asociaciones"}
-            </button>
-            <button
+            </Button>
+            <Button size="compact" variant="secondary"
               disabled={busy || !snapshot.policy}
               onClick={() => void command("save")}
             >
               {pendingAction === "save" ? "Guardando revisión…" : "Guardar revisión"}
-            </button>
-            <button
+            </Button>
+            <Button size="compact" variant="primary" icon={<EngineIcon icon={Check} size="compact" />}
               disabled={
                 busy ||
                 unsaved ||
@@ -269,16 +275,16 @@ export function CourseSourceReviewPanel({
               onClick={() => void command("approve")}
             >
               Aprobar cobertura guardada
-            </button>
+            </Button>
           </div>
           {busy && <p role="status">{pendingAction === "propose" ? "Relacionando los objetivos y temas con la evidencia disponible…" : "Procesando la revisión…"}</p>}
           {unsaved && <p role="status">Tienes cambios sin guardar. Guarda la revisión antes de aprobar su cobertura.</p>}
           {!snapshot.planReady && <p className={styles.intro}>La aprobación de cobertura requiere el plan vigente aprobado.</p>}
           {!snapshot.evidence.length && <p className={styles.empty}>Todavía no hay evidencia disponible. Procesa documentos o completa la búsqueda web. Después pulsa «Actualizar revisión».</p>}
           {snapshot.lessons.map((lesson) => (
-            <fieldset key={lesson.id} className="space-y-3 rounded border p-3">
+            <fieldset key={lesson.id} className={lessonStyles.lesson}>
               <legend className="font-medium">
-                <button
+                <Button size="compact" variant="ghost" icon={<EngineIcon icon={ChevronDown} size="compact" />} className={lessonStyles.lessonToggle}
                   type="button"
                   aria-expanded={activeLesson === lesson.id}
                   onClick={() =>
@@ -288,7 +294,7 @@ export function CourseSourceReviewPanel({
                   }
                 >
                   {lesson.title}
-                </button>
+                </Button>
               </legend>
               <p className="text-sm">
                 {coverage.find((item) => item.lessonId === lesson.id)?.missing
@@ -309,25 +315,24 @@ export function CourseSourceReviewPanel({
                   return (
                     <div
                       key={requirement.id}
-                      className="space-y-2 border-t pt-2"
+                      className={lessonStyles.editor}
                     >
-                      <label className="block">
+                      <label className={lessonStyles.field}>
                         {requirement.label}
-                        <select
+                        <EngineSelect
                           aria-label={`Evidencia: ${lesson.title} / ${requirement.label}`}
-                          className="block w-full min-w-0 rounded border p-2"
                           value={association?.evidenceId || ""}
                           disabled={busy}
-                          onChange={(event) =>
+                          onValueChange={(value) =>
                             assign(
                               lesson.id,
                               requirement.id,
-                              event.target.value,
+                              value,
                             )
                           }
-                        >
-                          <option value="">Sin evidencia</option>
-                          {snapshot.evidence
+                          options={[
+                            { value: '', label: 'Sin evidencia' },
+                            ...snapshot.evidence
                             .filter(
                               (item) =>
                                 (snapshot.policy !== "DOCUMENTS_ONLY" ||
@@ -335,21 +340,20 @@ export function CourseSourceReviewPanel({
                                 (item.type === "DOCUMENT" ||
                                   item.lessonId === lesson.id),
                             )
-                            .map((item) => (
-                              <option key={item.id} value={item.id}>
-                                {item.type === "DOCUMENT" ? "Documento" : "Web"}{" "}
-                                · {item.title} · {item.text.slice(0, 70)}
-                              </option>
-                            ))}
-                        </select>
+                            .map((item) => ({
+                              value: item.id,
+                              label: `${item.type === 'DOCUMENT' ? 'Documento' : 'Web'} · ${item.title} · ${item.text.slice(0, 70)}`,
+                            })),
+                          ]}
+                        />
                         {!association && <span className={styles.intro}>Selecciona el documento o la fuente que respalda este requisito. Si la lista está vacía, primero necesitas incorporar evidencia.</span>}
                       </label>
                       {association && (
                         <>
-                          <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words text-sm">
+                          <pre className={lessonStyles.sourceText}>
                             {evidence?.text}
                           </pre>
-                          <label className="flex gap-2">
+                          <label className={lessonStyles.checkbox}>
                             <input
                               type="checkbox"
                               checked={association.verified}
@@ -363,7 +367,7 @@ export function CourseSourceReviewPanel({
                             He revisado el contenido y respalda este
                             objetivo/tema
                           </label>
-                          <label className="flex gap-2">
+                          <label className={lessonStyles.checkbox}>
                             <input
                               type="checkbox"
                               checked={association.conflict}
@@ -378,10 +382,9 @@ export function CourseSourceReviewPanel({
                             Se detectó una contradicción entre fuentes
                           </label>
                           {association.conflict && (
-                            <label className="block">
+                            <label className={lessonStyles.field}>
                               Resolución del conflicto
-                              <input
-                                className="block w-full rounded border p-2"
+                              <Input
                                 maxLength={2000}
                                 value={association.resolution}
                                 onChange={(event) =>
@@ -406,7 +409,7 @@ export function CourseSourceReviewPanel({
         {message}
       </p>
       {!snapshot && (
-        <button
+        <Button size="compact" variant="secondary" icon={<EngineIcon icon={RefreshCw} size="compact" />}
           disabled={busy}
           onClick={() =>
             void refresh().catch(() =>
@@ -415,7 +418,7 @@ export function CourseSourceReviewPanel({
           }
         >
           Reintentar configuración
-        </button>
+        </Button>
       )}
     </section>
   );

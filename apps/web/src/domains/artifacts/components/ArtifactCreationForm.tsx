@@ -1,10 +1,13 @@
 'use client';
+import { Button } from '@/shared/components/Button';
+import { Input, TextArea } from '@/components/ui/TextField';
+import { EngineIcon } from '@/components/ui/EngineIcon';
 
 import { useCallback, useId, useRef, useState } from 'react';
 import { useUnsavedWarning } from '@/hooks/useUnsavedWarning';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { Sparkles, Upload, ArrowRight, BookOpen, Users, Target, Settings, ChevronDown, CheckCircle2 } from 'lucide-react';
+import { Sparkles, Upload, BookOpen, Users, Target, Settings, ChevronDown, CheckCircle2 } from 'lucide-react';
 
 import { generateArtifactAction } from '@/domains/artifacts/actions/artifact.actions';
 import { DeliveryConfigurationFields } from '@/domains/course-delivery/components/DeliveryConfigurationFields';
@@ -139,7 +142,7 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
             <div className="engine-page-hero">
                 <div className="relative z-10">
                     <div className="engine-eyebrow flex items-center gap-2">
-                        <Sparkles size={16} />
+                        <EngineIcon icon={Sparkles} size={16} />
                         <span>Diseño de experiencias de aprendizaje</span>
                     </div>
                     <h1 className="mb-2 text-3xl md:text-4xl">Crear un curso o taller</h1>
@@ -170,7 +173,7 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
                             disabled={isLoading || savingDraft || Boolean(documentDraftId)}
                             active={mode === 'ai'}
                             onClick={() => setMode('ai')}
-                            icon={<Sparkles className="text-[var(--engine-accent)]" size={24} />}
+                            icon={<EngineIcon icon={Sparkles} className="text-[var(--engine-accent)]" size={24} />}
                             title="Crear con IA"
                             description="Desarrolla tu idea desde cero."
                         />
@@ -178,7 +181,7 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
                             disabled={isLoading || savingDraft || Boolean(documentDraftId)}
                             active={mode === 'import'}
                             onClick={() => setMode('import')}
-                            icon={<Upload className="text-[var(--engine-info)]" size={24} />}
+                            icon={<EngineIcon icon={Upload} className="text-[var(--engine-info)]" size={24} />}
                             title="Importar SCORM"
                             description="Parte de un paquete .zip existente."
                         />
@@ -192,15 +195,15 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
                                 {/* Title Input */}
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between gap-3"><label htmlFor={`${fieldId}-title`} className="text-sm font-medium text-gray-900 dark:text-white flex items-center gap-2">
-                                        <BookOpen size={16} className="text-[var(--engine-accent)]" />
+                                        <EngineIcon icon={BookOpen} size={16} className="text-[var(--engine-accent)]" />
                                         Tema o título del curso o taller
                                     </label><FieldHelp label="Tema o título" description={artifactCreationHelp.title} /></div>
-                                    <input
+                                    <Input
                                         id={`${fieldId}-title`}
                                         maxLength={300}
                                         type="text"
                                         placeholder="Ej. Curso Completo de Python para Data Science"
-                                        className="w-full bg-gray-50 dark:bg-[var(--engine-canvas)] border border-gray-200 dark:border-[var(--engine-muted)]/20 rounded-xl px-4 py-3.5 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-[var(--engine-muted)] focus:outline-none focus:border-[var(--engine-accent)]/50 focus:ring-1 focus:ring-[var(--engine-accent)]/20 transition-all font-medium"
+                                        className=""
                                         value={formData.title}
                                         onChange={e => {
                                             const val = e.target.value;
@@ -215,10 +218,10 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
                                         <span>Idea Principal y Descripción</span>
                                         <span className="text-xs text-gray-500 dark:text-[var(--engine-muted)]">{formData.description.length}/1000</span>
                                     </label><FieldHelp label="Idea principal y descripción" description={artifactCreationHelp.description} /></div>
-                                    <textarea
+                                    <TextArea
                                         id={`${fieldId}-description`}
                                         placeholder="Describe de qué trata el curso en detalle... Por ejemplo: 'Un curso introductorio para enseñar Python a analistas financieros, enfocándose en librerías como Pandas y visualización de datos...'"
-                                        className="w-full bg-gray-50 dark:bg-[var(--engine-canvas)] border border-gray-200 dark:border-[var(--engine-muted)]/20 rounded-xl px-4 py-3.5 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-[var(--engine-muted)] focus:outline-none focus:border-[var(--engine-accent)]/50 focus:ring-1 focus:ring-[var(--engine-accent)]/20 transition-all min-h-[160px] resize-none leading-relaxed"
+                                        className="min-h-[160px]"
                                         value={formData.description}
                                         onChange={e => {
                                             const val = e.target.value;
@@ -232,14 +235,14 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                     <div className="space-y-2">
                                         <div className="flex items-center justify-between gap-3"><label htmlFor={`${fieldId}-audience`} className="text-sm font-medium text-gray-900 dark:text-white flex items-center gap-2">
-                                            <Users size={16} className="text-[#F59E0B]" />
+                                            <EngineIcon icon={Users} size={16} className="text-[#F59E0B]" />
                                             Público Objetivo
                                         </label><FieldHelp label="Público objetivo" description={artifactCreationHelp.audience} /></div>
-                                        <input
+                                        <Input
                                             id={`${fieldId}-audience`}
                                             type="text"
                                             placeholder="Ej. Principiantes, Gerentes..."
-                                            className="w-full bg-gray-50 dark:bg-[var(--engine-canvas)] border border-gray-200 dark:border-[var(--engine-muted)]/20 rounded-xl px-4 py-3 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-[var(--engine-muted)] focus:outline-none focus:border-[var(--engine-accent)]/50 transition-all"
+                                            className=""
                                             value={formData.targetAudience}
                                             onChange={e => {
                                                 const val = e.target.value;
@@ -249,14 +252,14 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
                                     </div>
                                     <div className="space-y-2">
                                         <div className="flex items-center justify-between gap-3"><label htmlFor={`${fieldId}-results`} className="text-sm font-medium text-gray-900 dark:text-white flex items-center gap-2">
-                                            <Target size={16} className="text-[#10B981]" />
+                                            <EngineIcon icon={Target} size={16} className="text-[#10B981]" />
                                             Resultados Esperados
                                         </label><FieldHelp label="Resultados esperados" description={artifactCreationHelp.results} /></div>
-                                        <input
+                                        <Input
                                             id={`${fieldId}-results`}
                                             type="text"
                                             placeholder="Ej. Crear primera app web..."
-                                            className="w-full bg-gray-50 dark:bg-[var(--engine-canvas)] border border-gray-200 dark:border-[var(--engine-muted)]/20 rounded-xl px-4 py-3 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-[var(--engine-muted)] focus:outline-none focus:border-[var(--engine-accent)]/50 transition-all"
+                                            className=""
                                             value={formData.expectedResults}
                                             onChange={e => {
                                                 const val = e.target.value;
@@ -272,9 +275,9 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
                                         onClick={() => setIsAdvancedOpen(!isAdvancedOpen)}
                                         className="flex items-center gap-2 text-sm text-gray-500 dark:text-[var(--engine-text-muted)] hover:text-gray-900 dark:hover:text-white transition-colors"
                                     >
-                                        <Settings size={16} />
+                                        <EngineIcon icon={Settings} size={16} />
                                         Configuración Avanzada
-                                        <ChevronDown size={14} className={`transform transition-transform ${isAdvancedOpen ? 'rotate-180' : ''}`} />
+                                        <EngineIcon icon={ChevronDown} size={14} className={`transform transition-transform ${isAdvancedOpen ? 'rotate-180' : ''}`} />
                                     </button>
 
                                     {isAdvancedOpen && (
@@ -285,11 +288,11 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
                                         >
                                             <div className="space-y-2">
                                                 <div className="flex items-center justify-between gap-3"><label htmlFor={`${fieldId}-course-id`} className="text-xs uppercase tracking-wider text-gray-500 dark:text-[var(--engine-muted)] font-bold">ID del Curso (Opcional)</label><FieldHelp label="ID del curso" description={artifactCreationHelp.courseId} /></div>
-                                                <input
+                                                <Input
                                                     id={`${fieldId}-course-id`}
                                                     type="text"
                                                     placeholder="#1. MARKETING-101"
-                                                    className="w-full bg-gray-50 dark:bg-[var(--engine-canvas)] border border-gray-200 dark:border-[var(--engine-muted)]/20 rounded-lg px-4 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[var(--engine-accent)]/30"
+                                                    className=""
                                                     value={formData.courseId}
                                                     onChange={e => {
                                                         const val = e.target.value;
@@ -311,35 +314,15 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
 
                                 {/* Action Button for AI Mode */}
                                 <div className="pt-4 sticky top-6">
-                                    <button
+                                    <Button
                                         onClick={handleGenerate}
                                         disabled={isGenerateDisabled}
-                                        className={`
-                                    relative w-full overflow-hidden group px-6 py-4 rounded-2xl font-bold font-sans shadow-2xl flex items-center justify-center gap-3 transition-all duration-300 transform
-                                    ${isGenerateDisabled
-                                                ? 'bg-gray-200 text-gray-400 dark:bg-[var(--engine-accent)]/10 dark:text-[var(--engine-accent)]/30 cursor-not-allowed border border-transparent dark:border-[var(--engine-accent)]/10'
-                                                : 'bg-[var(--engine-primary)] text-white hover:bg-[var(--engine-primary)]/90 dark:bg-[var(--engine-accent)] dark:text-[var(--engine-primary)] dark:hover:bg-[var(--engine-accent-hover)] shadow-lg shadow-[var(--engine-primary)]/25 dark:shadow-[var(--engine-accent)]/25 hover:shadow-[var(--engine-primary)]/40 dark:hover:shadow-[var(--engine-accent)]/40 hover:-translate-y-0.5'
-                                            }
-                                `}
+                                        loading={isLoading}
+                                        icon={<EngineIcon icon={Sparkles} />}
+                                        className="w-full"
                                     >
-                                        {/* Shimmer Effect for active state */}
-                                        {!isGenerateDisabled && (
-                                            <div className="absolute inset-0 -translate-x-full group-hover:animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-white/10 to-transparent" />
-                                        )}
-
-                                        {isLoading ? (
-                                            <>
-                                                <div className="w-5 h-5 border-2 border-white/30 border-t-white dark:border-[var(--engine-primary)]/30 dark:border-t-[var(--engine-primary)] rounded-full animate-spin" />
-                                                <span>Generando...</span>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <Sparkles size={20} className={`${!isGenerateDisabled ? 'group-hover:animate-pulse' : ''}`} />
-                                                <span className="text-lg">Generar Estructura</span>
-                                                <ArrowRight size={20} className="group-hover:translate-x-1 transition-transform" />
-                                            </>
-                                        )}
-                                    </button>
+                                        {isLoading ? 'Generando...' : 'Generar Estructura'}
+                                    </Button>
                                 </div>
 
                             </fieldset>
@@ -375,7 +358,7 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
 
                     <div className="bg-white dark:bg-[var(--engine-surface-solid)] border border-gray-200 dark:border-[var(--engine-muted)]/10 rounded-2xl p-6 shadow-xl">
                         <h3 className="text-[var(--engine-accent)] font-bold text-sm tracking-wider uppercase mb-4 flex items-center gap-2">
-                            <Sparkles size={14} />
+                            <EngineIcon icon={Sparkles} size={14} />
                             Plantillas de Inspiración
                         </h3>
                         <p className="text-xs text-gray-500 dark:text-[var(--engine-text-muted)] mb-6">Usa estas plantillas para ver cómo estructurar un buen prompt:</p>
@@ -423,7 +406,7 @@ export function ArtifactCreationForm({ basePath, sessionsEnabled }: { basePath: 
                     <div className="bg-[var(--engine-primary)]/5 dark:bg-[var(--engine-primary)]/50 border border-[var(--engine-info)]/10 rounded-2xl p-6">
                         <div className="flex items-start gap-4">
                             <div className="w-10 h-10 rounded-full bg-[var(--engine-info)]/20 flex items-center justify-center text-[var(--engine-info)] shrink-0">
-                                <CheckCircle2 size={20} />
+                                <EngineIcon icon={CheckCircle2} size={20} />
                             </div>
                             <div>
                                 <h4 className="text-gray-900 dark:text-white font-medium text-sm mb-1">Calidad Garantizada</h4>
@@ -463,7 +446,7 @@ function ModeCard({ active, onClick, icon, title, description, disabled }: Selec
 
             {active && (
                 <div className="absolute top-4 right-4 text-[var(--engine-info)]">
-                    <CheckCircle2 size={20} />
+                    <EngineIcon icon={CheckCircle2} size={20} />
                 </div>
             )}
         </button>

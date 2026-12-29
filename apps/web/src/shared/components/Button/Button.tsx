@@ -1,27 +1,49 @@
-import React, { ButtonHTMLAttributes } from 'react';
+'use client';
+
+import React, { type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { Loader2 } from 'lucide-react';
+import { EngineIcon } from '@/components/ui/EngineIcon';
 import { cn } from '@/shared/utils/cn';
 
-interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'outline';
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
+  size?: 'standard' | 'compact';
+  loading?: boolean;
+  icon?: ReactNode;
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = 'primary', ...props }, ref) => {
+  ({ className, variant = 'primary', size = 'standard', loading = false, disabled, icon, children, type = 'button', ...props }, ref) => {
     return (
       <button
         ref={ref}
+        type={type}
+        disabled={disabled || loading}
         className={cn(
-          'px-4 py-2 rounded-lg font-medium transition-colors',
-          {
-            'bg-blue-600 text-white hover:bg-blue-700': variant === 'primary',
-            'bg-gray-200 text-gray-900 hover:bg-gray-300': variant === 'secondary',
-            'border-2 border-blue-600 text-blue-600 hover:bg-blue-50': variant === 'outline',
-          },
+          'engine-button',
+          `engine-button--${variant === 'outline' ? 'secondary' : variant}`,
+          size === 'compact' && 'engine-button--compact',
           className
         )}
         {...props}
-      />
+        aria-busy={loading || props['aria-busy'] || undefined}
+      >
+        {loading ? <EngineIcon icon={Loader2} size={size === 'compact' ? 'compact' : 'standard'} className="engine-spinner" /> : icon}
+        {children}
+      </button>
     );
   }
 );
 Button.displayName = 'Button';
+
+export type IconButtonProps = Omit<ButtonProps, 'children' | 'icon'> & {
+  'aria-label': string;
+  icon: ReactNode;
+};
+
+export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
+  ({ icon, className, variant = 'ghost', ...props }, ref) => (
+    <Button ref={ref} variant={variant} className={cn('engine-button--icon', className)} icon={icon} {...props} />
+  ),
+);
+IconButton.displayName = 'IconButton';

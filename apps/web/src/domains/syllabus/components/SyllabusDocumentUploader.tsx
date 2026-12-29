@@ -1,4 +1,7 @@
 "use client";
+import lessonStyles from '@/components/ui/DocumentLesson.module.css';
+import { Button } from '@/shared/components/Button';
+import { EngineIcon } from '@/components/ui/EngineIcon';
 
 import { useRef, useState } from "react";
 import { CheckCircle2, FileText, Loader2, UploadCloud, X } from "lucide-react";
@@ -117,22 +120,18 @@ export function SyllabusDocumentUploader({
   };
 
   return (
-    <section className="space-y-3 rounded-2xl border border-[var(--engine-accent)]/30 bg-[var(--engine-accent)]/5 p-5">
+    <section className={lessonStyles.uploadPanel}>
       <div>
-        <h4 className="font-bold text-gray-900 dark:text-white">
+        <h4 className={lessonStyles.title}>
           Documentos fuente
         </h4>
-        <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+        <p className={lessonStyles.intro}>
           Su contenido será la fuente principal del temario. Puedes combinar hasta 8 archivos.
         </p>
       </div>
 
       <button
-        className={`flex w-full flex-col items-center justify-center rounded-xl border-2 border-dashed px-5 py-7 text-center transition-colors ${
-          dragging
-            ? "border-[var(--engine-accent)] bg-[var(--engine-accent)]/10"
-            : "border-gray-300 bg-white hover:border-[var(--engine-accent)]/60 dark:border-white/15 dark:bg-[var(--engine-canvas)]"
-        }`}
+        className={`${lessonStyles.dropzone} ${dragging ? lessonStyles.dragging : ""}`}
         disabled={uploading}
         onClick={() => inputRef.current?.click()}
         onDragEnter={(event) => {
@@ -152,58 +151,58 @@ export function SyllabusDocumentUploader({
         type="button"
       >
         {uploading ? (
-          <Loader2 className="mb-2 h-7 w-7 animate-spin text-[var(--engine-accent)]" />
+          <EngineIcon icon={Loader2} size="large" className="engine-spinner" />
         ) : (
-          <UploadCloud className="mb-2 h-7 w-7 text-[var(--engine-accent)]" />
+          <EngineIcon icon={UploadCloud} size="large"  />
         )}
-        <span className="text-sm font-semibold text-gray-800 dark:text-gray-100">
+        <span className={lessonStyles.fileName}>
           {uploading ? "Procesando documentos…" : "Selecciona o arrastra varios documentos"}
         </span>
-        <span className="mt-1 text-xs text-gray-500">
+        <span className={lessonStyles.meta}>
           PDF, DOCX, PPTX o TXT · máximo 15 MB por archivo
         </span>
       </button>
       <input
         ref={inputRef}
         accept=".pdf,.docx,.pptx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain"
-        className="sr-only"
+        className="sr-only" aria-label="Subir documentos fuente"
         multiple
         onChange={(event) => void processFiles(Array.from(event.target.files || []))}
         type="file"
       />
 
       {documents.length > 0 ? (
-        <ul className="space-y-2" aria-label="Documentos fuente procesados">
+        <ul className={lessonStyles.fileList} aria-label="Documentos fuente procesados">
           {documents.map((document) => (
             <li
-              className="flex items-center gap-3 rounded-lg border border-gray-200 bg-white px-3 py-2 dark:border-white/10 dark:bg-[var(--engine-canvas)]"
+              className={lessonStyles.fileRow}
               key={document.fileId}
             >
-              <FileText className="h-4 w-4 shrink-0 text-[var(--engine-accent)]" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium text-gray-800 dark:text-gray-100">
+              <EngineIcon icon={FileText} size="compact"  />
+              <span className={lessonStyles.fileText}>
+                <span className={lessonStyles.fileName}>
                   {document.filename}
                 </span>
-                <span className="text-xs text-gray-500">
+                <span className={lessonStyles.meta}>
                   {formatBytes(document.sizeBytes)} · {document.characterCount.toLocaleString("es-MX")} caracteres
                 </span>
               </span>
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-              <button
+              <EngineIcon icon={CheckCircle2} size="compact" className={lessonStyles.success} />
+              <Button size="compact" variant="danger"
                 aria-label={`Quitar ${document.filename}`}
-                className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-red-500 dark:hover:bg-white/10"
+                className="engine-button--icon"
                 onClick={() => onChange(documents.filter((item) => item.fileId !== document.fileId))}
                 type="button"
               >
-                <X className="h-4 w-4" />
-              </button>
+                <EngineIcon icon={X} size="compact"  />
+              </Button>
             </li>
           ))}
         </ul>
       ) : null}
 
       {error ? (
-        <p className="text-sm font-medium text-red-600 dark:text-red-300" role="alert">
+        <p className={lessonStyles.error} role="alert">
           {error}
         </p>
       ) : null}

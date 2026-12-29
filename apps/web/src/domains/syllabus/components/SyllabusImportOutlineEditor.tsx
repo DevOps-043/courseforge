@@ -1,4 +1,9 @@
 "use client";
+import lessonStyles from '@/components/ui/DocumentLesson.module.css';
+import { Button } from '@/shared/components/Button';
+import { Input, TextArea } from '@/components/ui/TextField';
+import { EngineIcon } from '@/components/ui/EngineIcon';
+import { ArrowUp, ArrowDown, Trash2, Plus } from 'lucide-react';
 import type { ImportOutline } from "../import/syllabus-import.schema";
 
 interface Props {
@@ -6,8 +11,6 @@ interface Props {
   onChange: (outline: ImportOutline) => void;
   disabled: boolean;
 }
-const fieldClass =
-  "w-full rounded-lg border border-gray-300 bg-white p-2 text-sm text-gray-900 dark:border-white/20 dark:bg-gray-900 dark:text-white";
 
 export function SyllabusImportOutlineEditor({
   outline,
@@ -29,16 +32,17 @@ export function SyllabusImportOutlineEditor({
     onChange(next);
   };
   return (
-    <fieldset disabled={disabled} className="space-y-4">
+    <fieldset disabled={disabled} className={lessonStyles.editor} aria-label="Lecciones del temario importado">
       {outline.map((module, moduleIndex) => (
         <section
           key={module.id}
-          className="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-white/15"
+          className={lessonStyles.module} aria-label={`Módulo ${moduleIndex + 1}`}
         >
-          <label className="block text-sm">
+          <div className={lessonStyles.heading}><span className={lessonStyles.kicker}>Módulo {moduleIndex + 1}</span><span className={lessonStyles.badge}>{module.lessons.length} lecciones</span></div>
+          <label className={lessonStyles.field}>
             Título del módulo {moduleIndex + 1}
-            <input
-              className={fieldClass}
+            <Input
+
               maxLength={500}
               value={module.title}
               onChange={(event) =>
@@ -46,10 +50,10 @@ export function SyllabusImportOutlineEditor({
               }
             />
           </label>
-          <label className="block text-sm">
+          <label className={lessonStyles.field}>
             Objetivo general (opcional durante revisión)
-            <textarea
-              className={fieldClass}
+            <TextArea
+
               maxLength={2_000}
               value={module.objective_general_ref}
               onChange={(event) =>
@@ -59,30 +63,30 @@ export function SyllabusImportOutlineEditor({
               }
             />
           </label>
-          <div className="flex flex-wrap gap-3 text-sm">
-            <button
+          <div className={lessonStyles.actions}>
+            <Button size="compact" variant="secondary" icon={<EngineIcon icon={ArrowUp} size="compact" />}
               type="button"
               disabled={moduleIndex === 0 || disabled}
               onClick={() => moveModule(moduleIndex, -1)}
             >
               Subir módulo
-            </button>
-            <button
+            </Button>
+            <Button size="compact" variant="secondary" icon={<EngineIcon icon={ArrowDown} size="compact" />}
               type="button"
               disabled={moduleIndex === outline.length - 1 || disabled}
               onClick={() => moveModule(moduleIndex, 1)}
             >
               Bajar módulo
-            </button>
-            <button
+            </Button>
+            <Button size="compact" variant="danger" icon={<EngineIcon icon={Trash2} size="compact" />}
               type="button"
-              className="text-red-600"
+
               onClick={() =>
                 onChange(outline.filter((_, index) => index !== moduleIndex))
               }
             >
               Eliminar módulo
-            </button>
+            </Button>
           </div>
           {module.lessons.map((lesson, lessonIndex) => {
             const update = (fields: Partial<typeof lesson>) =>
@@ -94,21 +98,21 @@ export function SyllabusImportOutlineEditor({
             return (
               <div
                 key={lesson.id}
-                className="space-y-2 border-l-2 border-emerald-300 pl-4"
+                className={lessonStyles.lesson} role="group" aria-label={`Lección ${moduleIndex + 1}.${lessonIndex + 1}`}
               >
-                <label className="block text-sm">
+                <label className={lessonStyles.field}>
                   Lección {moduleIndex + 1}.{lessonIndex + 1}
-                  <input
-                    className={fieldClass}
+                  <Input
+
                     maxLength={500}
                     value={lesson.title}
                     onChange={(event) => update({ title: event.target.value })}
                   />
                 </label>
-                <label className="block text-sm">
+                <label className={lessonStyles.field}>
                   Objetivo específico (se completará si está vacío)
-                  <textarea
-                    className={fieldClass}
+                  <TextArea
+
                     maxLength={2_000}
                     value={lesson.objective_specific}
                     onChange={(event) =>
@@ -116,10 +120,10 @@ export function SyllabusImportOutlineEditor({
                     }
                   />
                 </label>
-                <label className="block text-sm">
+                <label className={lessonStyles.field}>
                   Temas incluidos, uno por línea
-                  <textarea
-                    className={fieldClass}
+                  <TextArea
+
                     value={lesson.topics.join("\n")}
                     onChange={(event) =>
                       update({
@@ -131,13 +135,13 @@ export function SyllabusImportOutlineEditor({
                   />
                 </label>
                 {lesson.sourceQuote && (
-                  <details className="text-xs text-gray-500">
+                  <details className={lessonStyles.original}>
                     <summary>Fragmento del documento original</summary>
-                    <p className="whitespace-pre-wrap">{lesson.sourceQuote}</p>
+                    <p className={lessonStyles.sourceText}>{lesson.sourceQuote}</p>
                   </details>
                 )}
-                <div className="flex flex-wrap gap-3 text-sm">
-                  <button
+                <div className={lessonStyles.actions}>
+                  <Button size="compact" variant="secondary" icon={<EngineIcon icon={ArrowUp} size="compact" />}
                     type="button"
                     disabled={lessonIndex === 0 || disabled}
                     onClick={() => {
@@ -150,8 +154,8 @@ export function SyllabusImportOutlineEditor({
                     }}
                   >
                     Subir lección
-                  </button>
-                  <button
+                  </Button>
+                  <Button size="compact" variant="secondary" icon={<EngineIcon icon={ArrowDown} size="compact" />}
                     type="button"
                     disabled={
                       lessonIndex === module.lessons.length - 1 || disabled
@@ -166,10 +170,10 @@ export function SyllabusImportOutlineEditor({
                     }}
                   >
                     Bajar lección
-                  </button>
-                  <button
+                  </Button>
+                  <Button size="compact" variant="danger" icon={<EngineIcon icon={Trash2} size="compact" />}
                     type="button"
-                    className="text-red-600"
+
                     onClick={() =>
                       changeModule(moduleIndex, {
                         lessons: module.lessons.filter(
@@ -179,14 +183,14 @@ export function SyllabusImportOutlineEditor({
                     }
                   >
                     Eliminar lección
-                  </button>
+                  </Button>
                 </div>
               </div>
             );
           })}
-          <button
+          <Button size="compact" variant="secondary" icon={<EngineIcon icon={Plus} size="compact" />}
             type="button"
-            className="text-sm font-semibold"
+
             onClick={() =>
               changeModule(moduleIndex, {
                 lessons: [
@@ -203,12 +207,12 @@ export function SyllabusImportOutlineEditor({
             }
           >
             Agregar lección
-          </button>
+          </Button>
         </section>
       ))}
-      <button
+      <Button size="compact" variant="secondary" icon={<EngineIcon icon={Plus} size="compact" />}
         type="button"
-        className="text-sm font-semibold"
+
         onClick={() =>
           onChange([
             ...outline,
@@ -223,7 +227,7 @@ export function SyllabusImportOutlineEditor({
         }
       >
         Agregar módulo
-      </button>
+      </Button>
     </fieldset>
   );
 }

@@ -8,7 +8,9 @@ import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Mail, Lock, Eye, EyeOff, ArrowRight } from 'lucide-react';
 import { getErrorMessage } from '@/lib/errors';
-import { Button } from '@/shared/components/Button';
+import { Button, IconButton } from '@/shared/components/Button';
+import { TextField } from '@/components/ui/TextField';
+import { EngineIcon } from '@/components/ui/EngineIcon';
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -91,149 +93,38 @@ export default function RegisterPage() {
           <div className="w-full max-w-lg bg-[var(--engine-surface-hover)] border border-[var(--engine-muted)]/20 rounded-2xl p-6 sm:p-8 lg:p-10 shadow-2xl mx-auto lg:mx-0">
             
             <div className="mb-6 text-center">
-              <h1 className="text-3xl font-bold text-white mb-2">Crear Cuenta</h1>
+              <h1 className="text-3xl text-[var(--engine-text)] mb-2">Crear Cuenta</h1>
               <p className="text-[var(--engine-text-muted)]">
                 Únete para <span className="text-[var(--engine-accent)]">comenzar a construir</span>
               </p>
             </div>
 
             {error && (
-              <div className="mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400 text-sm text-center">
+              <div role="alert" className="engine-alert engine-alert--danger mb-4">
                 {error}
               </div>
             )}
 
             <form onSubmit={handleRegister} className="space-y-4">
-              
-              {/* Nombres y Apellidos */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-[var(--engine-text-muted)] ml-1">Nombre</label>
-                    <input 
-                        type="text" 
-                        name="firstName"
-                        value={formData.firstName}
-                        onChange={handleChange}
-                        className="w-full bg-[#0A0D12] border border-[var(--engine-muted)]/20 rounded-xl py-3 px-4 text-white placeholder-gray-600 focus:outline-none focus:border-[var(--engine-accent)]/50 focus:ring-1 focus:ring-[var(--engine-accent)]/50 transition-all text-sm"
-                        placeholder="Tu Nombre"
-                        required
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-[var(--engine-text-muted)] ml-1">Username</label>
-                    <input 
-                        type="text" 
-                        name="username"
-                        value={formData.username}
-                        onChange={handleChange}
-                        className="w-full bg-[#0A0D12] border border-[var(--engine-muted)]/20 rounded-xl py-3 px-4 text-white placeholder-gray-600 focus:outline-none focus:border-[var(--engine-accent)]/50 focus:ring-1 focus:ring-[var(--engine-accent)]/50 transition-all text-sm"
-                        placeholder="@usuario"
-                        required
-                    />
-                  </div>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <TextField label="Nombre" name="firstName" autoComplete="given-name" value={formData.firstName} onChange={handleChange} placeholder="Tu nombre" required />
+                <TextField label="Usuario" name="username" autoComplete="username" value={formData.username} onChange={handleChange} placeholder="@usuario" required />
+                <TextField label="Apellido paterno" name="lastNameFather" autoComplete="family-name" value={formData.lastNameFather} onChange={handleChange} required />
+                <TextField label="Apellido materno" name="lastNameMother" value={formData.lastNameMother} onChange={handleChange} required />
               </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-[var(--engine-text-muted)] ml-1">Apellido Paterno</label>
-                    <input 
-                        type="text" 
-                        name="lastNameFather"
-                        value={formData.lastNameFather}
-                        onChange={handleChange}
-                        className="w-full bg-[#0A0D12] border border-[var(--engine-muted)]/20 rounded-xl py-3 px-4 text-white placeholder-gray-600 focus:outline-none focus:border-[var(--engine-accent)]/50 focus:ring-1 focus:ring-[var(--engine-accent)]/50 transition-all text-sm"
-                        placeholder="Paterno"
-                        required
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-[var(--engine-text-muted)] ml-1">Apellido Materno</label>
-                    <input 
-                        type="text" 
-                        name="lastNameMother"
-                        value={formData.lastNameMother}
-                        onChange={handleChange}
-                        className="w-full bg-[#0A0D12] border border-[var(--engine-muted)]/20 rounded-xl py-3 px-4 text-white placeholder-gray-600 focus:outline-none focus:border-[var(--engine-accent)]/50 focus:ring-1 focus:ring-[var(--engine-accent)]/50 transition-all text-sm"
-                        placeholder="Materno"
-                        required
-                    />
-                  </div>
-              </div>
-
-              {/* Email Input */}
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-[var(--engine-text-muted)] ml-1">Correo electrónico</label>
-                <div className="relative group">
-                  <div className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--engine-muted)] group-focus-within:text-[var(--engine-accent)] transition-colors">
-                    <Mail size={18} />
-                  </div>
-                  <input 
-                    type="email" 
-                    name="email"
-                    value={formData.email}
-                    onChange={handleChange}
-                    className="w-full bg-[#0A0D12] border border-[var(--engine-muted)]/20 rounded-xl py-3 pl-10 pr-4 text-white placeholder-gray-600 focus:outline-none focus:border-[var(--engine-accent)]/50 focus:ring-1 focus:ring-[var(--engine-accent)]/50 transition-all text-sm"
-                    placeholder="tu@correo.com"
-                    required
-                  />
-                </div>
-              </div>
-
-              {/* Password Input */}
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-[var(--engine-text-muted)] ml-1">Contraseña</label>
-                <div className="relative group">
-                  <div className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--engine-muted)] group-focus-within:text-[var(--engine-accent)] transition-colors">
-                    <Lock size={18} />
-                  </div>
-                  <input 
-                    type={showPassword ? "text" : "password"} 
-                    name="password"
-                    value={formData.password}
-                    onChange={handleChange}
-                    minLength={10}
-                    maxLength={128}
-                    required
-                    className="w-full bg-[#0A0D12] border border-[var(--engine-muted)]/20 rounded-xl py-3 pl-10 pr-10 text-white placeholder-gray-600 focus:outline-none focus:border-[var(--engine-accent)]/50 focus:ring-1 focus:ring-[var(--engine-accent)]/50 transition-all text-sm"
-                    placeholder="••••••••"
-                  />
-                  <button 
-                    type="button" 
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-[var(--engine-muted)] hover:text-white transition-colors"
-                  >
-                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
-                </div>
-              </div>
-
-              {/* Submit Button */}
-              <div className="pt-2">
-                <Button 
-                    type="submit" 
-                    disabled={isLoading}
-                    className="w-full bg-[var(--engine-primary)] hover:bg-[#0d2f4d] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-3.5 rounded-xl shadow-lg shadow-[var(--engine-primary)]/25 transition-all active:scale-[0.98] flex items-center justify-center gap-2 group border border-[var(--engine-primary)]"
-                >
-                    {isLoading ? (
-                    <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    ) : (
-                    <>
-                        Registrarse
-                        <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-                    </>
-                    )}
-                </Button>
-              </div>
-
-              <div className="text-center mt-4">
-                  <p className="text-xs text-[var(--engine-text-muted)]">
-                      ¿Ya tienes cuenta?{' '}
-                      <Link href="/login" className="text-[var(--engine-accent)] hover:underline hover:text-[var(--engine-accent-hover)] transition-colors">
-                          Iniciar Sesión
-                      </Link>
-                  </p>
-              </div>
-
+              <TextField label="Correo electrónico" name="email" type="email" autoComplete="email" value={formData.email} onChange={handleChange}
+                placeholder="tu@correo.com" required icon={<EngineIcon icon={Mail} />} />
+              <TextField label="Contraseña" name="password" type={showPassword ? 'text' : 'password'} autoComplete="new-password"
+                value={formData.password} onChange={handleChange} minLength={10} maxLength={128} required
+                help="Utiliza entre 10 y 128 caracteres." icon={<EngineIcon icon={Lock} />}
+                endAdornment={<IconButton size="compact" aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} aria-pressed={showPassword}
+                  onClick={() => setShowPassword(!showPassword)} icon={<EngineIcon icon={showPassword ? EyeOff : Eye} />} />} />
+              <Button type="submit" loading={isLoading} className="w-full" icon={<EngineIcon icon={ArrowRight} />}>
+                {isLoading ? 'Registrando...' : 'Registrarse'}
+              </Button>
+              <p className="text-center text-sm text-[var(--engine-text-muted)]">
+                ¿Ya tienes cuenta? <Link href="/login" className="engine-link">Iniciar sesión</Link>
+              </p>
             </form>
 
           </div>
