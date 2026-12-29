@@ -302,6 +302,9 @@ export async function regenerateArtifactAction(
     .maybeSingle();
   if (resetError) return { success: false, error: artifactStatusErrorMessage(resetError) };
   if (!resetArtifact) return { success: false, error: "Otra solicitud ya inició la generación." };
+  // La Base ya se vació: Temario y siguientes dependen de sus objetivos (huella documental
+  // de SYLLABUS) y deben revisarse igual que tras una edición manual.
+  await markDownstreamDirtyAction(artifactId, 1, "Idea Central");
 
   try {
     await dispatchBackgroundFunctionJson(

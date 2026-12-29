@@ -107,7 +107,8 @@ function generationFixture(options: {
     "@/utils/auth/platform-role": { CANONICAL_PLATFORM_ROLES },
     "@/lib/server/tenant-context":{resolveActiveTenantContext:async()=>options.tenant === undefined
       ? { organizationId:"org", userId:"user", platformRole:"CONSTRUCTOR" } : options.tenant},
-    "@/lib/server/artifact-action-auth":{getAuthenticatedUser:async()=>({userId:"user"})},"@/lib/server/pipeline-dirty-actions":{},
+    "@/lib/server/artifact-action-auth":{getAuthenticatedUser:async()=>({userId:"user"})},
+    "@/lib/server/pipeline-dirty-actions":{markDownstreamDirtyAction:async(artifactId:string,step:number)=>{assert.equal(artifactId,id);effects.push(`dirty:${step}`);return {success:true};}},
     "@/domains/video-duration/video-duration-policy":videoPolicy,
   },{console:{...console,error(){}}});
   return {
@@ -156,6 +157,8 @@ test("regenerar y marcar activos filtran la lectura y escritura por la misma org
   const regeneracion = generationFixture();
   assert.equal((await regeneracion.regenerar()).success, true);
   assert.deepEqual(regeneracion.organizaciones, [["dispatch", "org"]]);
+  // Regenerar vacía la Base: Temario y siguientes quedan pendientes de revisión.
+  assert.ok(regeneracion.effects.includes("dirty:1"));
   const activos = generationFixture();
   assert.equal((await activos.marcarActivos()).success, true);
   for (const f of [regeneracion, activos]) {
