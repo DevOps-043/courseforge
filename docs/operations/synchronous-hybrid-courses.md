@@ -112,7 +112,7 @@ group by grouping sets ((artifact_id), ())
 order by grouping(artifact_id), artifact_id;
 ```
 
-La poda por guardado usa la clave primaria `(artifact_id, revision)` y la marca booleana sin leer los documentos en su filtro. Puede recorrer versiones aprobadas antiguas que deben conservarse; no promete coste constante ni un límite global de filas. Pruebas y límites: [verificación de retención](../../openspec/changes/retain-delivery-versions/reports/verification.md).
+La poda por guardado usa la clave primaria `(artifact_id, revision)` y la marca booleana sin leer los documentos en su filtro. Puede recorrer versiones aprobadas antiguas que deben conservarse; no promete coste constante ni un límite global de filas. Pruebas y límites: [verificación de retención](../../openspec/changes/archive/2026-12-29-retain-delivery-versions/reports/verification.md).
 
 ## Modelos y prompts
 

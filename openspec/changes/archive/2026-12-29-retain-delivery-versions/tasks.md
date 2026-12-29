@@ -30,4 +30,4 @@
   privilegios de la función y coste de la poda por guardado.
 - [x] 4.4 Aplicar manualmente la migración, con autorización, y registrar la
   medición antes y después.
-- [ ] 4.5 Archivar el cambio después de integrarlo en la rama objetivo.
+- [x] 4.5 Archivar el cambio después de integrarlo en la rama objetivo.
