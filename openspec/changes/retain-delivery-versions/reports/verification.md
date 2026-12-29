@@ -356,3 +356,31 @@ Tras cerrar los informes se repitieron `docs:check` (786 documentos) y
 migración aplicada y coincide exactamente con el inicial. Logs locales:
 `.tmp/retain-delivery-final-docs-after-review.log` y
 `.tmp/retain-delivery-final-diff-after-review.log`.
+
+## Aplicación manual y postflight (tarea 4.4, supervisor)
+
+El usuario aplicó la migración manualmente en la instancia de Architect el
+2026-12-28, antes de la revisión del punto de control 1. No se informó medición
+ni respaldo previos: el estado anterior del historial no puede reconstruirse y
+no se registran cifras de «antes». El usuario ejecutó el 2026-12-29 las consultas
+de solo lectura del supervisor y entregó estos resultados:
+
+| Comprobación | Resultado observado |
+|---|---|
+| `pg_proc` de `preserve_course_delivery_version` | `prosecdef = true`, `proconfig = {search_path=""}`, propietario `postgres` |
+| Permisos de ejecución de la función | No se entregó el resultado; queda sin evidencia remota |
+| Permisos de tabla de `course_delivery_versions` | `postgres` y `service_role`: SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES y TRIGGER; sin filas para `anon` ni `authenticated` |
+| Medición posterior | 136 versiones, 8 aprobadas, 12 cursos, máximo 18 no aprobadas por curso, 5088 kB de tamaño total de la relación |
+
+La retención se cumple: ningún curso supera 20 versiones no aprobadas.
+
+**Hallazgo previo, fuera del alcance del cambio.** La premisa del diseño
+(«`service_role` solo tiene SELECT e INSERT») es cierta para la migración base,
+pero no para el entorno aplicado: `service_role` ya tenía UPDATE, DELETE y
+TRUNCATE sobre el historial. Ninguna migración versionada lo concede; el origen
+probable son los privilegios por defecto de Supabase sobre el esquema `public`.
+PGlite no reproduce esos privilegios, por eso las pruebas locales lo
+comprobaron como ausente. La función SECURITY DEFINER sigue siendo el mecanismo
+de poda y este cambio no amplía ningún permiso. Revocar los privilegios
+sobrantes de `service_role`, aquí y en las demás tablas de impartición, requiere
+un cambio propio, revisado y autorizado.

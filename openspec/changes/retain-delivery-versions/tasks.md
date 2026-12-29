@@ -28,6 +28,6 @@
   comandos y sus códigos de salida.
 - [x] 4.3 Revisión adversarial: poda de una versión restaurable, poda entre cursos,
   privilegios de la función y coste de la poda por guardado.
-- [ ] 4.4 Aplicar manualmente la migración, con autorización, y registrar la
+- [x] 4.4 Aplicar manualmente la migración, con autorización, y registrar la
   medición antes y después.
 - [ ] 4.5 Archivar el cambio después de integrarlo en la rama objetivo.
