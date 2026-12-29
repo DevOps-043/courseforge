@@ -706,6 +706,7 @@ test("provider failures are actionable without leaking response bodies", () => {
   assert.match(generationFailureMessage({ status: 404 }), /modelo.*no está disponible/);
   assert.match(generationFailureMessage(new Error("No object generated: response did not match schema")), /formato inválido/);
   assert.match(generationFailureMessage({ code: "23514", message: "secret payload" }), /base de datos/);
+  assert.match(generationFailureMessage(new Error("MATERIAL_PRUNE_REFERENCED: hay lecciones")), /trabajo de Producción vinculado.*no se eliminó nada/);
   assert.match(generationFailureMessage({ status: 429, code: "insufficient_quota", message: "secret" }), /saldo/);
   assert.equal(isPermanentProviderFailure({ status: 429, code: "insufficient_quota" }), true);
   assert.equal(isPermanentProviderFailure({ status: 429 }), false);

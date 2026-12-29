@@ -169,8 +169,9 @@ async function setupMaterialsLessons(params: {
   materialsId: string;
   artifactId: string;
   logPrefix: string;
+  version: number;
 }) {
-  const { materialsId, artifactId, logPrefix } = params;
+  const { materialsId, artifactId, logPrefix, version } = params;
   const supabase = createServiceRoleClient();
   const lessonPlans = await loadLessonPlans(supabase, artifactId);
 
@@ -190,6 +191,23 @@ async function setupMaterialsLessons(params: {
     ) as MaterialLessonRecord;
     materialLessons.push(lesson);
   }
+
+  // Una regeneración del Plan deja lecciones fuera del plan vigente que fallarían para
+  // siempre y bloquearían QA. Se retiran solo si no tienen trabajo de Producción vinculado.
+  const { data: removed, error: pruneError } = await supabase.rpc("prune_stale_material_lessons", {
+    p_materials_id: materialsId,
+    p_version: version,
+    p_lesson_ids: materialLessons.map((lesson) => lesson.lesson_id),
+  });
+  if (pruneError) {
+    if (pruneError.message?.includes("MATERIAL_PRUNE_REFERENCED")) {
+      throw new Error("MATERIAL_PRUNE_REFERENCED: hay lecciones fuera del plan vigente con trabajo de Producción vinculado.");
+    }
+    if (pruneError.code !== "PGRST202") throw pruneError;
+    // Sin la migración se conserva el comportamiento anterior en lugar de bloquear Materiales.
+    console.warn(`${logPrefix} Falta aplicar 20261229120000_prune_stale_material_lessons.sql; no se retiraron lecciones fuera del plan.`);
+  }
+  if (removed) console.log(`${logPrefix} Removed ${removed} lessons outside the current plan`);
 
   return materialLessons;
 }
@@ -483,6 +501,7 @@ export const handler: Handler = async (event) => {
         materialsId,
         artifactId: targetArtifactId,
         logPrefix,
+        version: materials.version,
       });
       await syncCloudStorageMaterialFolders({
         artifactId: targetArtifactId,

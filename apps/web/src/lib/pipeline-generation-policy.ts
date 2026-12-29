@@ -18,6 +18,9 @@ export function generationFailureMessage(error: unknown): string {
   } : {};
   const status = detail.status ?? detail.statusCode;
   const message = `${detail.code || ""} ${detail.message || ""}`.toLowerCase();
+  if (message.includes("material_prune_referenced")) {
+    return "Hay lecciones que ya no pertenecen al plan vigente y tienen trabajo de Producción vinculado (slides, videos o ejecuciones). Retira ese trabajo antes de reiniciar Materiales; no se eliminó nada.";
+  }
   if (status === 404 || message.includes("model_not_found")) {
     return "El modelo de IA configurado no está disponible para esta cuenta. Revisa el modelo principal y su respaldo en Configuración.";
   }
