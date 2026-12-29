@@ -36,6 +36,7 @@ import {
   indexGroundingClaims,
   sourceGroundingSchema,
   materialReviewSchema,
+  materialPassageReviewSchema,
   contestedMaterialClaims,
   type UnsupportedReview,
   sourceTextHash,
@@ -421,7 +422,9 @@ async function reviewCourseGeneration(
     );
     if (timeoutMs < 1000) break;
     try {
-      const usePassages = context.stage === "BASE" || context.stage === "SYLLABUS" || context.stage === "PLAN";
+      // El modelo elige índices; el servidor recupera texto y fuente del snapshot.
+      // Copiar citas literales de texto extraído de PDF fallaba por diferencias de espacios o guiones.
+      const usePassages = context.stage === "BASE" || context.stage === "SYLLABUS" || context.stage === "PLAN" || context.stage === "MATERIALS";
       const indexed = disputed ? [...new Set([...disputed, ...indexGroundingClaims(output)])]
         : usePassages ? indexGroundingClaims(output) : [];
       const claims = indexed.length ? indexed : undefined;
@@ -436,7 +439,9 @@ async function reviewCourseGeneration(
         abortSignal: AbortSignal.timeout(timeoutMs),
       };
       const { object, usage } = await (quotes
-        ? generateObject({ ...request, schema: indexedPassageGroundingSchema })
+        ? context.stage === "MATERIALS" && !disputed
+          ? generateObject({ ...request, schema: materialPassageReviewSchema })
+          : generateObject({ ...request, schema: indexedPassageGroundingSchema })
         : context.stage === "MATERIALS"
           ? generateObject({ ...request, schema: materialReviewSchema })
           : generateObject({ ...request, schema: sourceGroundingSchema }));
@@ -449,7 +454,9 @@ async function reviewCourseGeneration(
       });
       // El detalle se usa exclusivamente como contexto del siguiente intento.
       // Nunca forma parte del error público ni del registro operativo.
-      const { repairs, ...review } = "repairs" in object ? materialReviewSchema.parse(object) : { ...object, repairs: undefined };
+      const { repairs, ...review } = "repairs" in object
+        ? (quotes ? materialPassageReviewSchema : materialReviewSchema).parse(object)
+        : { ...object, repairs: undefined };
       if (!object.supported && !disputed) {
         onUnsupported?.(object.explanation, repairs);
         if (context.stage === "MATERIALS" && deadlineMs - Date.now() >= 15_000) {
@@ -462,7 +469,7 @@ async function reviewCourseGeneration(
         }
       }
       const candidate = quotes && claims
-        ? resolvePassageGrounding(indexedPassageGroundingSchema.parse(object), claims, quotes)
+        ? resolvePassageGrounding(indexedPassageGroundingSchema.parse(review), claims, quotes)
         : review;
       const verified = validateSourceGrounding(context, output, candidate);
       if (disputed && disputed.some(text => !verified.citations.some(citation => citation.claim === text))) {

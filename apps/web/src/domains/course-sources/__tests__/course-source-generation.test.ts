@@ -42,6 +42,8 @@ const grounding = {
   explanation: "Respaldado",
   citations: [{ sourceId: source.id, quote: text, claim: output.text }],
 };
+/** Materiales cita por índices: el servidor recupera el pasaje y la fuente. */
+const materialGrounding = { ...grounding, citations: [{ claimIndex: 0, quoteIndex: 0 }], repairs: [] };
 
 test("el respaldo de Plan comprueba hechos y citas sin exigir una fuente para el diseño de actividades", () => {
   const plan = { ...context, stage: "PLAN" as const };
@@ -475,7 +477,7 @@ test("no vincula inputs anteriores a un fingerprint nuevo y conserva la clave de
   );
 });
 test("contexto por lección conserva todos los documentos del snapshot automático y localizadores reales", async () => {
-  const { service, database, effects, calls } = fixture();
+  const { service, database, effects, calls } = fixture("DOCUMENTS_ONLY", true, [], undefined, materialGrounding);
   const resolved = await service.prepareCourseGeneration(
     database,
     id(4),
@@ -511,11 +513,10 @@ test("un fallo técnico del auditor no crea un recibo ni acepta el componente", 
 
 test("el auditor propaga cada rechazo específico sin crear un recibo", async () => {
   const candidates = {
-    UNSUPPORTED_OUTPUT: { ...grounding, supported: false, citations: [] },
-    MISSING_CITATIONS: { ...grounding, citations: [] },
-    SOURCE_NOT_IN_CONTEXT: { ...grounding, citations: [{ ...grounding.citations[0], sourceId: id(90) }] },
-    QUOTE_NOT_IN_SOURCE: { ...grounding, citations: [{ ...grounding.citations[0], quote: "cita privada inexistente" }] },
-    CLAIM_NOT_IN_OUTPUT: { ...grounding, citations: [{ ...grounding.citations[0], claim: "afirmación privada inexistente" }] },
+    UNSUPPORTED_OUTPUT: { ...materialGrounding, supported: false, citations: [] },
+    MISSING_CITATIONS: { ...materialGrounding, citations: [] },
+    SOURCE_NOT_IN_CONTEXT: { ...materialGrounding, citations: [{ claimIndex: 0, quoteIndex: 999 }] },
+    CLAIM_NOT_IN_OUTPUT: { ...materialGrounding, citations: [{ claimIndex: 999, quoteIndex: 0 }] },
   };
   for (const [reason,candidate] of Object.entries(candidates)) {
     const current=fixture("DOCUMENTS_ONLY",true,[],undefined,candidate);
@@ -526,13 +527,17 @@ test("el auditor propaga cada rechazo específico sin crear un recibo", async ()
   }
 });
 
-test("el auditor corrige una cita inexacta y confirma solo el contenido exacto", async () => {
+test("Materiales cita por índice de pasaje, corrige un índice inválido y guarda el texto exacto de la fuente", async () => {
   const current = fixture("DOCUMENTS_ONLY", true, [], undefined, (attempt: number, prompt: string) => {
     assert.match(prompt, /Las decisiones didácticas/);
-    if (attempt === 2) assert.match(prompt, /QUOTE_NOT_IN_SOURCE/);
+    assert.doesNotMatch(prompt, /copia sourceId/);
+    const data = JSON.parse(prompt.split("\n").at(-1)!);
+    assert.deepEqual(data.indexedClaims, [{ claimIndex: 0, text: output.text }]);
+    assert.equal(data.sources[0].quoteIndex, 0);
+    if (attempt === 2) assert.match(prompt, /SOURCE_NOT_IN_CONTEXT/);
     return attempt === 1
-      ? { ...grounding, citations: [{ ...grounding.citations[0], quote: "Una paráfrasis ausente de la fuente" }] }
-      : grounding;
+      ? { ...materialGrounding, citations: [{ claimIndex: 0, quoteIndex: 999 }] }
+      : materialGrounding;
   });
   const resolved = await current.service.prepareCourseGeneration(current.database, id(4), "MATERIALS", "lesson-1-G2");
   assert.equal(await current.service.attestCourseGeneration(current.database, resolved, output, "gemini-test"), id(3));
@@ -540,6 +545,15 @@ test("el auditor corrige una cita inexacta y confirma solo el contenido exacto",
   const receipts = current.effects.filter(item => item.name === "attest_course_source_generation");
   assert.equal(receipts.length, 1);
   assert.equal(receipts[0].payload.p_output, output);
+  const [citation] = receipts[0].payload.p_citations as { sourceId: string; quote: string; claim: string }[];
+  assert.equal(citation.sourceId, resolved!.sources[0].id);
+  assert.ok(resolved!.sources[0].text.includes(citation.quote));
+  assert.equal(citation.claim, output.text);
+});
+
+test("la validación literal sigue rechazando una cita ausente de la fuente", () => {
+  assert.throws(() => generation.validateSourceGrounding(context, output,
+    { ...grounding, citations: [{ ...grounding.citations[0], quote: "cita privada inexistente" }] }), { groundingReason: "QUOTE_NOT_IN_SOURCE" });
 });
 
 test("cursos históricos no reciben snapshots; política vacía y revisión pendiente bloquean antes de generar", async () => {
@@ -740,7 +754,7 @@ test("la revisión documental separa propuestas de corrección y evidencia confi
     Date.now() + 30000, (_reason: string, values: unknown) => { proposed = values; }), { groundingReason: "UNSUPPORTED_OUTPUT" });
   assert.deepEqual(proposed, repairs);
   assert.equal(rejected.effects.some(effect => effect.name === "attest_course_source_generation"), false);
-  const accepted = fixture("DOCUMENTS_ONLY", true, [], undefined, { ...grounding, repairs: [] });
+  const accepted = fixture("DOCUMENTS_ONLY", true, [], undefined, materialGrounding);
   assert.equal(await accepted.service.attestCourseGeneration(accepted.database, context, output, "modelo"), id(3));
 });
 

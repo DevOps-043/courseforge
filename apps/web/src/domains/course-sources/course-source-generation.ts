@@ -93,6 +93,10 @@ export const indexedPassageGroundingSchema = sourceGroundingSchema.extend({
     quoteIndex: z.number().int().nonnegative(),
   }).strict()).max(100),
 });
+/** Materiales cita por índices de pasaje y conserva sus propuestas de corrección. */
+export const materialPassageReviewSchema = indexedPassageGroundingSchema.extend({
+  repairs: materialReviewSchema.shape.repairs,
+});
 
 // Cada pasaje pertenece a una sola fuente. La concatenación conserva incluso
 // los espacios y saltos de línea que suelen perderse al volver a escribirla.
