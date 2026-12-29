@@ -288,6 +288,8 @@ interface MaterialsQaReviewPanelProps {
   onQaNoteChange: (value: string) => void;
   onSubmitToQA: () => Promise<void>;
   onDecision: (decision: "APPROVED" | "REJECTED") => Promise<void>;
+  isDeciding?: boolean;
+  decisionError?: string | null;
 }
 
 export function MaterialsQaReviewPanel({
@@ -299,6 +301,8 @@ export function MaterialsQaReviewPanel({
   onQaNoteChange,
   onSubmitToQA,
   onDecision,
+  isDeciding = false,
+  decisionError,
 }: MaterialsQaReviewPanelProps) {
   if (!isReadyForQA && !isApproved) {
     return (
@@ -339,19 +343,24 @@ export function MaterialsQaReviewPanel({
           <div className="flex gap-3">
             <button
               onClick={() => onDecision("APPROVED")}
-              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 text-white bg-green-600 rounded-lg hover:bg-green-700 transition-colors"
+              disabled={isDeciding}
+              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 text-white bg-green-600 rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               <CheckCircle className="h-4 w-4" />
               Aprobar
             </button>
             <button
               onClick={() => onDecision("REJECTED")}
-              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors"
+              disabled={isDeciding}
+              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               <AlertTriangle className="h-4 w-4" />
               Rechazar
             </button>
           </div>
+          {decisionError && (
+            <p role="alert" className="text-sm text-orange-700 dark:text-orange-300">{decisionError}</p>
+          )}
         </>
       )}
     </div>

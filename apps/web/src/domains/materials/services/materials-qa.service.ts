@@ -17,6 +17,23 @@ export type MaterialsQaResult = { success: true } | { success: false; error: str
 
 const failure = (error: string): MaterialsQaResult => ({ success: false, error });
 
+// Excepciones de guard_course_source_material_generation al cambiar el estado del paquete.
+const STATE_GUARD_MESSAGES: Record<string, string> = {
+  SOURCE_GENERATION_STALE: "Algún componente de materiales no tiene respaldo documental vigente. Revalida o regenera los componentes afectados antes de aprobar.",
+  SOURCE_UPSTREAM_REVIEW_REQUIRED: "Base, Temario o Plan no tienen respaldo documental vigente. Revísalos antes de aprobar Materiales.",
+  SOURCE_SET_INCOMPLETE: "Faltan fuentes válidas con contenido para una o más lecciones.",
+  SOURCE_REVIEW_REQUIRED: "Configura la política de fuentes y procesa al menos un documento antes de continuar.",
+  SOURCE_CONFLICT: "La configuración de fuentes cambió. Actualiza el estado antes de continuar.",
+  SOURCE_NOT_FOUND: "No se encontró la configuración de fuentes del curso.",
+};
+
+/** Traduce los códigos de los guards sin exponer otros mensajes libres de PostgREST. */
+export function materialsStateErrorMessage(error: { message?: string | null }) {
+  const reason = typeof error.message === "string" && /^[A-Z][A-Z0-9_]{2,63}$/.test(error.message) ? error.message : null;
+  if (reason) return STATE_GUARD_MESSAGES[reason] ?? `No se pudo actualizar el estado de los materiales (${reason}).`;
+  return error.message || "No se pudo actualizar el estado de los materiales.";
+}
+
 export async function updateMaterialsState(
   admin: SupabaseClient,
   materialsId: string,
@@ -86,7 +103,7 @@ export async function submitMaterialsToQa(admin: SupabaseClient, input: { artifa
   const { error: updateError } = await updateMaterialsState(admin, materials.id, "PHASE3_READY_FOR_QA", materials);
   if (updateError) {
     console.error("[MaterialsQa] Error submitting materials to QA:", updateError);
-    return failure(updateError.message);
+    return failure(materialsStateErrorMessage(updateError));
   }
   return { success: true };
 }
@@ -125,7 +142,7 @@ export async function applyMaterialsQaDecision(admin: SupabaseClient, input: {
   );
   if (error) {
     console.error("[MaterialsQa] Error applying QA decision:", error);
-    return failure(error.message);
+    return failure(materialsStateErrorMessage(error));
   }
   return { success: true };
 }

@@ -102,6 +102,7 @@ export function MaterialsContent({
   const [qaNote, setQaNote] = useState("");
   const [isValidatingAll, setIsValidatingAll] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
+  const [isDeciding, setIsDeciding] = useState(false);
 
   const materialsData = materials as MaterialsPayloadWithDirty | null;
   const lessonsByModule = groupLessonsByModule(materials?.lessons || []);
@@ -132,9 +133,15 @@ export function MaterialsContent({
   };
 
   const handleQADecision = async (decision: "APPROVED" | "REJECTED") => {
-    await applyQADecision(decision, qaNote);
-    setQaNote("");
-    await refresh();
+    setIsDeciding(true);
+    try {
+      // Recargar limpia el error: solo se recarga cuando la decisión se guardó.
+      if (!(await applyQADecision(decision, qaNote))) return;
+      setQaNote("");
+      await refresh();
+    } finally {
+      setIsDeciding(false);
+    }
   };
 
   if (loading) {
@@ -276,6 +283,8 @@ export function MaterialsContent({
         onQaNoteChange={setQaNote}
         onSubmitToQA={submitToQA}
         onDecision={handleQADecision}
+        isDeciding={isDeciding}
+        decisionError={error}
       />}
 
       {isApproved && <MaterialsApprovedBanner qaDecision={materials.qa_decision} />}

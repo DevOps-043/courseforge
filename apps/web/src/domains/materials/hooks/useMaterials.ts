@@ -23,7 +23,7 @@ interface UseMaterialsReturn {
   applyQADecision: (
     decision: 'APPROVED' | 'REJECTED',
     notes?: string,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   validateMaterials: () => Promise<void>;
   forceResetGeneration: () => Promise<void>;
   refresh: () => Promise<void>;
@@ -234,7 +234,7 @@ export function useMaterials(artifactId: string): UseMaterialsReturn {
     async (decision: 'APPROVED' | 'REJECTED', notes?: string) => {
       if (!materials?.id) {
         setError('No hay materiales para evaluar');
-        return;
+        return false;
       }
 
       try {
@@ -246,11 +246,13 @@ export function useMaterials(artifactId: string): UseMaterialsReturn {
         );
         if (!result.success) {
           setError(result.error || 'Error al aplicar decision');
-          return;
+          return false;
         }
+        return true;
       } catch (err) {
         console.error('Error applying QA decision:', err);
         setError('Error al aplicar decision');
+        return false;
       }
     },
     [materials],
