@@ -3,6 +3,8 @@
 - [Contexto operativo del sistema](architecture/system-context.md)
 - [Identidad global del producto](architecture/product-branding.md)
 - [Estándar frontend SofLIA: tokens, fuentes y controles](standards/frontend-design-system.md)
+- [Inventario de errores por flujo y archivo](research/workflow-error-inventory.md)
+- [Plan de avisos y revisión de Fase 0](../openspec/changes/visible-workflow-errors/implementation-plan.md)
 - [Análisis del estándar frontend compartido: Hub, Academy y CourseForge](research/soflia-frontend-standard-audit.md)
 - [Fuentes documentales propias: contratos y estado de implementación](architecture/course-owned-document-sources.md)
 - [Router de desarrollo](../AGENTS.md)
