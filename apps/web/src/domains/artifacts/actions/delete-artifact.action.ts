@@ -38,7 +38,8 @@ async function withDeletionAccess<T>(
       return { success: false, error: "No se pudo verificar temporalmente tu acceso. Intenta de nuevo." };
     }
     const code = z.object({ code: z.string() }).safeParse(error).data?.code;
-    logger.warn("artefacto.eliminacion_sin_confirmar", { codigo: code });
+    const message = z.object({ message: z.string() }).safeParse(error).data?.message;
+    logger.warn("artefacto.eliminacion_sin_confirmar", { codigo: code, mensaje: message });
     if (code === "23503") {
       return { success: false, error: `El artefacto tiene datos vinculados que impiden eliminarlo. Referencia: ${reference}.` };
     }

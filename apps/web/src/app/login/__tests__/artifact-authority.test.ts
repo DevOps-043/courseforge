@@ -300,8 +300,9 @@ describe("eliminación de artefactos", () => {
   const confirmation = "a".repeat(64);
 
   function deletionFixture() {
-    const state = { platformRole: "ADMIN", tenantAvailable: true, outcome: "DELETED" as unknown, databaseError: null as null | { code: string; message: string } };
+    const state = { platformRole: "ADMIN", tenantAvailable: true, outcome: "DELETED" as unknown, databaseError: null as null | { code: string; message: string; detail?: string } };
     const calls: Array<[string, Record<string, string>]> = [];
+    const logs: Array<[string, Record<string, unknown>]> = [];
     let privilegedClients = 0;
     class AuthorityUnavailable extends Error {}
     const action = load<typeof import("../../../domains/artifacts/actions/delete-artifact.action")>(
@@ -316,7 +317,7 @@ describe("eliminación de artefactos", () => {
           },
         },
         "@/lib/server/auth-identity-error": { AuthIdentityLookupError: AuthorityUnavailable },
-        "@/lib/server/operational-logger": { resolveCorrelationId: () => "referencia", createOperationalLogger: () => ({ warn() {} }) },
+        "@/lib/server/operational-logger": { resolveCorrelationId: () => "referencia", createOperationalLogger: () => ({ warn(event: string, metadata: Record<string, unknown>) { logs.push([event, metadata]); } }) },
         "@/lib/server/artifact-action-auth": { getServiceRoleClient: () => {
           privilegedClients++;
           return { rpc: async (name: string, parameters: Record<string, string>) => {
@@ -326,7 +327,7 @@ describe("eliminación de artefactos", () => {
         } },
       },
     );
-    return { state, action, calls, privilegedClients: () => privilegedClients };
+    return { state, action, calls, logs, privilegedClients: () => privilegedClients };
   }
 
   it("rechaza UUID inválido, rol sin permiso y autoridad caída antes de construir el cliente privilegiado", async () => {
@@ -366,12 +367,23 @@ describe("eliminación de artefactos", () => {
     assert.deepEqual(f.calls, [["preview_artifact_deletion", { p_artifact_id: artifactId, p_organization_id: organizationId }]]);
   });
 
+  it("registra SOURCE_CONFLICT sin filtrar detail a los logs ni el mensaje SQL a la UI", async () => {
+    const f = deletionFixture();
+    f.state.databaseError = { code: "P0001", message: "SOURCE_CONFLICT", detail: "clave-privada" };
+    const result = await f.action.deleteArtifactAction(artifactId, confirmation);
+    assert.ok(!result.success);
+    assert.match(result.error, /No se pudo confirmar.*referencia/i);
+    assert.doesNotMatch(result.error, /SOURCE_CONFLICT|clave-privada/);
+    assert.deepEqual(JSON.parse(JSON.stringify(f.logs)), [["artefacto.eliminacion_sin_confirmar", { codigo: "P0001", mensaje: "SOURCE_CONFLICT" }]]);
+  });
+
   it("presenta un bloqueo sin exponer el detalle de PostgreSQL", async () => {
     const f = deletionFixture();
-    f.state.databaseError = { code: "23503", message: "Detalle SQL interno" };
+    f.state.databaseError = { code: "23503", message: "Detalle SQL interno", detail: "clave-privada" };
     const result = await f.action.deleteArtifactAction(artifactId, confirmation);
     assert.ok(!result.success);
     assert.match(result.error, /datos vinculados.*referencia/i);
-    assert.doesNotMatch(result.error, /Detalle SQL interno/);
+    assert.doesNotMatch(result.error, /Detalle SQL interno|clave-privada/);
+    assert.deepEqual(JSON.parse(JSON.stringify(f.logs)), [["artefacto.eliminacion_sin_confirmar", { codigo: "23503", mensaje: "Detalle SQL interno" }]]);
   });
 });

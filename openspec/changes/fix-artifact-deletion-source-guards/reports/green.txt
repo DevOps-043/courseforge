@@ -1,0 +1,22 @@
+
+> courseforge@1.0.0 test:artifact-deletion-sql
+> node --test scripts/test-artifact-deletion-source-guards.mjs
+
+✔ borrado confirmado: DOCUMENTS_ONLY elimina dependencias (8153.8673ms)
+✔ borrado confirmado: DOCUMENTS_AND_WEB elimina dependencias (2626.2029ms)
+✔ borrado confirmado: WEB_ONLY elimina dependencias (2907.794ms)
+✔ borrado confirmado: sin fuentes elimina dependencias (2824.3002ms)
+✔ materiales en generación y aprobados no bloquean el borrado aunque curación no esté aprobada (5648.5535ms)
+✔ invalidación repetida de filas ya marcadas también permite eliminar (2888.8575ms)
+✔ las marcas exclusivas pasan con contexto inválido; las transiciones, INSERT y reinicios siguen protegidos (2997.9188ms)
+✔ reinicio de materiales en el mismo estado y reserva real siguen validando (3019.281ms)
+✔ aprobar materiales conserva la comprobación de recibos aunque el contexto exista (2801.3323ms)
+✔ una FK protegida revierte el borrado completo y conserva ACL invoker (2997.7966ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 38224.6305

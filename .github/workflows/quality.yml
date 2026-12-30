@@ -47,6 +47,8 @@ jobs:
           npm run test:composition-nested-groups:sql
       - name: Verificar diseño de plantillas en PostgreSQL aislado
         run: npm run test:slide-template-design-sql
+      - name: Verificar eliminación documental en PostgreSQL aislado
+        run: npm run test:artifact-deletion-sql
       - name: Verificar impartición en PostgreSQL aislado
         run: npm run test:delivery-sql
       - name: Verificar autoridad de roles en PostgreSQL aislado

@@ -1,0 +1,149 @@
+✖ borrado confirmado: DOCUMENTS_ONLY elimina dependencias (4447.2344ms)
+✖ borrado confirmado: DOCUMENTS_AND_WEB elimina dependencias (3216.8872ms)
+✔ borrado confirmado: WEB_ONLY elimina dependencias (3041.7082ms)
+✔ borrado confirmado: sin fuentes elimina dependencias (3146.8398ms)
+✖ las marcas exclusivas pasan con contexto inválido; las transiciones, INSERT y reinicios siguen protegidos (2855.5323ms)
+✔ reinicio de materiales en el mismo estado y reserva real siguen validando (2945.7944ms)
+✖ una FK protegida revierte el borrado completo y conserva ACL invoker (2659.8365ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 3
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 22981.8728
+
+✖ failing tests:
+
+test at scripts\test-artifact-deletion-source-guards.mjs:194:3
+✖ borrado confirmado: DOCUMENTS_ONLY elimina dependencias (4447.2344ms)
+  error: SOURCE_CONFLICT
+      at ye.Ve (file:///D:/Pulse%20Hub/courseforge/.tmp/sql-verification/node_modules/@electric-sql/pglite/dist/chunk-3WWIVTCY.js:1:17616)
+      at ye.nt (file:///D:/Pulse%20Hub/courseforge/.tmp/sql-verification/node_modules/@electric-sql/pglite/dist/chunk-3WWIVTCY.js:1:15003)
+      at ye.parse (file:///D:/Pulse%20Hub/courseforge/.tmp/sql-verification/node_modules/@electric-sql/pglite/dist/chunk-3WWIVTCY.js:1:13755)
+      at file:///D:/Pulse%20Hub/courseforge/.tmp/sql-verification/node_modules/@electric-sql/pglite/dist/index.js:3:191801
+      at wasm://wasm/021cbcb2:wasm-function[3707]:0x27cef1
+      at wasm://wasm/021cbcb2:wasm-function[3717]:0x27d268
+      at wasm://wasm/021cbcb2:wasm-function[9494]:0x509d72
+      at wasm://wasm/021cbcb2:wasm-function[175]:0x598a3
+      at invoke_v (file:///D:/Pulse%20Hub/courseforge/.tmp/sql-verification/node_modules/@electric-sql/pglite/dist/index.js:3:176458)
+      at wasm://wasm/021cbcb2:wasm-function[178]:0x5a0e8 {
+    length: 742,
+    severity: 'ERROR',
+    code: 'P0001',
+    detail: undefined,
+    hint: undefined,
+    position: undefined,
+    internalPosition: undefined,
+    internalQuery: undefined,
+    where: `PL/pgSQL function public.course_source_all_material_context(uuid,uuid,text[]) line 14 at RAISE\nSQL statement "SELECT public.course_source_all_material_context(new.artifact_id,settings.organization_id,null)"\nPL/pgSQL function public.guard_course_source_curation_approval() line 6 at PERFORM\nSQL statement "update public.curation set upstream_dirty = true, upstream_dirty_source = 'Temario' where artifact_id = artifact"\nPL/pgSQL function invalidate_syllabus_dependents() line 8 at SQL statement\nSQL statement "delete from public.syllabus where artifact_id = p_artifact_id"\nPL/pgSQL function public.confirm_artifact_deletion(uuid,uuid,text) line 30 at SQL statement`,
+    schema: undefined,
+    table: undefined,
+    column: undefined,
+    dataType: undefined,
+    constraint: undefined,
+    file: 'pl_exec.c',
+    line: '3925',
+    routine: 'exec_stmt_raise',
+    query: "select confirm_artifact_deletion($1,$2,preview_artifact_deletion($1,$2)->>'confirmation') as resultado",
+    params: [ '2acc6a9b-054f-4939-854c-c77860f0b570', '10000000-0000-4000-8000-000000000001' ],
+    queryOptions: undefined
+  }
+
+test at scripts\test-artifact-deletion-source-guards.mjs:194:3
+✖ borrado confirmado: DOCUMENTS_AND_WEB elimina dependencias (3216.8872ms)
+  error: SOURCE_CONFLICT
+      at ye.Ve (file:///D:/Pulse%20Hub/courseforge/.tmp/sql-verification/node_modules/@electric-sql/pglite/dist/chunk-3WWIVTCY.js:1:17616)
+      at ye.nt (file:///D:/Pulse%20Hub/courseforge/.tmp/sql-verification/node_modules/@electric-sql/pglite/dist/chunk-3WWIVTCY.js:1:15003)
+      at ye.parse (file:///D:/Pulse%20Hub/courseforge/.tmp/sql-verification/node_modules/@electric-sql/pglite/dist/chunk-3WWIVTCY.js:1:13755)
+      at file:///D:/Pulse%20Hub/courseforge/.tmp/sql-verification/node_modules/@electric-sql/pglite/dist/index.js:3:191801
+      at wasm://wasm/021cbcb2:wasm-function[3707]:0x27cef1
+      at wasm://wasm/021cbcb2:wasm-function[3717]:0x27d268
+      at wasm://wasm/021cbcb2:wasm-function[9494]:0x509d72
+      at wasm://wasm/021cbcb2:wasm-function[175]:0x598a3
+      at invoke_v (file:///D:/Pulse%20Hub/courseforge/.tmp/sql-verification/node_modules/@electric-sql/pglite/dist/index.js:3:176458)
+      at wasm://wasm/021cbcb2:wasm-function[178]:0x5a0e8 {
+    length: 742,
+    severity: 'ERROR',
+    code: 'P0001',
+    detail: undefined,
+    hint: undefined,
+    position: undefined,
+    internalPosition: undefined,
+    internalQuery: undefined,
+    where: `PL/pgSQL function public.course_source_all_material_context(uuid,uuid,text[]) line 14 at RAISE\nSQL statement "SELECT public.course_source_all_material_context(new.artifact_id,settings.organization_id,null)"\nPL/pgSQL function public.guard_course_source_curation_approval() line 6 at PERFORM\nSQL statement "update public.curation set upstream_dirty = true, upstream_dirty_source = 'Temario' where artifact_id = artifact"\nPL/pgSQL function invalidate_syllabus_dependents() line 8 at SQL statement\nSQL statement "delete from public.syllabus where artifact_id = p_artifact_id"\nPL/pgSQL function public.confirm_artifact_deletion(uuid,uuid,text) line 30 at SQL statement`,
+    schema: undefined,
+    table: undefined,
+    column: undefined,
+    dataType: undefined,
+    constraint: undefined,
+    file: 'pl_exec.c',
+    line: '3925',
+    routine: 'exec_stmt_raise',
+    query: "select confirm_artifact_deletion($1,$2,preview_artifact_deletion($1,$2)->>'confirmation') as resultado",
+    params: [ '1d8026e1-3818-482f-9e97-718a5c989063', '10000000-0000-4000-8000-000000000001' ],
+    queryOptions: undefined
+  }
+
+test at scripts\test-artifact-deletion-source-guards.mjs:205:1
+✖ las marcas exclusivas pasan con contexto inválido; las transiciones, INSERT y reinicios siguen protegidos (2855.5323ms)
+  error: SOURCE_SET_INCOMPLETE
+      at ye.Ve (file:///D:/Pulse%20Hub/courseforge/.tmp/sql-verification/node_modules/@electric-sql/pglite/dist/chunk-3WWIVTCY.js:1:17616)
+      at ye.nt (file:///D:/Pulse%20Hub/courseforge/.tmp/sql-verification/node_modules/@electric-sql/pglite/dist/chunk-3WWIVTCY.js:1:15003)
+      at ye.parse (file:///D:/Pulse%20Hub/courseforge/.tmp/sql-verification/node_modules/@electric-sql/pglite/dist/chunk-3WWIVTCY.js:1:13755)
+      at file:///D:/Pulse%20Hub/courseforge/.tmp/sql-verification/node_modules/@electric-sql/pglite/dist/index.js:3:191801
+      at wasm://wasm/021cbcb2:wasm-function[3707]:0x27cef1
+      at wasm://wasm/021cbcb2:wasm-function[3717]:0x27d268
+      at wasm://wasm/021cbcb2:wasm-function[9494]:0x509d72
+      at wasm://wasm/021cbcb2:wasm-function[175]:0x598a3
+      at invoke_v (file:///D:/Pulse%20Hub/courseforge/.tmp/sql-verification/node_modules/@electric-sql/pglite/dist/index.js:3:176458)
+      at wasm://wasm/021cbcb2:wasm-function[178]:0x5a0e8 {
+    length: 374,
+    severity: 'ERROR',
+    code: 'P0001',
+    detail: undefined,
+    hint: undefined,
+    position: undefined,
+    internalPosition: undefined,
+    internalQuery: undefined,
+    where: 'PL/pgSQL function public.course_source_all_material_context(uuid,uuid,text[]) line 30 at RAISE\nSQL statement "SELECT public.course_source_all_material_context(new.artifact_id,settings.organization_id,null)"\nPL/pgSQL function public.guard_course_source_curation_approval() line 6 at PERFORM',
+    schema: undefined,
+    table: undefined,
+    column: undefined,
+    dataType: undefined,
+    constraint: undefined,
+    file: 'pl_exec.c',
+    line: '3925',
+    routine: 'exec_stmt_raise',
+    query: "update curation set upstream_dirty=true,upstream_dirty_source='Temario' where artifact_id=$1",
+    params: [ 'fc4845ec-82ac-4e39-863d-f2ef05a27c18' ],
+    queryOptions: undefined
+  }
+
+test at scripts\test-artifact-deletion-source-guards.mjs:236:1
+✖ una FK protegida revierte el borrado completo y conserva ACL invoker (2659.8365ms)
+  AssertionError [ERR_ASSERTION]: The validation function is expected to return "true". Received false
+  
+  Caught error:
+  
+  error: SOURCE_CONFLICT
+      at async TestContext.<anonymous> (file:///D:/Pulse%20Hub/courseforge/scripts/test-artifact-deletion-source-guards.mjs:241:3)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: error: SOURCE_CONFLICT
+        at ye.Ve (file:///D:/Pulse%20Hub/courseforge/.tmp/sql-verification/node_modules/@electric-sql/pglite/dist/chunk-3WWIVTCY.js:1:17616)
+        at ye.nt (file:///D:/Pulse%20Hub/courseforge/.tmp/sql-verification/node_modules/@electric-sql/pglite/dist/chunk-3WWIVTCY.js:1:15003)
+        at ye.parse (file:///D:/Pulse%20Hub/courseforge/.tmp/sql-verification/node_modules/@electric-sql/pglite/dist/chunk-3WWIVTCY.js:1:13755)
+        at file:///D:/Pulse%20Hub/courseforge/.tmp/sql-verification/node_modules/@electric-sql/pglite/dist/index.js:3:191801
+        at wasm://wasm/021cbcb2:wasm-function[3707]:0x27cef1
+        at wasm://wasm/021cbcb2:wasm-function[3717]:0x27d268
+        at wasm://wasm/021cbcb2:wasm-function[9494]:0x509d72
+        at wasm://wasm/021cbcb2:wasm-function[175]:0x598a3
+        at invoke_v (file:///D:/Pulse%20Hub/courseforge/.tmp/sql-verification/node_modules/@electric-sql/pglite/dist/index.js:3:176458)
+        at wasm://wasm/021cbcb2:wasm-function[178]:0x5a0e8,
+    operator: 'rejects',
+    diff: 'simple'
+  }

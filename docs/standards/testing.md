@@ -49,3 +49,9 @@ Estado: vigente. Actualizado: 2026-10-15.
   sintaxis de Jest/Vitest ni ejecutar tests que dependan de servicios reales sin permiso.
 - No hay suite única npm test de producto. test:harness usa node --test para scripts.
 - Mantener códigos de salida, límites y línea base. No declarar verde lo no ejecutado.
+
+- Eliminación documental: `npm run test:artifact-deletion-sql` usa PGlite local
+  con las funciones y triggers reales y un esquema histórico mínimo. CI lo
+  ejecuta tras preparar el runtime aislado. No lee .env ni aplica SQL remoto.
+  Para reproducir el fallo anterior, definir `ARTIFACT_GUARDS_HISTORICO=1`
+  y ejecutar el mismo comando: se esperan fallos SOURCE_CONFLICT/P0001.

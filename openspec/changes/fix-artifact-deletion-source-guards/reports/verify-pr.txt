@@ -1,0 +1,217 @@
+
+> courseforge@1.0.0 verify:pr
+> node scripts/quality/run-gate.mjs
+
+Compuerta: npm run adapters:check
+
+> courseforge@1.0.0 adapters:check
+> node scripts/ai/sync-agent-adapters.mjs --check
+
+Adaptadores verificados: 27
+Compuerta: npm run harness:validate
+
+> courseforge@1.0.0 harness:validate
+> node scripts/quality/validate-harness.mjs
+
+Arnés de Coursegen válido.
+Compuerta: npm run docs:check
+
+> courseforge@1.0.0 docs:check
+> node scripts/quality/check-doc-links.mjs
+
+Enlaces locales verificados: 800 documentos; catálogo canónico y enlaces nuevos.
+Compuerta: npm run openspec:validate
+
+> courseforge@1.0.0 openspec:validate
+> openspec validate --all --strict --no-interactive
+
+✓ change/adapt-coursegen-harness
+✓ change/add-session-deck-visuals-and-template
+✓ change/add-synchronous-session-quizzes
+✓ change/atomic-publication-reservation
+✓ change/audio-clip-editing
+✓ change/audit-technical-debt-2026-11
+✓ change/automatic-transparent-captions
+✓ change/background-deploy-policy
+✓ spec/base-evidence-review
+✓ change/bounded-delivery-unit-concurrency
+✓ change/branding-clip-controls
+✓ change/caption-animation-presets
+✓ change/classify-module-graph
+✓ change/complete-live-preparation-delivery
+✓ change/consistent-engine-selectors
+✓ change/consolidate-slide-generation
+✓ change/conversational-composition-assistance
+✓ change/coordinate-material-generation
+✓ change/course-owned-document-sources
+✓ spec/course-review
+✓ change/custom-reference-guides
+✓ change/decouple-caption-text-validation
+✓ change/decouple-composition-document-contracts
+✓ change/decouple-controlled-render-descriptor
+✓ change/decouple-narrative-http-authority
+✓ spec/delivery-refresh-feedback
+✓ change/diagnose-font-catalog
+✓ change/dynamic-composition-layers
+✓ change/editor-action-autosave
+✓ change/editor-assistant-conversation-and-groups
+✓ change/enable-heygen-avatar-6
+✓ change/expand-slide-import-size
+✓ change/fix-approved-material-retry
+✓ change/fix-artifact-deletion
+✓ change/fix-artifact-deletion-source-guards
+✓ change/fix-assembly-editor-stability
+✓ change/fix-canvas-resize-format
+✓ change/fix-caption-paragraph-layout
+✓ change/fix-clip-range-export
+✓ change/fix-composition-preset-capture
+✓ change/fix-composition-preset-timing
+✓ change/fix-delivery-version-overlay
+✓ change/fix-extended-video-loop
+✓ change/fix-generated-deck-draft-images
+✓ change/fix-heygen-external-import-v3
+✓ change/fix-heygen-preset-handoff
+✓ change/fix-heygen-scene-save
+✓ change/fix-hub-session-readability
+✓ change/fix-hybrid-authoring-review
+✓ change/fix-hybrid-production-scope
+✓ change/fix-opendesign-css-compatibility
+✓ change/fix-rendered-video-publication
+✓ change/fix-session-slide-grounding
+✓ change/fix-slide-import-modal-theme
+✓ change/fix-slides-worker-session
+✓ change/fix-user-actions-menu
+✓ change/generate-slide-templates-with-ai
+✓ change/global-branding
+✓ change/harden-hybrid-session-content
+✓ change/harden-imported-slide-templates
+✓ spec/heygen-scene-presets
+✓ change/heygen-transparent-avatar
+✓ change/hyperframes-output-profiles
+✓ change/implement-hybrid-publication-bridge
+✓ change/import-html-slide-templates
+✓ spec/imported-template-bases
+✓ change/integrate-critical-product-suites
+✓ change/lighten-delivery-progress-polling
+✓ change/manual-caption-creation
+✓ change/manual-position-controls
+✓ change/monitor-space-zoom
+✓ change/nested-composition-groups
+✓ change/netlify-typecheck-memory
+✓ change/openai-only-models
+✓ change/optimize-editor-loading
+✓ change/optional-session-brolls
+✓ change/plan-complete-live-agenda
+✓ change/prepare-large-html-slide-files
+✓ change/preserve-imported-html-design
+✓ change/produce-session-decks
+✓ change/protect-course-creation-form
+✓ change/reconcile-sql-migration-history
+✓ change/recover-documentary-base-grounding
+✓ change/recover-syllabus-iteration
+✓ change/redesign-hybrid-agenda
+✓ change/release-finished-delivery-snapshots
+✓ change/remediate-promotion-dependencies
+✓ change/remediation-execution-baseline
+✓ change/remove-composition-import-cycles
+✓ change/repair-heygen-lesson-generation
+✓ change/repair-hybrid-session-plan
+✓ change/repair-production-asset-flow
+✓ change/repair-slide-field-tools
+✓ change/resolve-module-graph-aliases
+✓ change/restore-hyperframes-test-runtime
+✓ change/restore-lint-gate
+✓ change/restore-material-generation
+✓ change/resume-documentary-draft
+✓ change/reuse-hybrid-workshop-materials
+✓ spec/slide-iteration
+✓ change/syllabus-long-documentary-sources
+✓ spec/synchronous-hybrid-authoring
+✓ change/tenant-authorization-authority
+✓ change/timeline-master-volume
+✓ change/timeline-nesting
+✓ change/unify-soflia-frontend
+✓ change/unify-web-source-curation
+✓ change/unify-workshop-authoring-form
+✓ change/video-canvas-motion
+✓ change/visual-clip-masks
+Totals: 110 passed, 0 failed (110 items)
+Compuerta: npm run test:harness
+
+> courseforge@1.0.0 test:harness
+> node --test scripts/quality/harness.test.mjs scripts/capture-background-deployment.test.mjs scripts/quality/lint-warning-baseline.test.mjs scripts/quality/module-graph.test.mjs scripts/quality/migration-history.test.mjs
+
+✔ captura únicamente el origen del deploy concreto sin secretos (38.6145ms)
+✔ build local elimina metadatos antiguos y no depende de variables de producción (25.1315ms)
+✔ build de Netlify falla si no puede capturar un destino seguro (12.0418ms)
+✖ el comando de build captura el manifiesto junto al resolver incluso desde otro cwd (389.5658ms)
+warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it
+✔ genera adaptadores deterministas y acepta CRLF equivalente (8842.1942ms)
+✔ rechaza drift y la regeneración lo corrige (7078.5957ms)
+✔ rechaza huérfanos y conserva su contenido incluso al sincronizar (6499.6189ms)
+✔ rechaza metadatos que intentan cambiar la ruta de la skill (3427.858ms)
+﹣ rechaza destinos enlazados sin escribir fuera del repositorio (3020.2147ms) # El entorno no permite enlaces.
+✔ detecta una ruta obligatoria ausente (5237.2659ms)
+✔ rechaza skills registradas inexistentes y fuentes fuera de dominio (5169.184ms)
+✔ rechaza exposición de desarrollo al runtime (4063.9559ms)
+✔ detecta un área perdida del estándar maestro (4305.376ms)
+✔ rechaza cambios locales sensibles sin leer su contenido (4862.1191ms)
+✔ verifica enlaces nuevos con espacios y rechaza destinos inexistentes (5303.8557ms)
+✔ no oculta enlaces rotos nuevos tras una línea base histórica (12284.3452ms)
+✔ CI detecta enlaces nuevos ya comprometidos frente a la base del PR (22286.2644ms)
+✔ rechaza referencias base inexistentes en vez de omitir la comprobación (3232.6863ms)
+✔ CI no puede sustituir la verificación de producto por la del arnés (6208.3624ms)
+✔ la compuerta conserva verify de producto y se detiene con el código real (2.844ms)
+✔ verify ejecuta una vez cada suite crítica de autoría y publicación en web (4.2207ms)
+✔ CI ejecuta las pruebas SQL críticas después de preparar PostgreSQL aislado (3.7907ms)
+✔ baseline compara cada archivo y regla sin compensar incrementos entre archivos (5.8579ms)
+✔ reducciones y archivos eliminados exigen retirar tolerancias obsoletas (0.8002ms)
+✔ configuración efectiva resuelve plugins de overrides en TSX, MJS y CJS (112425.9905ms)
+✔ canarios reales de ESLint rechazan un error y un warning nuevo (6574.2105ms)
+✔ rechaza sustituir un warning por otro aunque el conteo por archivo y regla sea igual (1.7659ms)
+✔ excluye artefactos generados y conserva scripts y fuentes (95.6739ms)
+✔ permite una migración nueva e inventaría las colisiones sin incluir el volcado como migración (1042.4843ms)
+✔ rechaza un grupo histórico reducido a una sola migración (404.6585ms)
+✔ tolera CRLF, pero rechaza cambios de contenido en migraciones ambiguas (681.1411ms)
+✔ rechaza una colisión nueva y un volcado histórico que reaparece (407.6793ms)
+✔ el alias relativo al tsconfig resuelve con base absoluta sin depender del cwd (997.03ms)
+✔ un ciclo por alias hace fallar la misma política del gate (54.0191ms)
+✔ los ciclos solo de tipos no se excluyen (48.7573ms)
+✔ un alias inexistente bloquea aunque no haya ciclos (37.1012ms)
+✔ la clasificación CSS exige exports.style y un recurso real del paquete (27.2852ms)
+✔ un import CSS inexistente bloquea sin ciclos (283.0895ms)
+✔ no acepta una entrada CSS que escape del paquete (23.3154ms)
+✔ server-only exige alias de Next y recursos de servidor y cliente existentes (37.9869ms)
+✔ el comando no justifica recursos ausentes usando otro proyecto (6395.6119ms)
+✔ variaciones de las referencias conocidas no reciben tolerancia (12.2149ms)
+✔ el gate y el arnés conservan el runner y sus canarios (4.3354ms)
+✔ el comando real devuelve fallo ante ciclos e imports desconocidos y aprueba el caso válido (10772.2809ms)
+✔ un tsconfig ausente no produce un grafo aprobado (62.0685ms)
+ℹ tests 45
+ℹ suites 0
+ℹ pass 43
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 146953.7099
+
+✖ failing tests:
+
+test at scripts\capture-background-deployment.test.mjs:40:1
+✖ el comando de build captura el manifiesto junto al resolver incluso desde otro cwd (389.5658ms)
+  Error: ENOENT: no such file or directory, open 'C:\Users\Lordg\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{5f371567-0ee6-4387-bc58-8440fc4b8b8a}\Temp\courseforge-deployment-rsLMm3\apps\web\src\lib\server\background-deployment.generated.json'
+      at readFileSync (node:fs:484:20)
+      at TestContext.<anonymous> (file:///D:/Pulse%20Hub/courseforge/scripts/capture-background-deployment.test.mjs:50:31)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'open',
+    path: 'C:\\Users\\Lordg\\AppData\\Local\\Packages\\openai.codex_2p2nqsd0c76g0\\AC\\#!sandbox.{5f371567-0ee6-4387-bc58-8440fc4b8b8a}\\Temp\\courseforge-deployment-rsLMm3\\apps\\web\\src\\lib\\server\\background-deployment.generated.json'
+  }
