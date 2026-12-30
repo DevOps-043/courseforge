@@ -82,7 +82,7 @@
     "test:composition-clip-export": "tsc -p tsconfig.hyperframes-test.json && node .tmp/hyperframes-tests/domains/production/composition-editor/__tests__/composition-clip-export.test.js",
     "qa:composition-clip-export": "tsc -p tsconfig.hyperframes-test.json && node tools/qa/composition-clip-export.smoke.mjs",
     "qa:composition-nested-groups": "tsc -p tsconfig.hyperframes-test.json && node .tmp/hyperframes-tests/domains/production/composition-editor/qa/run-composition-nested-groups-smoke.js",
-    "test:workflow-errors": "tsc -p tsconfig.workflow-errors-test.json && node --test .tmp/workflow-errors-tests/shared/notifications/__tests__/*.test.js"
+    "test:workflow-errors": "tsc -p tsconfig.workflow-errors-test.json && node --test .tmp/workflow-errors-tests/shared/notifications/__tests__/workflow-identity.test.js .tmp/workflow-errors-tests/shared/notifications/__tests__/workflow-layouts.test.js .tmp/workflow-errors-tests/shared/notifications/__tests__/workflow-notices.test.js"
   },
   "dependencies": {
     "@hyperframes/core": "0.7.106",
