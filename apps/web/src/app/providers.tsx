@@ -1,6 +1,21 @@
 'use client';
 
-import { ThemeProvider } from 'next-themes';
+import { ThemeProvider, useTheme } from 'next-themes';
+import { Toaster } from 'sonner';
+
+function GlobalToaster() {
+  const { resolvedTheme } = useTheme();
+
+  return (
+    <Toaster
+      position="top-right"
+      theme={resolvedTheme === 'dark' ? 'dark' : 'light'}
+      closeButton
+      containerAriaLabel="Notificaciones"
+      toastOptions={{ closeButtonAriaLabel: 'Cerrar notificación' }}
+    />
+  );
+}
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
@@ -13,6 +28,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       scriptProps={{ type: 'application/x-theme-bootstrap' }}
     >
       {children}
+      <GlobalToaster />
     </ThemeProvider>
   );
 }
