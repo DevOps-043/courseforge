@@ -1,7 +1,7 @@
 # Fase 0 — Revisión del prototipo de avisos
 
-Estado: revisión documental completada; decisiones humanas pendientes. No se
-implementa Fase 1. Referencia revisada: `prototype/workflow-errors`, commit
+Estado: revisión documental completada; decisiones humanas aprobadas según la
+sección correspondiente. La aceptación del piloto sigue pendiente. Referencia revisada: `prototype/workflow-errors`, commit
 `8e295cfa`. La rama activa solo incorpora Entrega 0 y mitigaciones de spam.
 
 ## Método y resultados comprobados
@@ -51,30 +51,31 @@ concretas, pero no un discriminante uniforme de efecto desconocido. Se propone
 redacción neutral para transporte/confirmación y cambios HTTP separados si fueran
 necesarios. No se cambió ningún contrato en esta entrega.
 
-## DECISIONES PENDIENTES
+## DECISIONES APROBADAS (2026-12-30, persona responsable)
 
-1. **Agrupación:** ocurrencias y lotes, resumen de repeticiones y límite de capacidad
-   sin descartar silenciosamente errores no revisados.
-2. **Cierre:** individual/grupal, recuperación y navegación. Cerrar no detiene ni
-   reinicia un sondeo.
-3. **Contexto del recurso:** título visible, IDs necesarios y propiedad de cada
-   solicitud para curso, documento, escena o render.
-4. **Limpieza por identidad:** eventos reales de logout, usuario y organización;
-   cambio de curso dentro de la misma organización y respuestas tardías.
-5. **Validaciones:** cuáles permanecen locales, cuándo hay resumen al continuar y
-   cómo evitar anuncios duplicados con el campo.
-6. **Migración/habilitación:** pasar de Entrega 0 a una ruta única, sin fallback a
-   Sonner ni desplegar una convivencia parcial como solución final.
-7. **Contratos insuficientes:** aceptar redacción neutral o autorizar discriminantes/
-   recibos por separado. retryable no implica repetición segura.
-8. **Aceptación humana:** responsable y evidencia del piloto; no continuar con
-   HeyGen/Publicación hasta registrar aceptación al cerrar Fase 2.
+1. Agrupación: una tarjeta por ocurrencia (flujo + operación + recurso). Si la misma racha se repite,
+   se suma un contador ×N en la misma tarjeta. La lista tiene scroll propio y nunca se descarta un
+   aviso sin que el usuario lo decida.
+2. Cierre: individual y "Cerrar todos". Cerrar oculta esa racha. Una racha nueva (tras un éxito) o un
+   intento nuevo explícito vuelve a avisar. Sin temporizadores. Cerrar no afecta a sondeos ni operaciones.
+3. Contexto: se muestran flujo, operación y título del recurso (curso, escena o documento). No se
+   muestran IDs internos, salvo una Referencia o id de solicitud que ya exista.
+4. Identidad: el panel se vacía al cambiar de usuario u organización. Cada aviso se sella con el
+   contexto vigente al iniciar la operación, y se descartan los reportes de un contexto distinto.
+   Al cambiar de curso dentro de la misma organización, los avisos se conservan con su título.
+5. Validaciones: en la v1 permanecen siempre locales y nunca van al panel.
+6. Migración: por flujo. Los flujos no migrados siguen en Sonner de forma temporal; esa convivencia
+   no es un estado final.
+7. Contratos: redacción neutral para resultados sin confirmar. Un cambio HTTP solo con autorización
+   aparte si el piloto demuestra que hace falta.
+8. Aceptación: la persona responsable prueba el piloto de Creación y Base en staging con la matriz de
+   aceptación y capturas. Sin ese registro no se avanza a HeyGen ni a Publicación.
 
 ## Propuesta de alcance para Fase 1
 
-Solo después de acordar las decisiones anteriores: contrato de eventos, store por
+Con las decisiones anteriores aprobadas, y tras verificar una fuente fiable de identidad cliente: contrato de eventos, store por
 identidad/recurso, región accesible, cola/cierre, anuncios de novedades y fixture
 local. Reutilizar selectivamente store/portal/CSS con los ajustes documentados.
 Probar rachas, recursos distintos, limpieza por identidad y diálogos. Sin integrar
 HeyGen/Publicación, trasladar los 74 espejos de estado, modificar HTTP, ejecutar
-acciones pagadas, persistir remotamente o desplegar. No se implementa en esta tarea.
+acciones pagadas, persistir remotamente o desplegar. Su ejecución requiere la comprobación de identidad del paso 1.2; no conectar flujos en Fase 1.

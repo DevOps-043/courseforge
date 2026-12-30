@@ -1,7 +1,8 @@
 # Plan de implementación del manejador visual de errores
 
-Estado: Entrega 0 completada localmente; Fase 0 revisada documentalmente; Fases 1
-y siguientes pendientes, sin autorización de implementación en esta solicitud.
+Estado: Entrega 0 completada; decisiones de Fase 0 aprobadas por la persona
+responsable el 2026-12-30. Fase 1 autorizada sin consumidores, condicionada a
+verificar una fuente fiable de identidad cliente; Fase 2 y siguientes pendientes.
 Solo commits locales. Sin push, merge a main, deploy ni reescritura de historia.
 
 ## Punto de partida
@@ -53,16 +54,20 @@ para todas las fases, independientemente de esta prioridad.
 | --- | --- |
 | Fallo operativo confirmado | Tarjeta flotante superior derecha, con flujo, operación, mensaje seguro y recurso comprensible cuando aplique. Cierre manual. |
 | Resultado sin confirmar | Mensaje explícito de incertidumbre: consultar el estado antes de repetir. No afirmar que la operación falló, se canceló o no tuvo efecto. |
-| Validación que bloquea un envío | Ayuda junto al campo y un aviso resumido al intentar continuar. No generar una tarjeta nueva por cada pulsación de teclado. |
-| Fallo de un lote | Identificar documento, escena, voz o sesión. Agrupar repeticiones de la misma ocurrencia y conservar acceso a cada detalle. |
+| Validación que bloquea un envío | Siempre local en v1; nunca va al panel. |
+| Fallo de un lote | Una tarjeta por flujo + operación + recurso. Repeticiones de la misma racha suman ×N, sin crear nuevas tarjetas. |
 | Error ya cerrado y sondeo equivalente | No reabrirlo por recibir otra vez el mismo estado. Una nueva ocurrencia o intento sí puede producir un aviso nuevo. |
 | Acumulación o mensaje largo | Panel con altura limitada y desplazamiento propio. No descartar errores sin una decisión explícita del usuario. Evitar overflow horizontal. |
 | Overlay, modal o diálogo nativo | Mantener el aviso visible e interactuable sobre el contexto activo, sin bloquear el resto de la operación ni robar foco al aparecer. |
-| Sesión u organización distinta | Limpiar o aislar el registro de avisos; no mostrar errores del usuario u organización anterior. |
+| Sesión u organización distinta | Vaciar el panel y descartar reportes sellados con un contexto anterior al iniciar su operación. |
 | Navegación interna | Conservar los avisos pendientes dentro del contexto autorizado, indicando a qué curso/recurso pertenecen. Recargar no implica conservar historial en la primera versión. |
 | Éxito, información y requisitos de QA | Mantener su semántica. No convertir cada estado informativo o checklist editorial en una excepción. |
 
-La primera versión propone cierre manual y consulta mediante controles existentes.
+La primera versión tiene cierre individual y «Cerrar todos», sin temporizadores.
+Cerrar oculta la racha, no afecta a sondeos ni operaciones. Una racha nueva tras
+un éxito o un intento nuevo explícito vuelve a avisar. El recurso se muestra por
+su título; los IDs internos no se muestran salvo una Referencia/id de solicitud
+ya existente y destinada al usuario. No hay descarte automático por capacidad.
 No añade reintentos automáticos ni botones que generen, cobren, publiquen o
 eliminen recursos. Cualquier acción posterior tendría que conservar las guardas
 y confirmaciones de la operación original.
@@ -80,17 +85,21 @@ guarda de transición y pruebas; no hay excepciones aprobadas por defecto.
 Contrato mínimo acordado para diseñar Fase 1:
 
 - Flujo y operación.
-- Tipo: validación, fallo confirmado o resultado sin confirmar.
+- Tipo: `failure` o `unconfirmed`; no existe `validation` en v1.
 - Mensaje seguro, destinado al usuario.
 - Recurso identificable: por ejemplo artifactId y título, o el ID/título del
   render, documento o escena según la operación. No mezclar dos cursos por texto.
-- Identidad de ocurrencia: recurso + operación + intento/transición existente o
-  un identificador local del intento. No inventar un ID del servidor.
+- Clave de ocurrencia: flow + operation + resource.type + resource.id, nunca texto.
+  Un attempt nuevo y distinto o la resolución tras un éxito inicia otra racha.
 - ID de solicitud únicamente si el servidor ya lo proporciona. No confundir el
   ID de correlación HTTP con confirmación de que una mutación terminó.
 
-La identidad de una ocurrencia debe considerar recurso, operación e intento o
-transición de estado cuando estén disponibles. Deduplicar únicamente por texto
+Cada aviso incluye flow, operation, kind, message de texto seguro,
+resource { type, id, title }, reference opcional y attempt opcional. Para
+unconfirmed el texto neutral por defecto es: «No pudimos confirmar el resultado.
+Consulta el estado antes de repetir la operación.» Nunca afirmar fallo/cancelación
+por una respuesta perdida. Se sella con el contexto vigente al iniciar la operación.
+Deduplicar únicamente por texto
 puede mezclar errores iguales de dos cursos; deduplicar por cada respuesta de
 sondeo puede inundar el panel. La estrategia concreta se verificará con las
 pruebas del contrato aceptado; las pruebas del prototipo no la acreditan.
@@ -107,8 +116,10 @@ avisos para introducir la guarda.
 La Entrega 0 aplica esta regla a curación, dashboard de HeyGen, catch de consulta
 de HyperFrames y lectura de lecciones de Producción. Es una mitigación local de
 spam, no el contrato definitivo de identidad/organización de Fase 1.
-La clave estable del recurso para agrupar no sustituye la identidad de ocurrencia
-de una nueva racha o intento en el futuro panel.
+En el futuro panel la misma racha activa suma contador ×N; cerrar la suprime sin
+impedir el sondeo. resolveWorkflowOccurrence(clave) en el éxito habilita una racha
+nueva; un attempt nuevo también. La mitigación booleana de Entrega 0 no se cambia
+por este registro documental.
 
 ### Un único mecanismo para errores
 
@@ -124,10 +135,10 @@ panel y conserva recurso/operación/ocurrencia; no puede deducirlos a posteriori
 la ruta actual cuando la solicitud pertenecía a otro curso.
 
 Hasta habilitar el panel, Entrega 0 conserva los toast.error existentes en Sonner.
-El piloto de Fase 2 se valida localmente con escenarios controlados, sin desplegar
-una convivencia parcial como solución final. La entrega global del panel exige
-comprobar que no quedan errores directos a Sonner en el alcance activado. La
-estrategia de habilitación gradual queda como decisión pendiente de Fase 0.
+La migración es por flujo: los no migrados siguen temporalmente en Sonner. Esa
+convivencia no es un estado final. No se migra ningún consumidor en Fase 1.
+El piloto de Creación/Base se probará en staging por la persona responsable con
+matriz de aceptación y capturas; el despliegue requiere su autorización aparte.
 
 ### Contratos P1 existentes: fallo frente a resultado sin confirmar
 
@@ -159,7 +170,8 @@ tratan como texto y no se renderiza HTML de un proveedor.
 ### Fase 0 — Revisar el diseño y el prototipo local
 
 La revisión documental está realizada en [phase-0-review.md](phase-0-review.md).
-Sus decisiones pendientes no se presentan como diseño aceptado.
+Las ocho decisiones están aprobadas en ese documento; la aceptación del piloto
+no está realizada ni se sustituye por esta aprobación de diseño.
 
 1. Contrastar el prototipo con el comportamiento anterior, sin asumir que sus
    conexiones masivas o sus pruebas históricas son el diseño aceptado.
@@ -188,6 +200,16 @@ contrato. Evaluar explícitamente overlays y diálogos nativos.
 visibilidad, teclado, agrupación, historial en memoria y aislamiento del contexto.
 No migrar todos los consumidores en esta unidad.
 
+La implementación se escribe desde cero y no incorpora ninguna API basada en
+texto. Solo se permite reutilizar selectivamente useSyncExternalStore, portal/
+popover y CSS con tokens. Una región aria-live polite anuncia solo altas nuevas;
+las tarjetas no llevan role=alert y los cierres no se anuncian como altas. La
+elección de dialog anfitrión usa orden de apertura, no orden DOM.
+
+**Precondición obligatoria 1.2:** investigar Auth Bridge y tenant del cliente.
+Si no hay una fuente fiable ya existente de userId + organizationId, detener la
+implementación y reportar evidencia; no inventar una ni modificar HTTP por inferencia.
+
 ### Fase 2 — Piloto en Creación y Base
 
 Integrar los casos de mayor impacto `ERR-CRE-*` y `ERR-BASE-*`, incluyendo errores
@@ -203,7 +225,8 @@ fallos simulados, avisos visibles y datos de captura intactos. Usar este piloto
 para cerrar el patrón antes de ampliar el número de flujos.
 
 **Puerta de aceptación humana obligatoria:** al cerrar Fase 2, la persona
-responsable revisa el piloto, sus capturas/casos y las decisiones de Fase 0.
+responsable prueba el piloto de Creación y Base en staging, con la matriz de
+aceptación y capturas.
 No se continúa con HeyGen ni Publicación hasta que esa aceptación quede registrada.
 Un gate técnico aprobado no sustituye la aceptación humana.
 
@@ -273,9 +296,13 @@ de trabajo local hasta que exista autorización específica.
 
 Comandos disponibles que se seleccionarán según los archivos modificados:
 
-- El futuro test:workflow-errors no existe en esta rama y no se añade a verify
-  hasta que cubra el contrato aceptado (recurso, ocurrencia, rachas, identidad y
-  accesibilidad) y esa cobertura sea revisada. Las pruebas del prototipo no bastan.
+- Fase 1 debe añadir test:workflow-errors a package.json y verify cuando sus pruebas
+  cubran el contrato aprobado; actualizar CI y docs/standards/testing.md. Usar
+  node --test con compilación TypeScript como el resto del repositorio. Incluir
+  smoke Chrome local sin proveedores a 320/1280 px y claro/oscuro, anuncios de
+  altas, teclado y dos diálogos abiertos en orden diferente al DOM. Las pruebas
+  del prototipo no bastan. Si la precondición de identidad bloquea Fase 1,
+  no añadir scripts ni afirmar que esas pruebas existen o fueron ejecutadas.
   Entrega 0 tiene pruebas focalizadas ejecutables con
   `node --test apps/web/tools/qa/sonner-polling.test.mjs`, sin cambiar la compuerta.
 - `npm run test:course-sources`, `npm run test:course-delivery`,
@@ -295,7 +322,7 @@ deben conservar unidades pequeñas, con aceptación independiente por flujo.
 La revisión inicial debe identificar cómo retirar o ajustar únicamente las
 conexiones de UI de una unidad si falla su validación, conservando la ayuda local
 y la lógica de negocio. No ejecutar esa reversión sobre el trabajo existente
-durante esta tarea documental. No se requieren migraciones de datos en el alcance
+durante la revisión de decisiones. No se requieren migraciones de datos en el alcance
 propuesto ni se añade un historial persistente, telemetría remota o captura de
 trazas completas en la primera versión.
 

@@ -33,7 +33,9 @@ plan posterior ni autorización para continuar implementando.
 
 ## Ejecución futura del plan
 
-- [x] Fase 0: revisión documental del prototipo y propuesta de contrato; decisiones humanas pendientes.
+- [x] Fase 0: revisión documental y ocho decisiones aprobadas por la persona responsable (2026-12-30).
+- [x] Paso 0: crear feat/workflow-errors-phase-1 desde 7bad1631 y registrar las decisiones aprobadas.
+- [ ] Precondición 1.2: disponer de una fuente fiable existente de usuario y tenant del cliente.
 - [ ] Fase 1: implementar o ajustar la base compartida del manejador.
 - [ ] Fase 2: integrar y aceptar el piloto de Creación/Base.
 - [ ] Registrar aceptación humana al cerrar Fase 2 antes de continuar con HeyGen/Publicación.
