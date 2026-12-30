@@ -50,13 +50,13 @@ export default async function ArchitectLayout({
     platform_role: effectiveRole,
   };
 
+  if (!userId) redirect('/login');
+  const workflowOrganizationId = await resolveWorkflowLayoutOrganization(userId);
+
   return (
     <ArchitectLayoutClient userEmail={userEmail} logoutAction={logoutAction} profile={displayProfile}>
       <WorkflowIdentityBoundary userId={userId} organizationId={workflowOrganizationId} />
       {children}
     </ArchitectLayoutClient>
   );
-}  if (!userId) redirect('/login');
-  const workflowOrganizationId = await resolveWorkflowLayoutOrganization(userId);
-
-
+}

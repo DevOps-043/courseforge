@@ -52,13 +52,13 @@ export default async function BuilderLayout({
     platform_role: effectiveRole,
   };
 
+  if (!userId) redirect('/login');
+  const workflowOrganizationId = await resolveWorkflowLayoutOrganization(userId);
+
   return (
     <BuilderLayoutClient userEmail={userEmail} logoutAction={logoutAction} profile={displayProfile}>
       <WorkflowIdentityBoundary userId={userId} organizationId={workflowOrganizationId} />
       {children}
     </BuilderLayoutClient>
   );
-}  if (!userId) redirect('/login');
-  const workflowOrganizationId = await resolveWorkflowLayoutOrganization(userId);
-
-
+}
