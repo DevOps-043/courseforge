@@ -1,3 +1,4 @@
+import { WorkflowIdentityBoundary } from '@/shared/notifications/WorkflowIdentityBoundary';
 import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/utils/supabase/server';
 import { getAuthBridgeUser } from '@/utils/auth/session';
@@ -63,6 +64,7 @@ export default async function TenantBuilderLayout({
       profile={displayProfile}
       basePath={`/${tenant.organizationSlug}/builder`}
     >
+      <WorkflowIdentityBoundary userId={tenant.userId} organizationId={tenant.organizationId} />
       {children}
     </BuilderLayoutClient>
   );

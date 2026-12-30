@@ -1,3 +1,5 @@
+import { WorkflowIdentityBoundary } from '@/shared/notifications/WorkflowIdentityBoundary';
+import { resolveWorkflowLayoutOrganization } from '@/shared/notifications/workflow-layout-identity.server';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/utils/supabase/server';
 import { getAuthBridgeUser } from '@/utils/auth/session';
@@ -52,7 +54,11 @@ export default async function BuilderLayout({
 
   return (
     <BuilderLayoutClient userEmail={userEmail} logoutAction={logoutAction} profile={displayProfile}>
+      <WorkflowIdentityBoundary userId={userId} organizationId={workflowOrganizationId} />
       {children}
     </BuilderLayoutClient>
   );
-}
+}  if (!userId) redirect('/login');
+  const workflowOrganizationId = await resolveWorkflowLayoutOrganization(userId);
+
+

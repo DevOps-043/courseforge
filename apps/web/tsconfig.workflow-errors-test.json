@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "allowJs": false, "module": "CommonJS", "moduleResolution": "Node",
+    "noEmit": false, "incremental": false, "outDir": ".tmp/workflow-errors-tests",
+    "rootDir": "src", "types": ["node"]
+  },
+  "include": ["src/shared/notifications/__tests__/**/*.test.ts"],
+  "exclude": ["node_modules"]
+}

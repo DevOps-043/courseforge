@@ -1,5 +1,27 @@
 # Fase 1 — Parada por precondición de identidad cliente
 
+## Desbloqueo autorizado (2026-12-30, persona responsable)
+
+Se aprueba la opción 2 acotada: los seis layouts de admin, architect y builder,
+globales y tenant, entregan usuario y organización verificados a una frontera
+cliente. Tenant usa tenant.userId/organizationId de resolveTenantContext. Global
+valida cf_active_org en servidor con resolveTenantContextByOrganizationId; ausencia,
+inaccesibilidad o error produce organizationId=null sin romper el layout.
+Platform queda fuera de v1. No se modifican cookies, Auth Bridge, sesión HTTP,
+organizationStore ni OrganizationSwitcher. El informe inferior conserva la parada
+histórica y no describe un bloqueo vigente tras esta autorización.
+
+## Hallazgo PREEXISTENTE fuera de alcance
+
+La divergencia de organizationStore y tenant de ruta documentada abajo se conserva;
+la nueva frontera no la corrige. Consumidores existentes de useOrganizationStore:
+
+- components/OrganizationSwitcher.tsx y features/auth/hooks/useAuth.ts.
+- domains/materials/components/composition-editor/NativeCompositionPreview.tsx.
+- CompositionHtmlHistoricalPublicationPanel.tsx, CompositionHtmlEditorialInspector.tsx,
+  CompositionNarrativeExtractionHost.tsx, CompositionHtmlRecoveryCenter.tsx y
+  CompositionHtmlSnapshotRecoveryPanel.tsx, bajo el mismo directorio del editor.
+
 Rama: feat/workflow-errors-phase-1, creada desde 7bad1631. Paso 0 completado
 en aae7cee4: ocho decisiones aprobadas registradas y plan/tareas alineados.
 
