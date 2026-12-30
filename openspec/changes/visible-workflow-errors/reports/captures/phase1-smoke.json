@@ -1,0 +1,26 @@
+[
+  {
+    "theme": "light",
+    "width": 320,
+    "status": "correcto",
+    "checks": "altas, contador, HTML literal, foco, teclado, diálogos en ambos órdenes, cierre y eliminación de anfitrión, identidad, cierre total, recarga, overflow"
+  },
+  {
+    "theme": "light",
+    "width": 1280,
+    "status": "correcto",
+    "checks": "altas, contador, HTML literal, foco, teclado, diálogos en ambos órdenes, cierre y eliminación de anfitrión, identidad, cierre total, recarga, overflow"
+  },
+  {
+    "theme": "dark",
+    "width": 320,
+    "status": "correcto",
+    "checks": "altas, contador, HTML literal, foco, teclado, diálogos en ambos órdenes, cierre y eliminación de anfitrión, identidad, cierre total, recarga, overflow"
+  },
+  {
+    "theme": "dark",
+    "width": 1280,
+    "status": "correcto",
+    "checks": "altas, contador, HTML literal, foco, teclado, diálogos en ambos órdenes, cierre y eliminación de anfitrión, identidad, cierre total, recarga, overflow"
+  }
+]

@@ -35,9 +35,14 @@ plan posterior ni autorización para continuar implementando.
 
 - [x] Fase 0: revisión documental y ocho decisiones aprobadas por la persona responsable (2026-12-30).
 - [x] Paso 0: crear feat/workflow-errors-phase-1 desde 7bad1631 y registrar las decisiones aprobadas.
-- [ ] Precondición 1.2: disponer de una fuente fiable existente de usuario y tenant del cliente.
-  Bloqueada: ver [evidencia de identidad](reports/phase-1-identity-stop.md).
-- [ ] Fase 1: implementar o ajustar la base compartida del manejador.
+- [x] Precondición 1.2: frontera cliente con identidad verificada desde seis layouts,
+  autorizada el 2026-12-30; ver [registro de identidad](reports/phase-1-identity-stop.md).
+- [x] Fase 1: contrato, store, panel y capas desde cero, sin consumidores.
+- [x] Fase 1: pruebas de identidad/rachas y fixture Chrome a 320/1280 en claro/oscuro.
+- [x] Fase 1: script test:workflow-errors en verify y smoke separado en CI.
+- [x] Fase 1: arquitectura y delta de especificación actualizados.
+- [x] Fase 1: cerrar revisión adversarial y verificación final con evidencia real;
+  verify:pr termina con código 0 y el piloto de Fase 2 sigue pendiente.
 - [ ] Fase 2: integrar y aceptar el piloto de Creación/Base.
 - [ ] Registrar aceptación humana al cerrar Fase 2 antes de continuar con HeyGen/Publicación.
 - [ ] Fase 3: aceptar HeyGen, Publicación y guardado crítico en unidades separadas.

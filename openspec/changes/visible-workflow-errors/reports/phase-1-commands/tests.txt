@@ -1,0 +1,24 @@
+
+> courseforge@1.0.0 test:workflow-errors
+> npm run test:workflow-errors -w apps/web
+
+
+> web@1.0.0 test:workflow-errors
+> tsc -p tsconfig.workflow-errors-test.json && node --test .tmp/workflow-errors-tests/shared/notifications/__tests__/workflow-identity.test.js .tmp/workflow-errors-tests/shared/notifications/__tests__/workflow-layouts.test.js .tmp/workflow-errors-tests/shared/notifications/__tests__/workflow-notices.test.js
+
+✔ La frontera conserva contexto al desmontar, oculta sin fronteras y rechaza otro usuario o tenant (3.5463ms)
+✔ Organización global: ausencia, tenant ajeno o indisponibilidad son null sin modificar sesión (226.1669ms)
+✔ Los seis layouts entregan contexto del servidor y platform sigue fuera de v1 (4.8311ms)
+✔ El canal accesible emite solo altas; rechaza objetos y contextos tardíos sin resolver otra identidad (8.8333ms)
+✔ Identidad por recurso y operación, contador, cierres y nueva racha (1.8146ms)
+✔ Sin fronteras se oculta y rechaza; misma identidad conserva, otra identidad vacía y descarta respuestas tardías (3.2708ms)
+✔ Mensaje neutral, texto literal, SSR vacío estable y sin límite de descarte (5.0933ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1258.9871
+EXIT_CODE=0

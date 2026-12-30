@@ -1,0 +1,5 @@
+PASS Chrome light 320px
+PASS Chrome light 1280px
+PASS Chrome dark 320px
+PASS Chrome dark 1280px
+EXIT_CODE=0

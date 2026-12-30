@@ -1,8 +1,8 @@
 ## Why
 
 En main 55d513f6 no había un Toaster global. Entrega 0 ya lo monta en esta rama,
-con mitigaciones de rachas aprobadas. Queda por diseñar el panel persistente y
-contextual. El prototipo no aceptado está en prototype/workflow-errors.
+con mitigaciones de rachas aprobadas. Fase 1 incorpora el panel persistente y
+contextual sin consumidores. El prototipo no aceptado está en prototype/workflow-errors.
 
 ## What Changes
 
@@ -14,7 +14,7 @@ ocurrencia; no por espejos genéricos de estado. Sonner quedará para éxito,
 información y carga. Un cambio HTTP necesario se propondrá por separado.
 
 La [revisión de Fase 0](phase-0-review.md) y el [plan](implementation-plan.md)
-mantienen las decisiones pendientes. Fase 1 no está implementada y el piloto de
+mantienen las decisiones aprobadas. Fase 1 tiene base compartida y el piloto de
 Fase 2 requiere aceptación humana antes de continuar con HeyGen/Publicación.
 
 ## Capabilities

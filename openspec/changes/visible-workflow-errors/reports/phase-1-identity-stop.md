@@ -16,11 +16,19 @@ histórica y no describe un bloqueo vigente tras esta autorización.
 La divergencia de organizationStore y tenant de ruta documentada abajo se conserva;
 la nueva frontera no la corrige. Consumidores existentes de useOrganizationStore:
 
-- components/OrganizationSwitcher.tsx y features/auth/hooks/useAuth.ts.
+Rutas relativas a apps/web/src, comprobadas con rg (ocho consumidores; el archivo
+core/stores/organizationStore.ts contiene la definición, no otro consumidor):
+
+- components/OrganizationSwitcher.tsx.
+- features/auth/hooks/useAuth.ts.
 - domains/materials/components/composition-editor/NativeCompositionPreview.tsx.
-- CompositionHtmlHistoricalPublicationPanel.tsx, CompositionHtmlEditorialInspector.tsx,
-  CompositionNarrativeExtractionHost.tsx, CompositionHtmlRecoveryCenter.tsx y
-  CompositionHtmlSnapshotRecoveryPanel.tsx, bajo el mismo directorio del editor.
+- domains/materials/components/composition-editor/CompositionHtmlHistoricalPublicationPanel.tsx.
+- domains/materials/components/composition-editor/CompositionHtmlEditorialInspector.tsx.
+- domains/materials/components/composition-editor/CompositionNarrativeExtractionHost.tsx.
+- domains/materials/components/composition-editor/CompositionHtmlRecoveryCenter.tsx.
+- domains/materials/components/composition-editor/CompositionHtmlSnapshotRecoveryPanel.tsx.
+
+## Registro histórico de la parada anterior
 
 Rama: feat/workflow-errors-phase-1, creada desde 7bad1631. Paso 0 completado
 en aae7cee4: ocho decisiones aprobadas registradas y plan/tareas alineados.

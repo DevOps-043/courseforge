@@ -2,7 +2,9 @@
 
 Estado: revisión documental completada; decisiones humanas aprobadas según la
 sección correspondiente. La aceptación del piloto sigue pendiente. Referencia revisada: `prototype/workflow-errors`, commit
-`8e295cfa`. La rama activa solo incorpora Entrega 0 y mitigaciones de spam.
+`8e295cfa`. En el momento de esa revisión la rama solo incorporaba Entrega 0
+y mitigaciones de spam. La base actual de Fase 1, sin consumidores, tiene su
+[evidencia propia](reports/phase-1-delivery.md); no cambia las decisiones aprobadas.
 
 ## Método y resultados comprobados
 

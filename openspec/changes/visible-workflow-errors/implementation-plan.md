@@ -1,12 +1,12 @@
 # Plan de implementación del manejador visual de errores
 
 Estado: Entrega 0 completada; decisiones de Fase 0 aprobadas por la persona
-responsable el 2026-12-30. Fase 1 autorizada sin consumidores, condicionada a
-verificar una fuente fiable de identidad cliente; Fase 2 y siguientes pendientes.
+responsable el 2026-12-30. Base de Fase 1 implementada sin consumidores, con
+identidad servidor-cliente autorizada; Fase 2 y siguientes pendientes.
 Solo commits locales. Sin push, merge a main, deploy ni reescritura de historia.
 
-La investigación inicial detuvo Fase 1 por la precondición de identidad del
-cliente. Véase [evidencia y opciones de desbloqueo](reports/phase-1-identity-stop.md).
+La parada inicial de identidad se desbloqueó por autorización expresa de los
+seis layouts. Véase [evidencia y autorización](reports/phase-1-identity-stop.md).
 
 ## Punto de partida
 
@@ -190,9 +190,10 @@ implementación ni autoriza el despliegue.
 
 ### Fase 1 — Base compartida del manejador
 
-Área prevista: módulo compartido de avisos, aún no incorporado en esta rama.
-Las piezas bajo `apps/web/src/shared/notifications/` solo existen en
-`prototype/workflow-errors`; se reutilizarían selectivamente, no por traslado masivo.
+Estado actualizado: base compartida incorporada desde cero en esta rama bajo
+`apps/web/src/shared/notifications/`, sin consumidores de negocio. Contrato y
+límites en [arquitectura](../../../docs/architecture/workflow-error-notifications.md)
+y resultados en [evidencia de Fase 1](reports/phase-1-delivery.md).
 
 Implementar o ajustar la región flotante, almacenamiento en memoria, contrato de
 avisos, identidad de ocurrencias, cierre, accesibilidad y limpieza por sesión/
@@ -209,9 +210,11 @@ popover y CSS con tokens. Una región aria-live polite anuncia solo altas nuevas
 las tarjetas no llevan role=alert y los cierres no se anuncian como altas. La
 elección de dialog anfitrión usa orden de apertura, no orden DOM.
 
-**Precondición obligatoria 1.2:** investigar Auth Bridge y tenant del cliente.
-Si no hay una fuente fiable ya existente de userId + organizationId, detener la
-implementación y reportar evidencia; no inventar una ni modificar HTTP por inferencia.
+**Precondición obligatoria 1.2:** desbloqueada por autorización expresa del
+2026-12-30: pasar userId y organizationId verificados desde los seis layouts del
+servidor a WorkflowIdentityBoundary. Sin modificar HTTP, cookies, Auth Bridge u
+organizationStore; platform queda fuera de v1. La parada anterior se conserva
+como evidencia histórica, junto al hallazgo preexistente de divergencia de tenant.
 
 ### Fase 2 — Piloto en Creación y Base
 
@@ -329,6 +332,7 @@ durante la revisión de decisiones. No se requieren migraciones de datos en el a
 propuesto ni se añade un historial persistente, telemetría remota o captura de
 trazas completas en la primera versión.
 
-Solo se ha implementado Entrega 0 y sus mitigaciones aprobadas. No se implementó
-Fase 1 ni se realizó el piloto de Fase 2. Las pruebas del prototipo son evidencia
-histórica, no aceptación de estas fases ni autorización de cambios futuros.
+Se han implementado Entrega 0 y la base compartida de Fase 1. No se realizó el
+piloto de Fase 2 ni se conectó ningún flujo. Las pruebas del prototipo siguen
+siendo evidencia histórica; la fixture actual verifica la base, sin aceptar
+integraciones futuras ni autorizar despliegues.
