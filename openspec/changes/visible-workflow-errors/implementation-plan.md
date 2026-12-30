@@ -5,6 +5,9 @@ responsable el 2026-12-30. Fase 1 autorizada sin consumidores, condicionada a
 verificar una fuente fiable de identidad cliente; Fase 2 y siguientes pendientes.
 Solo commits locales. Sin push, merge a main, deploy ni reescritura de historia.
 
+La investigación inicial detuvo Fase 1 por la precondición de identidad del
+cliente. Véase [evidencia y opciones de desbloqueo](reports/phase-1-identity-stop.md).
+
 ## Punto de partida
 
 - El [inventario](../../../docs/research/workflow-error-inventory.md) contiene
