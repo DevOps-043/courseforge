@@ -1,0 +1,35 @@
+.panel {
+  position: fixed;
+  inset: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) auto auto;
+  margin: 0;
+  padding: 0;
+  width: min(440px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--engine-border);
+  border-radius: 12px;
+  background: var(--engine-surface-solid);
+  color: var(--engine-text);
+  font-family: var(--font-system-ui);
+  box-shadow: 0 12px 40px var(--engine-shadow-deep);
+  z-index: 2147483647;
+}
+.panel::backdrop { background: transparent; pointer-events: none; }
+.header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 12px; gap: 8px; border-bottom: 1px solid var(--engine-border); }
+.header h2 { font: inherit; font-weight: 600; margin: 0; }
+.panel button { min-height: 44px; min-width: 44px; padding: 8px; border: 1px solid var(--engine-border); border-radius: 8px; color: var(--engine-text); background: var(--engine-surface-soft); cursor: pointer; }
+.panel button:hover { background: var(--engine-surface-hover); }
+.panel button:focus-visible { outline: 2px solid var(--engine-action); outline-offset: 2px; }
+.list { list-style: none; display: grid; gap: 8px; padding: 8px; margin: 0; }
+.card { display: flex; gap: 8px; padding: 12px; border: 1px solid var(--engine-border); border-radius: 8px; }
+.card > svg { flex: none; color: var(--engine-danger); }
+.card[data-kind='unconfirmed'] > svg { color: var(--engine-warning); }
+.content { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.content h3 { font: inherit; font-weight: 600; margin: 4px 0; }
+.content p { font-size: 14px; line-height: 1.5; white-space: pre-wrap; margin: 4px 0; }
+.content .kind { color: color-mix(in srgb, var(--engine-danger) 65%, var(--engine-text)); font-size: 12px; font-weight: 600; }
+.card[data-kind='unconfirmed'] .kind { color: color-mix(in srgb, var(--engine-warning) 50%, var(--engine-text)); }
+.content .resource, .content .reference { color: var(--engine-text-muted); }
+.close { align-self: flex-start; flex: none; display: grid; place-items: center; }
+.live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

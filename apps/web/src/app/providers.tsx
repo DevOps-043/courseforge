@@ -2,6 +2,7 @@
 
 import { ThemeProvider, useTheme } from 'next-themes';
 import { Toaster } from 'sonner';
+import { WorkflowNotifications } from '@/shared/notifications/WorkflowNotifications';
 
 function GlobalToaster() {
   const { resolvedTheme } = useTheme();
@@ -29,6 +30,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     >
       {children}
       <GlobalToaster />
+      <WorkflowNotifications />
     </ThemeProvider>
   );
 }
