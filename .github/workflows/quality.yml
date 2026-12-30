@@ -37,6 +37,22 @@ jobs:
         run: npm run verify:harness
       - run: npm run compliance:check
       - run: npm run verify
+      - name: Preparar Chrome para la fixture de avisos
+        run: npm install --prefix .tmp/workflow-errors-browser --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.60.0
+      - name: Verificar panel de avisos en Chrome sin proveedores
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          WORKFLOW_ERRORS_PLAYWRIGHT: .tmp/workflow-errors-browser/node_modules/playwright
+          WORKFLOW_ERRORS_QA_OUTPUT: .tmp/workflow-errors-captures
+        run: node apps/web/tools/qa/workflow-errors.smoke.mjs
+      - name: Conservar capturas del panel de avisos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: workflow-errors
+          path: .tmp/workflow-errors-captures
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Verificar agrupaciones anidadas
         env:
           NODE_OPTIONS: --max-old-space-size=4096

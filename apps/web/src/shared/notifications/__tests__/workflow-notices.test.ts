@@ -1,11 +1,31 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { registerWorkflowIdentityBoundary, getWorkflowIdentitySnapshot } from '../workflow-identity';
-import { reportWorkflowFailure, workflowOccurrenceKey, dismissAllWorkflowNotices, dismissWorkflowNotice, resolveWorkflowOccurrence, getWorkflowNoticesSnapshot, getServerWorkflowNoticesSnapshot } from '../workflow-notices';
+import { reportWorkflowFailure, workflowOccurrenceKey, dismissAllWorkflowNotices, dismissWorkflowNotice, resolveWorkflowOccurrence, getWorkflowNoticesSnapshot, getServerWorkflowNoticesSnapshot, subscribeWorkflowNoticeAdditions } from '../workflow-notices';
 import { UNCONFIRMED_WORKFLOW_MESSAGE, type WorkflowFailure } from '../workflow-notice.types';
 
 const notice = (id='curso-a', operation='Guardar', attempt?: string): WorkflowFailure => ({
   flow:'Base', operation, kind:'failure', message:'Fallo idéntico', resource:{type:'curso',id,title:'Título del curso'}, attempt,
+});
+
+test('El canal accesible emite solo altas; rechaza objetos y contextos tardíos sin resolver otra identidad', () => {
+  const unmount=registerWorkflowIdentityBoundary({userId:'eventos',organizationId:'a'});
+  const context=getWorkflowIdentitySnapshot();
+  const additions: number[]=[];
+  const unsubscribe=subscribeWorkflowNoticeAdditions(value=>additions.push(value.serial));
+  const key=reportWorkflowFailure(notice(),context)!;
+  reportWorkflowFailure(notice(),context);
+  dismissWorkflowNotice(key); reportWorkflowFailure(notice(),context);
+  assert.equal(additions.length,1);
+  resolveWorkflowOccurrence(key,context); reportWorkflowFailure(notice(),context);
+  assert.equal(additions.length,2);
+  assert.equal(reportWorkflowFailure({...notice('objeto'),message:{} as string},context),null);
+  const next=registerWorkflowIdentityBoundary({userId:'eventos',organizationId:'b'});
+  reportWorkflowFailure(notice(),getWorkflowIdentitySnapshot());
+  resolveWorkflowOccurrence(key,context);
+  assert.equal(getWorkflowNoticesSnapshot().length,1);
+  assert.equal(additions.length,3);
+  unsubscribe(); unmount(); next();
 });
 test('Identidad por recurso y operación, contador, cierres y nueva racha', () => {
   const unmount=registerWorkflowIdentityBoundary({userId:'notices-u',organizationId:'a'});

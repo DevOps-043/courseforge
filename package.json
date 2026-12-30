@@ -124,7 +124,7 @@
     "test:composition-worker-runtime": "npm run build:composition-worker && node --test scripts/composition-worker-runtime.test.mjs apps/web/tools/controlled-hyperframes/materialized-producer-collector.test.mjs apps/web/tools/controlled-hyperframes/materialized-producer-bridge-configuration.test.mjs",
     "start:composition-conformance-worker": "npm run build -w apps/api && npm run build:composition-worker && node scripts/run-composition-conformance-worker.mjs",
     "qa:composition-final-video-gate": "npm run build -w apps/api && npm run build:composition-worker && node scripts/run-composition-final-video-gate.mjs",
-    "verify": "npm run lint && npm run typecheck && npm run architecture:cycles && npm run test:tooling-security && npm run db:migrations:check && npm run test:branding && npm run test:security-boundaries && npm run test:auth-bridge -w apps/web && npm run test:curation -w apps/web && npm run test:materials-generation -w apps/web && npm run test:publication -w apps/web && npm run test:audio-processing && npm run test:coverage-gaps -w apps/web && npm run test:video-integrity-dispatch && npm run test:hybrid-production",
+    "verify": "npm run lint && npm run typecheck && npm run test:workflow-errors && npm run architecture:cycles && npm run test:tooling-security && npm run db:migrations:check && npm run test:branding && npm run test:security-boundaries && npm run test:auth-bridge -w apps/web && npm run test:curation -w apps/web && npm run test:materials-generation -w apps/web && npm run test:publication -w apps/web && npm run test:audio-processing && npm run test:coverage-gaps -w apps/web && npm run test:video-integrity-dispatch && npm run test:hybrid-production",
     "docs:audit": "powershell -ExecutionPolicy Bypass -File scripts/audit-documentation.ps1",
     "compliance:sbom": "powershell -ExecutionPolicy Bypass -File scripts/generate-sbom.ps1",
     "compliance:check": "node scripts/check-third-party-compliance.mjs",
@@ -140,7 +140,8 @@
     "test:course-delivery": "npm run test:course-delivery --workspace=apps/web",
     "test:composition-nested-groups": "tsc -p apps/web/tsconfig.hyperframes-test.json && node --test apps/web/.tmp/hyperframes-tests/domains/production/composition-editor/__tests__/composition-nested-groups.test.js",
     "test:composition-nested-groups:sql": "node scripts/test-nested-composition-groups-sql.mjs",
-    "qa:composition-nested-groups": "npm run qa:composition-nested-groups --workspace=apps/web"
+    "qa:composition-nested-groups": "npm run qa:composition-nested-groups --workspace=apps/web",
+    "test:workflow-errors": "npm run test:workflow-errors -w apps/web"
   },
   "devDependencies": {
     "@fission-ai/openspec": "1.8.0",

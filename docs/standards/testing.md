@@ -33,6 +33,14 @@ Estado: vigente. Actualizado: 2026-10-15.
   exista antes de elegirlo: apps/api no ofrece test:remotion.
 - HyperFrames: npm run test:hyperframes --workspace=apps/web y QA proporcional.
 - Curación: npm run test:curation --workspace=apps/web.
+- Avisos de flujo: `npm run test:workflow-errors`, con tsc y node --test. Cubre
+  ocurrencias, contador, cierre, intentos, SSR y aislamiento de identidad. Forma
+  parte de verify y verify:pr. CI añade la fixture local de Chrome
+  `node apps/web/tools/qa/workflow-errors.smoke.mjs`: 320/1280 px, claro/oscuro,
+  teclado, HTML literal, altas accesibles, modales en ambos órdenes y aislamiento.
+  WORKFLOW_ERRORS_PLAYWRIGHT indica la carpeta del paquete Playwright de QA;
+  CHROME_PATH permite seleccionar Chrome instalado y WORKFLOW_ERRORS_QA_OUTPUT
+  cambia el directorio de capturas. No usa servicios ni rutas de producción.
 - Compuerta de producto: `verify` ejecuta las suites completas de Auth Bridge,
   curación, generación de materiales y publicación en el workspace web, además
   de seguridad, cobertura adicional y producción híbrida. CI y `verify:pr`
