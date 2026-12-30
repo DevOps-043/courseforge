@@ -22,9 +22,9 @@ function actualFunction(file, name, context) {
   visit(source);
   assert.ok(found, `Se encontró la función real ${name}`);
   const code = ts.transpileModule(`module.exports = ${found};`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
-  const module = { exports: {} };
-  vm.runInNewContext(code, { module, console: { warn() {}, error() {} }, ...context });
-  return module.exports;
+  const loadedModule = { exports: {} };
+  vm.runInNewContext(code, { module: loadedModule, console: { warn() {}, error() {} }, ...context });
+  return loadedModule.exports;
 }
 
 function harness() {
@@ -101,7 +101,7 @@ test('Producción: respuestas nuevas de Materiales no repiten el error de lectur
   const h = harness();
   const context = {
     toast: h.toast, artifactId: 'curso-a', cancelled: false, academyIds: null,
-    materials: { lessons: [] }, knownProductionLessonIdsRef: { current: new Set() },
+    materials: { artifact_id: 'curso-a', lessons: [] }, knownProductionLessonIdsRef: { current: new Set() },
     hasShownProductionReadErrorToast: { current: false },
     getArtifactComponents: async () => { if (h.failed) throw new Error('simulado'); return []; },
     setProductionItems() {}, setIsLoading() {}, setExpandedLessonIds() {}, setMountedLessonIds() {},

@@ -146,7 +146,7 @@ export function VisualProductionContainer({ artifactId, assetsComplete, onStatus
                 if (!cancelled && !hasShownProductionReadErrorToast.current) {
                     hasShownProductionReadErrorToast.current = true;
                     toast.error('No se pudieron actualizar las lecciones de producción.', {
-                        id: `production-lessons-${artifactId}`,
+                        id: `production-lessons-${materials.artifact_id}`,
                     });
                 }
             } finally {
