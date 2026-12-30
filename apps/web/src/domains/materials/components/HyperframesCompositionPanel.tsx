@@ -85,6 +85,7 @@ export function HyperframesCompositionPanel({
   const sceneAssetFingerprintRef = useRef<string | null>(null);
   const sceneAssetRefreshInFlightRef = useRef(false);
   const preparationRunRef = useRef(0);
+  const hasShownRenderPollErrorToast = useRef(false);
   const [pendingHeygenClipCount, setPendingHeygenClipCount] = useState(0);
   const uniqueAssets = useMemo(() => (
     [...new Map(assets.map((asset) => [asset.productionAssetId, asset])).values()]
@@ -304,8 +305,14 @@ export function HyperframesCompositionPanel({
       } else if (payload.data.action === "FAIL") {
         toast.error("El servicio de render reportó un fallo.");
       }
+      hasShownRenderPollErrorToast.current = false;
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "No se pudo consultar el render.");
+      if (!hasShownRenderPollErrorToast.current) {
+        hasShownRenderPollErrorToast.current = true;
+        toast.error(error instanceof Error ? error.message : "No se pudo consultar el render.", {
+          id: `hyperframes-render-poll-${target}`,
+        });
+      }
     } finally {
       setBusy(null);
     }

@@ -38,6 +38,7 @@ export function useCuration(artifactId: string) {
   const [isGenerating, setIsGenerating] = useState(false);
   const [snapshotAuthUnavailable, setSnapshotAuthUnavailable] = useState(false);
   const hasShownAuthToast = useRef(false);
+  const hasShownSnapshotErrorToast = useRef(false);
   const startInFlight = useRef(false);
   const isValidating = curation?.state === CURATION_STATES.VALIDATING;
 
@@ -61,6 +62,7 @@ export function useCuration(artifactId: string) {
 
       setSnapshotAuthUnavailable(false);
       hasShownAuthToast.current = false;
+      hasShownSnapshotErrorToast.current = false;
       const curData = result.curation || null;
       setCuration(curData);
       setLessonRequirements(result.lessonRequirements || []);
@@ -88,7 +90,12 @@ export function useCuration(artifactId: string) {
         return;
       }
       console.warn("Error in useCuration fetch:", error);
-      toast.error(error instanceof Error && error.message ? error.message : "Error cargando datos de curaduría");
+      if (!hasShownSnapshotErrorToast.current) {
+        hasShownSnapshotErrorToast.current = true;
+        toast.error(error instanceof Error && error.message ? error.message : "Error cargando datos de curaduría", {
+          id: `curation-snapshot-${artifactId}`,
+        });
+      }
     } finally {
       setLoading(false);
     }

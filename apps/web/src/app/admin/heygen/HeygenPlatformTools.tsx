@@ -2,7 +2,7 @@
 
 import { EngineSelect } from "@/components/ui/EngineSelect";
 import { APP_CONFIG } from "../../../config/app";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ExternalLink, Loader2, Play, RefreshCw, Save, Sparkles } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -71,6 +71,7 @@ export default function HeygenPlatformTools() {
   const [liveAvatarId, setLiveAvatarId] = useState("");
   const [liveContextId, setLiveContextId] = useState("");
   const [embedding, setEmbedding] = useState<Record<string, unknown> | null>(null);
+  const hasShownDashboardErrorToast = useRef(false);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -79,7 +80,7 @@ export default function HeygenPlatformTools() {
       const connectionPayload = await readApiResponse(connectionResponse);
       const isConnected = Boolean(connectionPayload.data?.connected);
       setConnected(isConnected);
-      if (!isConnected) { setDashboard(null); return; }
+      if (!isConnected) { hasShownDashboardErrorToast.current = false; setDashboard(null); return; }
       const response = await fetch("/api/production/heygen/platform", { cache: "no-store" });
       const payload = await readApiResponse(response);
       if (!response.ok || !payload.success) throw new Error(payload.error || "No se pudo cargar HeyGen.");
@@ -92,8 +93,14 @@ export default function HeygenPlatformTools() {
       setMonthlyBudget(typeof budget === "number" ? String(budget) : "");
       const courseBudget = next.settings?.perCourseBudgetUsd;
       setPerCourseBudget(typeof courseBudget === "number" ? String(courseBudget) : "");
+      hasShownDashboardErrorToast.current = false;
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "No se pudo cargar HeyGen.");
+      if (!hasShownDashboardErrorToast.current) {
+        hasShownDashboardErrorToast.current = true;
+        toast.error(error instanceof Error ? error.message : "No se pudo cargar HeyGen.", {
+          id: "heygen-platform-dashboard",
+        });
+      }
     } finally {
       setLoading(false);
     }

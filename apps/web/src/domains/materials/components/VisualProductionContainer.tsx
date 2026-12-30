@@ -52,6 +52,7 @@ export function VisualProductionContainer({ artifactId, assetsComplete, onStatus
     const pendingAssetsRef = useRef<Record<string, Partial<MaterialAssets>>>({});
     const saveQueuesRef = useRef<Map<string, Promise<void>>>(new Map());
     const knownProductionLessonIdsRef = useRef<Set<string>>(new Set());
+    const hasShownProductionReadErrorToast = useRef(false);
 
     useEffect(() => {
         setIsAssetsComplete(Boolean(assetsComplete));
@@ -139,9 +140,15 @@ export function VisualProductionContainer({ artifactId, assetsComplete, onStatus
                 });
                 knownProductionLessonIdsRef.current = nextLessonIds;
                 setProductionItems(sortedItems);
+                hasShownProductionReadErrorToast.current = false;
 
             } catch {
-                if (!cancelled) toast.error('No se pudieron actualizar las lecciones de producción.');
+                if (!cancelled && !hasShownProductionReadErrorToast.current) {
+                    hasShownProductionReadErrorToast.current = true;
+                    toast.error('No se pudieron actualizar las lecciones de producción.', {
+                        id: `production-lessons-${artifactId}`,
+                    });
+                }
             } finally {
                 if (!cancelled) setIsLoading(false);
             }
