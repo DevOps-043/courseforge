@@ -1,4 +1,5 @@
 import { loadAptaSources } from "./materials-source-context";
+import { synchronizeMaterialLesson } from "./materials-plan-sync";
 import { readAcademyScope } from "../../../src/domains/course-delivery/services/academy-scope.server";
 import { assertAcademyPlans, assertAcademyLesson } from "../../../src/domains/course-delivery/lib/academy-scope";
 import { prepareCourseGeneration, attestCourseGeneration } from "../../../src/domains/course-sources/course-source-generation.service";
@@ -183,7 +184,7 @@ export async function markMaterialsValidating(
 }
 
 export async function processGenerationResult(params: {
-  execution: { materialsId: string; version: number; academyRouteHash?: string | null };
+  execution: { materialsId: string; version: number; academyRouteHash?: string | null; plan?: unknown };
   supabase: SupabaseClient;
   lessonId: string;
   lessonTitle: string;
@@ -236,7 +237,6 @@ export async function generateLessonMaterials(params: {
 }) {
   const {
     supabase,
-    lesson,
     generationContext,
     organizationId,
     logPrefix,
@@ -246,22 +246,25 @@ export async function generateLessonMaterials(params: {
     models,
     modelRuntimeConfig,
   } = params;
+  let lesson = params.lesson;
 
   const academy = await readAcademyScope(supabase, generationContext.artifactId, organizationId || undefined);
   assertAcademyPlans(academy, generationContext.lessonPlans);
   assertAcademyLesson(academy, lesson.lesson_id);
+  const planDetails = findPlanDetails(generationContext.lessonPlans, lesson);
+  if (!planDetails) throw Object.assign(new Error("MATERIAL_PLAN_CHANGED"), { code: "MATERIAL_PLAN_CHANGED" });
+  lesson = await synchronizeMaterialLesson(supabase, params.execution, lesson.id, planDetails, iterationNumber || lesson.iteration_count || 1);
   const sourceContext = generationContext.documentary ? await prepareCourseGeneration(supabase, generationContext.artifactId, "MATERIALS", lesson.lesson_id, undefined, `${params.execution.materialsId}:${params.execution.version}:${lesson.id}:${iterationNumber || lesson.iteration_count || 1}`, { plans: generationContext.lessonPlans }) : null;
   const lessonSources = findLessonSources(generationContext.lessonSources, lesson);
-  const planDetails = findPlanDetails(generationContext.lessonPlans, lesson);
   if (sourceContext && (!planDetails || (lesson.oa_text && planDetails.oa_text && lesson.oa_text !== planDetails.oa_text) || (lesson.expected_components || []).some(type => !planDetails.components?.some(component => component.type === type)))) {
-    throw new Error("El plan de esta lección cambió. Actualiza sus materiales antes de regenerar componentes documentales.");
+    throw Object.assign(new Error("MATERIAL_PLAN_CHANGED"), { code: "MATERIAL_PLAN_CHANGED" });
   }
   const currentIteration = iterationNumber || lesson.iteration_count || 1;
   const requiredSources = getLessonSourceRequirement(planDetails).requiredSources;
   if (!sourceContext && generationContext.requiresSources && new Set(lessonSources.map((source) => source.source_ref)).size < requiredSources) {
     return processGenerationResult({
       supabase, lessonId: lesson.id, lessonTitle: lesson.lesson_title, iterationNumber: currentIteration,
-      logPrefix, execution: params.execution,
+      logPrefix, execution: { ...params.execution, plan: planDetails },
       result: { success: false, error: `Fuentes insuficientes para la lección (${lessonSources.length}/${requiredSources}). Completa la curaduría antes de generar materiales.` },
     });
   }
@@ -293,7 +296,7 @@ export async function generateLessonMaterials(params: {
       .select("id, type, content, assets, source_refs, validation_status, validation_errors, iteration_number")
       .eq("material_lesson_id", lesson.id);
     if (error) throw error;
-    savedComponents = saved || [];
+    savedComponents = (saved || []).filter(component => input.lesson.components.some(planned => planned.type === component.type));
     if (!selectedTypes?.length) selectedTypes = selectMaterialRetryTypes(input, savedComponents, academy.routeHash);
     const planned = new Set<string>(input.lesson.components.map(component => component.type));
     if (sourceContext && params.resumePendingOnly && !componentTypes?.length) {
@@ -402,7 +405,7 @@ export async function generateLessonMaterials(params: {
   if (currentAcademy.routeHash !== academy.routeHash) throw new Error("El recorrido cambió durante la generación. No se guardaron los materiales de Academy.");
   assertAcademyLesson(currentAcademy, lesson.lesson_id);
   return processGenerationResult({
-    execution: { ...params.execution, academyRouteHash: academy.routeHash },
+    execution: { ...params.execution, academyRouteHash: academy.routeHash, plan: planDetails },
     supabase,
     lessonId: lesson.id,
     lessonTitle: lesson.lesson_title,

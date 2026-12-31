@@ -43,8 +43,8 @@ export async function assertAcademyMaterialsCurrent(admin: SupabaseClient, artif
   for (const lesson of lessons) {
     const lessonId = academyLessonId(lesson.lesson_id);
     const label = `Academy · ${lesson.lesson_title || lessonId}`;
-    const components = selectLatestComponentsByType(lesson.material_components);
     const required = new Set([...(lesson.expected_components || []), ...(plannedComponents.get(lessonId) || [])]);
+    const components = selectLatestComponentsByType(lesson.material_components, [...required]);
     const missing = [...required].filter(type => !components.some(component => component.type === type));
     if (missing.length) throw new Error(`${label} — falta ${missing.join(", ")}.`);
     if (!components.length) throw new Error(`${label} — la lección no tiene componentes.`);

@@ -12,6 +12,7 @@ interface RawMaterialLessonRow {
     lesson_title: string;
     module_title: string;
     oa_text?: string | null;
+    expected_components?: string[] | null;
     material_components?: PublicationComponent[] | null;
 }
 
@@ -133,6 +134,7 @@ function mapLessonToPublicationLesson(
 ): PublicationLesson {
     const components = selectLatestComponentsByType(
         lesson.material_components || [],
+        lesson.expected_components,
     );
     const { videoUrl, videoDuration } = extractVideoMetadata(components);
 
@@ -151,7 +153,7 @@ function mapLessonToVideoLesson(
     lesson: RawMaterialLessonRow,
 ): PublicationVideoLesson {
     const { videoUrl, videoDuration } = extractVideoMetadata(
-        selectLatestComponentsByType(lesson.material_components || []),
+        selectLatestComponentsByType(lesson.material_components || [], lesson.expected_components),
     );
 
     return {
@@ -197,6 +199,7 @@ export async function readPublicationData(
                 lesson_title,
                 module_title,
                 oa_text,
+                expected_components,
                 material_components(
                     id,
                     type,
@@ -214,7 +217,7 @@ export async function readPublicationData(
         );
         const sorted = sortLessonsNaturally(hydratedLessons);
         lessons = sorted
-            .filter((lesson) => academy.routeHash || hasVideoComponent(selectLatestComponentsByType(lesson.material_components || [])))
+            .filter((lesson) => academy.routeHash || hasVideoComponent(selectLatestComponentsByType(lesson.material_components || [], lesson.expected_components)))
             .map((lesson) => mapLessonToPublicationLesson(lesson));
     }
 
@@ -270,6 +273,7 @@ export async function readPublicationVideoLessons(
             lesson_id,
             lesson_title,
             module_title,
+            expected_components,
             material_components(
                 id,
                 type,
@@ -297,7 +301,7 @@ export async function readPublicationVideoLessons(
     return {
         success: true as const,
         lessons: sorted
-            .filter((lesson) => hasVideoComponent(selectLatestComponentsByType(lesson.material_components || [])))
+            .filter((lesson) => hasVideoComponent(selectLatestComponentsByType(lesson.material_components || [], lesson.expected_components)))
             .map((lesson) => mapLessonToVideoLesson(lesson)),
     };
 }

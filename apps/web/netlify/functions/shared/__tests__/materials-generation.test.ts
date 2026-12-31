@@ -24,6 +24,9 @@ import type { VideoGuideContent } from "../../../../src/domains/materials/types/
 import { CourseSourceError, sourceGroundingFailure } from "../../../../src/domains/course-sources/course-source-error";
 import { load } from "../../../../src/app/login/__tests__/source-test-loader";
 import { materialSourceSetAvailability } from "../../../../src/domains/course-sources/course-source-material-set";
+import { materialGenerationError } from "../../../../src/lib/material-generation-error";
+import { synchronizeMaterialLesson } from "../materials-plan-sync";
+import { selectLatestComponentsByType } from "../../../../src/domains/materials/lib/material-component-versions";
 
 test("la validación acepta el conjunto automático y las referencias de la lección sin exigir asociaciones manuales", async () => {
   const context = load<typeof import("../materials-source-context")>("netlify/functions/shared/materials-source-context.ts", {
@@ -341,7 +344,7 @@ test("los jobs encadenados conservan el deploy y esperan aceptación HTTP sin fl
   assert.equal(localCalls, 0);
 });
 
-const scopePlans = [{ lesson_id: "lesson-1", lesson_title: "Lesson", module_title: "Module", components: [] }];
+const scopePlans = [{ lesson_id: "lesson-1", lesson_title: "Lesson", module_title: "Module", oa_text: "Aplicar el procedimiento", components: [{ type: "EXERCISE" as const }] }];
 function scopeRead(table: string) {
   const query = { select: () => query, eq: () => query,
     single: async () => ({ data: table === "artifacts" ? { organization_id: "org" } : { modules: [{ title: "Module", lessons: [{ id: "lesson-1", title: "Lesson" }] }], state: "STEP_APPROVED" }, error: null }),
@@ -352,7 +355,11 @@ function scopeRead(table: string) {
 function databaseStub(writeError: { message: string } | null = null, accepted = true) {
   const writes: Array<Record<string, unknown>> = [];
   const database = { from: scopeRead, rpc: async (name: string, payload: Record<string, unknown>) => {
-    assert.equal(name, "commit_material_generation");
+    if (name === "synchronize_material_lesson_plan") {
+      const plan = payload.p_plan as { lesson_id: string; lesson_title: string; module_title: string; oa_text?: string; components: Array<{ type: string }> };
+      return { error: null, data: { id: payload.p_lesson, ...plan, module_id: "module-1", expected_components: plan.components.map(item => item.type), iteration_count: payload.p_iteration } };
+    }
+    assert.ok(["commit_material_generation", "commit_material_generation_for_plan"].includes(name));
     writes.push(payload);
     return { error: writeError, data: accepted };
   } } as unknown as SupabaseClient;
@@ -378,7 +385,7 @@ test("resume revalidates formerly rejected narration without replacing component
       const result = await generateLessonMaterials({
         execution, supabase: database, resumePendingOnly: true,
         lesson: { id: "lesson-1", lesson_id: "lesson-1", lesson_title: "Lesson", module_id: "module-1", module_title: "Module", expected_components: ["VIDEO_DEMO"], iteration_count: iteration },
-        generationContext: { artifactId: "artifact", lessonPlans: scopePlans, lessonSources: [], requiresSources: false, videoDurationPolicy: resolveVideoDurationPolicy(undefined) },
+        generationContext: { artifactId: "artifact", lessonPlans: [{ ...scopePlans[0], components: [{ type: "VIDEO_DEMO", duration_contract: contract }] }], lessonSources: [], requiresSources: false, videoDurationPolicy: resolveVideoDurationPolicy(undefined) },
         logPrefix: "[resume test]", models: [], modelRuntimeConfig: runtime,
       });
       assert.deepEqual(result, accepted ? { success: true } : { success: false, superseded: true });
@@ -390,6 +397,101 @@ test("resume revalidates formerly rejected narration without replacing component
       assert.deepEqual(saved, snapshot);
     }
   }
+});
+
+test("el conflicto curricular tiene diagnóstico seguro y no recomienda repetir la entrada obsoleta", () => {
+  for (const error of [Object.assign(new Error("texto privado"), { code: "MATERIAL_PLAN_CHANGED" }),
+    new Error("El plan de esta lección cambió. Actualiza sus materiales antes de regenerar componentes documentales.")]) {
+    const diagnostic = materialGenerationError(error, "GENERATION");
+    assert.equal(diagnostic.code, "MATERIAL_PLAN_CHANGED");
+    assert.equal(diagnostic.stage, "PREPARATION");
+    assert.equal(diagnostic.retryable, false);
+    assert.match(diagnostic.message, /sincronizar/);
+    assert.doesNotMatch(diagnostic.message, /texto privado|GENERATION_FAILED/);
+  }
+});
+
+test("una migración de sincronización ausente no habilita reutilizar entradas obsoletas", async () => {
+  const database = { rpc: async () => ({ data: null, error: { code: "PGRST202", message: "privado" } }) } as unknown as SupabaseClient;
+  await assert.rejects(synchronizeMaterialLesson(database, execution, "lesson", scopePlans[0], 1), error => {
+    const diagnostic = materialGenerationError(error, "GENERATION");
+    assert.equal(diagnostic.code, "MATERIAL_PLAN_SYNC_SCHEMA");
+    assert.equal(diagnostic.retryable, false);
+    assert.doesNotMatch(diagnostic.message, /privado/);
+    return true;
+  });
+});
+
+test("conserva el video válido y selecciona solo el componente afectado por el plan", () => {
+  const { contract, video } = recoveredVideoFixture();
+  const input: MaterialsGenerationInput = { ...dialogueInput, lesson: { ...dialogueInput.lesson,
+    components: [{ type: "READING", summary: "" }, { type: "VIDEO_DEMO", summary: "", duration_contract: contract }] } };
+  const saved: MaterialComponentRecord[] = [
+    { id: "reading", type: "READING", content: { title: "Lectura", body: "Contenido" }, assets: { material_plan_requires_generation: true } },
+    { id: "video", type: "VIDEO_DEMO", content: video as unknown as Record<string, unknown>, assets: { video_duration_contract: contract, final_video_storage_path: "conservado.mp4" } },
+    { id: "retired", type: "EXERCISE", content: {} },
+  ];
+  const before = structuredClone(saved);
+  assert.deepEqual(selectMaterialRetryTypes(input, saved), ["READING"]);
+  assert.deepEqual(selectLatestComponentsByType(saved, ["READING", "VIDEO_DEMO"]).map(item => item.id), ["reading", "video"]);
+  assert.deepEqual(saved, before);
+  const dod = runInlineValidation({ id: "lesson", lesson_id: "lesson", materials_id: "materials", updated_at: "", expected_components: ["READING"] }, saved,
+    { requiresSources: false, requiredSourcesByLesson: new Map(), validSourceIdsByLesson: new Map() });
+  assert.match(dod.errors.join(" "), /el plan cambió/);
+});
+
+test("publicación no ofrece un video retirado aunque el archivo histórico siga almacenado", async () => {
+  const reader = load<typeof import("../../../../src/domains/publication/publication-data.server")>("src/domains/publication/publication-data.server.ts", {
+    "server-only": {},
+    "./lib/publication-payload-builders": { hasVideoComponent: (items: Array<{ type: string }>) => items.some(item => item.type === "VIDEO_DEMO"), sortLessonsNaturally: (items: unknown[]) => items },
+    "../materials/lib/material-component-versions": { selectLatestComponentsByType },
+    "../production/hyperframes/hyperframes-final-video.service": { HyperframesFinalVideoService: class { async findLatestByComponentIds() { return new Map(); } } },
+    "../course-delivery/services/academy-scope.server": {},
+    "../course-delivery/lib/academy-scope": {},
+  });
+  const lessons = [
+    { lesson_id: "retirada", lesson_title: "Lección sin video vigente", module_title: "Módulo", expected_components: ["READING"], material_components: [{ id: "video-anterior", type: "VIDEO_DEMO", content: {}, assets: { final_video_storage_path: "anterior.mp4" } }] },
+    { lesson_id: "vigente", lesson_title: "Lección con video vigente", module_title: "Módulo", expected_components: ["VIDEO_DEMO"], material_components: [{ id: "video-vigente", type: "VIDEO_DEMO", content: {} }] },
+  ];
+  const before = structuredClone(lessons);
+  const database = { from: (table: string) => {
+    const query = { data: lessons, error: null, select: () => query, eq: () => query, maybeSingle: async () => ({ data: { id: "materials" }, error: null }) };
+    assert.ok(["materials", "material_lessons"].includes(table));
+    return query;
+  } } as unknown as SupabaseClient;
+  const result = await reader.readPublicationVideoLessons(database, "artifact", "organization");
+  assert.deepEqual(Array.from(result.lessons, lesson => lesson.id), ["vigente"]);
+  assert.deepEqual(lessons, before);
+});
+
+test("el reintento documental tras regenerar Plan usa el objetivo y componentes nuevos antes de llamar al modelo", async context => {
+  const requireSibling = createRequire(__filename);
+  const sourceService = requireSibling("../../../../src/domains/course-sources/course-source-generation.service");
+  context.mock.method(requireSibling("../../../../src/domains/course-delivery/services/academy-scope.server"), "readAcademyScope", async () => ({
+    routeHash: null, lessonIds: ["lesson-1"], modules: [{ lessons: [{ id: "lesson-1" }] }],
+  }));
+  const sourceId = "10000000-0000-4000-8000-000000000001";
+  context.mock.method(sourceService, "prepareCourseGeneration", async () => ({
+    snapshotId: "snapshot", sources: [{ id: sourceId, kind: "DOCUMENT", title: "Fuente", text: "Evidencia sintética", locator: {} }],
+  }));
+  context.mock.method(sourceService, "attestCourseGeneration", async () => "10000000-0000-4000-8000-000000000002");
+  let calls = 0;
+  context.mock.method(requireSibling("../materials-generation-helpers"), "generateWithRetry", async (input: MaterialsGenerationInput) => {
+    calls++;
+    assert.equal(input.lesson.oa_text, scopePlans[0].oa_text);
+    assert.deepEqual(input.lesson.components.map(item => item.type), ["EXERCISE"]);
+    return { success: true, content: { components: { EXERCISE: { title: "Aplicación" } }, source_refs_used: [sourceId] } };
+  });
+  const { database, writes } = databaseStub();
+  const result = await generateLessonMaterials({ execution, supabase: database,
+    lesson: { id: "material-lesson", lesson_id: "lesson-1-G1", lesson_title: "Lesson", module_id: "module-1", module_title: "Module", oa_text: "Recordar el contenido anterior", expected_components: ["READING"], iteration_count: 2 },
+    generationContext: { artifactId: "artifact", lessonPlans: scopePlans, lessonSources: [], requiresSources: true, documentary: true, videoDurationPolicy: resolveVideoDurationPolicy(undefined) },
+    logPrefix: "[Prueba plan regenerado]", models: ["simulado"], modelRuntimeConfig: runtime,
+  });
+  assert.equal(result.success, true);
+  assert.equal(calls, 1);
+  assert.deepEqual(writes[0].p_plan, scopePlans[0]);
+  assert.deepEqual((writes[0].p_rows as Array<{ type: string }>).map(row => row.type), ["EXERCISE"]);
 });
 
 test("manual full regeneration still requires generation rather than accepting saved content", async () => {

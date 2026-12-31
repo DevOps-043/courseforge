@@ -72,7 +72,7 @@ export const materialsService = {
       componentsByLesson.set(component.material_lesson_id, lessonComponents);
     }
 
-    return [...componentsByLesson.values()].flatMap(selectLatestComponentsByType);
+    return [...componentsByLesson.values()].flatMap(components => selectLatestComponentsByType(components));
   },
 
   async startMaterialsGeneration(artifactId: string) {

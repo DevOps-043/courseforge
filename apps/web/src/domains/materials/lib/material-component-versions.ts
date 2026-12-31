@@ -30,6 +30,7 @@ function getComponentOrder(type: string) {
 
 export function selectLatestComponentsByType<T extends VersionedMaterialComponent>(
   components: T[] | null | undefined,
+  expectedTypes?: readonly string[] | null,
 ): T[] {
   if (!Array.isArray(components) || components.length === 0) {
     return [];
@@ -38,6 +39,7 @@ export function selectLatestComponentsByType<T extends VersionedMaterialComponen
   const latestByType = new Map<string, T>();
 
   for (const component of components) {
+    if (expectedTypes && !expectedTypes.includes(component.type)) continue;
     const existing = latestByType.get(component.type);
 
     if (

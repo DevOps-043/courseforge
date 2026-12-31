@@ -62,3 +62,17 @@ test("dispatch failures persist a safe explanation only for the owning running v
   assert.equal(saved.qa_decision!.notes.includes("sensitive"), false);
   assert.deepEqual(filters, [["id", "materials-1"], ["version", 2], ["state", ["PHASE3_GENERATING", "PHASE3_VALIDATING"]]]);
 });
+
+test("el fallo al inicializar conserva la causa curricular segura en el paquete", async () => {
+  let notes = "";
+  const query = {
+    update: (value: { qa_decision: { notes: string } }) => { notes = value.qa_decision.notes; return query; },
+    eq: () => query, in: async () => ({ error: null }),
+  };
+  const client = { from: () => query } as unknown as SupabaseClient;
+  for (const code of ["MATERIAL_PLAN_CHANGED", "MATERIAL_PLAN_SYNC_SCHEMA"]) {
+    await markMaterialsGenerationFailed(client, "materials", 2, { code, message: "texto privado de SQL" });
+    assert.match(notes, new RegExp(code));
+    assert.doesNotMatch(notes, /texto privado|GENERATION_FAILED/);
+  }
+});

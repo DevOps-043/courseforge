@@ -1,4 +1,7 @@
 import type OpenAI from "openai";
+import { synchronizeMaterialLesson } from "./materials-plan-sync";
+import type { LessonPlanRecord, MaterialLessonRecord } from "./materials-plan-types";
+export type { LessonPlanRecord, MaterialLessonRecord } from "./materials-plan-types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { MATERIAL_SOURCE_RULES } from "../../../src/domains/course-sources/course-source-generation";
@@ -35,37 +38,6 @@ import { getMaterialsModelProvider } from "../../../src/shared/ai/materials-mode
 import { createOpenAiClient } from "./bootstrap";
 import { normalizeGeneratedDialogueIdentifiers } from "../../../src/domains/materials/lib/dialogue-identifiers";
 import { validateSofliaDialogueContent } from "../../../src/domains/materials/validators/materials-control3.validators";
-
-interface LessonPlanComponentRecord {
-  duration_contract?: unknown;
-  type: ComponentType;
-  summary?: string | null;
-}
-
-export interface LessonPlanRecord {
-  lesson_id?: string | null;
-  lesson_title: string;
-  module_id?: string | null;
-  module_title: string;
-  oa_text?: string | null;
-  components?: LessonPlanComponentRecord[] | null;
-  quiz_spec?: QuizSpec | null;
-  requires_demo_guide?: boolean | null;
-}
-
-export interface MaterialLessonRecord {
-  state?: string;
-  id: string;
-  lesson_id: string;
-  lesson_title: string;
-  module_id: string;
-  module_title: string;
-  oa_text?: string | null;
-  expected_components?: string[] | null;
-  quiz_spec?: QuizSpec | null;
-  requires_demo_guide?: boolean | null;
-  iteration_count?: number | null;
-}
 
 export interface CurationRowRecord {
   id: string;
@@ -494,6 +466,7 @@ export async function findOrCreateMaterialLesson(
   lessonPlan: LessonPlanRecord,
   index: number,
   logPrefix: string,
+  execution: { materialsId: string; version: number },
 ) {
   const lessonId = buildMaterialLessonId(lessonPlan.lesson_id, index);
 
@@ -509,7 +482,7 @@ export async function findOrCreateMaterialLesson(
   }
 
   if (existing) {
-    return existing;
+    return synchronizeMaterialLesson(supabase, execution, existing.id, lessonPlan, null);
   }
 
   // Repair rows created by the former `${undefined}-Gx` fallback instead of
@@ -543,7 +516,7 @@ export async function findOrCreateMaterialLesson(
     }
 
     console.log(`${logPrefix} Repaired legacy lesson id: ${legacy.lesson_id} -> ${lessonId}`);
-    return repaired;
+    return synchronizeMaterialLesson(supabase, execution, repaired.id, lessonPlan, null);
   }
 
   const { data: created, error } = await supabase
@@ -558,7 +531,7 @@ export async function findOrCreateMaterialLesson(
       expected_components: (lessonPlan.components || []).map(
         (component) => component.type,
       ),
-      quiz_spec: DEFAULT_QUIZ_SPEC,
+      quiz_spec: lessonPlan.quiz_spec || DEFAULT_QUIZ_SPEC,
       requires_demo_guide:
         lessonPlan.components?.some(
           (component) => component.type === "DEMO_GUIDE",

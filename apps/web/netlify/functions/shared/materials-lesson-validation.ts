@@ -103,6 +103,10 @@ export function runInlineValidation(
 
     // Control 3: Components Complete
     const expectedTypes = lesson.expected_components || [];
+    components = components.filter(component => expectedTypes.includes(component.type));
+    const planIssues = components.filter(component => component.assets?.material_plan_requires_generation === true)
+        .map(component => `${component.type}: el plan cambió; regenera este componente antes de validar.`);
+    errors.push(...planIssues);
     const generatedTypes = components.filter((component) => component.content && Object.keys(component.content).length > 0).map((component) => component.type);
     const missing = expectedTypes.filter((type: string) => !generatedTypes.includes(type));
 
@@ -213,7 +217,7 @@ export function runInlineValidation(
     errors.push(...videoErrors);
 
     // Determine control states
-    const hasCtrl3Error = missing.length > 0 || distributionIssues.length > 0 || dialogueErrors.length > 0 || videoErrors.length > 0;
+    const hasCtrl3Error = missing.length > 0 || planIssues.length > 0 || distributionIssues.length > 0 || dialogueErrors.length > 0 || videoErrors.length > 0;
     const hasCtrl4Error = sourceErrors.length > 0;
     const hasCtrl5Error = quizErrors.length > 0;
 

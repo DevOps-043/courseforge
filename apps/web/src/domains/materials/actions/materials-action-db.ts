@@ -110,11 +110,15 @@ export async function fetchLessonComponentsSnapshot(
   admin: SupabaseClient,
   lessonId: string,
 ) {
-  return admin
+  const result = await admin
     .from("material_components")
-    .select(MATERIAL_COMPONENTS_SNAPSHOT_SELECT)
+    .select(`${MATERIAL_COMPONENTS_SNAPSHOT_SELECT},material_lessons!inner(expected_components)`)
     .eq("material_lesson_id", lessonId)
     .order("iteration_number", { ascending: false });
+  return { ...result, data: result.data?.filter(component => {
+    const lesson = Array.isArray(component.material_lessons) ? component.material_lessons[0] : component.material_lessons;
+    return lesson?.expected_components?.includes(component.type);
+  }) || null };
 }
 
 export async function fetchArtifactComponentsSnapshot(
@@ -129,6 +133,7 @@ export async function fetchArtifactComponentsSnapshot(
       ${MATERIAL_COMPONENTS_SNAPSHOT_SELECT},
       material_lessons!inner (
         lesson_id,
+        expected_components,
         materials!inner (
           artifact_id
         )
@@ -138,7 +143,7 @@ export async function fetchArtifactComponentsSnapshot(
     .order("iteration_number", { ascending: false });
   return { ...result, data: result.data?.filter(component => {
     const lesson = Array.isArray(component.material_lessons) ? component.material_lessons[0] : component.material_lessons;
-    return lesson && scope.lessonIds.includes(academyLessonId(lesson.lesson_id));
+    return lesson && scope.lessonIds.includes(academyLessonId(lesson.lesson_id)) && lesson.expected_components?.includes(component.type);
   }) || null };
 }
 

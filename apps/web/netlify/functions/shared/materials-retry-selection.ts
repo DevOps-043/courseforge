@@ -10,7 +10,7 @@ export function selectMaterialRetryTypes(input: MaterialsGenerationInput, saved:
   const validSourceIds = new Set(input.sources.map((source) => source.id));
   const retry: string[] = input.lesson.components.filter((planned) => {
     const component = components.find((candidate) => candidate.type === planned.type);
-    if (!component || materialComponentDistributionIssue(component, routeHash)) return true;
+    if (!component || component.assets?.material_plan_requires_generation === true || materialComponentDistributionIssue(component, routeHash)) return true;
     const dod = runInlineValidation({
       id: input.lesson.lesson_id, materials_id: "", lesson_id: input.lesson.lesson_id, updated_at: "",
       expected_components: [planned.type], quiz_spec: input.lesson.quiz_spec,

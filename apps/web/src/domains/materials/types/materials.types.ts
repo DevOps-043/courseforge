@@ -194,6 +194,8 @@ export interface VoiceClip {
 }
 
 export interface MaterialAssets {
+    /** El contrato curricular cambió; conservar archivos no habilita reutilizar el contenido. */
+    material_plan_requires_generation?: boolean;
     /** Distribución híbrida con la que se generó el recurso asíncrono. */
     delivery_route_hash?: string;
     // Campos existentes

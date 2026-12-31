@@ -156,6 +156,25 @@ Códigos de extracción ya definidos en el frontend, asociados a `ERR-DOC-04`:
 | ERR-MAT-06 | F | Descargas no disponibles. | [MaterialDownloadsPanel.tsx](../../apps/web/src/domains/materials/components/MaterialDownloadsPanel.tsx) |
 | ERR-MAT-07 | F | Fallos del inicio y revisión de materiales híbridos. | [HybridMaterialsWorkspace.tsx](../../apps/web/src/domains/materials/components/HybridMaterialsWorkspace.tsx), [HybridMaterialsQaPanel.tsx](../../apps/web/src/domains/materials/components/HybridMaterialsQaPanel.tsx) |
 
+#### Incidencia adicional verificada: Materiales con otro plan
+
+La revisión del 31 de diciembre añade un caso real a las 86 fichas originales;
+no altera el conteo histórico ni acredita una integración del panel en Materiales.
+
+| ID | Tipo | Condición o mensaje de referencia | Archivo |
+| --- | --- | --- | --- |
+| ERR-MAT-08 | V/D | Objetivo o componentes de la lección persistida incompatibles con el plan vigente. La guarda aborta antes del proveedor, pero el manejador muestra `Generación · GENERATION_FAILED` y recomienda reintentar. | [Guarda de generación](../../apps/web/netlify/functions/shared/materials-generation-runtime.ts), [reutilización de lecciones](../../apps/web/netlify/functions/shared/materials-generation-helpers.ts), [clasificador](../../apps/web/src/lib/material-generation-error.ts) |
+
+Es una precondición curricular identificable; una vez despachado el worker queda
+como diagnóstico del intento, distinto de cuota, timeout o fallo del proveedor.
+La corrección local lo clasifica como `MATERIAL_PLAN_CHANGED`; su disponibilidad
+en producción depende de la migración y del despliegue del cambio funcional.
+Repetir sin reconciliar entradas no la resuelve. La excepción debe conservar un
+código específico y una acción de recuperación segura, sin copiar objetivos,
+fuentes privadas ni excepciones arbitrarias. El panel por sí solo no corrige la
+desincronización. Evidencia, hipótesis del guardado de política y criterios para
+la corrección: [revisión del incidente](../../openspec/changes/visible-workflow-errors/reports/materials-plan-drift-2026-12-31.md).
+
 ### Sesiones y flujo híbrido
 
 | ID | Tipo | Condición o mensaje de referencia | Archivo |

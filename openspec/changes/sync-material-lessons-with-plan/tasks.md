@@ -1,0 +1,7 @@
+- [x] Contrastar incidente y secuencia confirmada con el código y los contratos.
+- [x] Implementar reconciliación y commit ligado al plan con guardas de ejecución.
+- [x] Conservar componentes vigentes y excluir retirados sin borrarlos.
+- [x] Añadir diagnósticos específicos y registrar ERR-MAT-08.
+- [x] Añadir regresiones de worker y SQL aislado; integrar SQL en la suite de CI existente.
+- [x] Completar comprobaciones, revisar diff y registrar [resultados finales](reports/verification.md).
+- [ ] Aplicación remota de migración y despliegue: fuera de la ejecución local autorizada.

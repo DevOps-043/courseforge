@@ -12,7 +12,15 @@ export function materialGenerationError(error: unknown, stage: MaterialGeneratio
   let code = "GENERATION_FAILED", retryable = true;
   let message = "No se pudo completar la unidad. Reintenta únicamente los pendientes.";
   let action = "Reintentar unidad";
-  if (/DELIVERY_STALE|REVISION|SOURCE_CONFLICT|cambiaron|sustituyó|recorrido cambió/i.test(text)) {
+  if (detail.code === "MATERIAL_PLAN_CHANGED" || /MATERIAL_PLAN_CHANGED|El plan de esta lección cambió/.test(text)) {
+    code="MATERIAL_PLAN_CHANGED"; stage="PREPARATION"; retryable=false;
+    message="El plan vigente cambió respecto de esta lección. Actualiza Materiales para sincronizar sus objetivos y componentes antes de volver a generar.";
+    action="Actualizar y sincronizar Materiales";
+  } else if (detail.code === "MATERIAL_PLAN_SYNC_SCHEMA" || /MATERIAL_PLAN_SYNC_SCHEMA/.test(text)) {
+    code="MATERIAL_PLAN_SYNC_SCHEMA"; stage="PREPARATION"; retryable=false;
+    message="No está disponible la sincronización de Materiales con el plan. Soporte debe revisar la migración de sincronización antes de reintentar.";
+    action="Revisar migración";
+  } else if (/DELIVERY_STALE|REVISION|SOURCE_CONFLICT|cambiaron|sustituyó|recorrido cambió/i.test(text)) {
     code="INPUT_CHANGED"; retryable=false; message="Las entradas o la reserva cambiaron. Actualiza el estado antes de continuar."; action="Actualizar estado";
   } else if (/MATERIAL_RETRY_CAPACITY/.test(text)) {
     code="CAPACITY"; message="Ya hay dos lecciones activas. Reintenta cuando se libere una de ellas."; action="Esperar capacidad";

@@ -188,6 +188,7 @@ async function setupMaterialsLessons(params: {
       lessonPlans[index],
       index + 1,
       logPrefix,
+      { materialsId, version },
     ) as MaterialLessonRecord;
     materialLessons.push(lesson);
   }

@@ -41,6 +41,26 @@ El marcado firmado incluye la versión e iteración autorizadas por la acción.
 Una petición anterior sin esas guardas devuelve conflicto: actualizar la
 aplicación antes de repetirla, sin convertirla en una escritura sin condición.
 
+## Lecciones de un plan anterior
+
+Tras regenerar Base, Temario o Plan, el worker reconcilia las entradas de cada
+lección con el plan aprobado al reiniciar o reintentar. Un cambio del objetivo
+deja pendientes sus componentes activos; un cambio solo del quiz conserva los
+otros componentes. Los tipos retirados del plan siguen almacenados, pero quedan
+fuera de los componentes activos y de publicación. Conservar un archivo no
+equivale a aprobarlo para el plan nuevo: se mantienen las comprobaciones de fuentes,
+distribución y QA. La reserva sigue consumiendo una iteración como antes.
+
+`MATERIAL_PLAN_CHANGED` indica que el plan o la ejecución cambió antes de preparar
+o guardar: actualizar y sincronizar antes de generar de nuevo.
+`MATERIAL_PLAN_SYNC_SCHEMA` requiere revisar la migración de sincronización;
+no repetir intentos contra un despliegue incompleto. La corrección requiere
+aplicar la migración `20261231120000_synchronize_material_lesson_plan.sql` antes
+del worker consumidor; todavía no está aplicada en remoto en este cambio.
+Contrato y límites: [sincronización de Materiales](../../openspec/changes/sync-material-lessons-with-plan/design.md).
+Pruebas de la corrección: `npm run test:material-plan-sync` y las suites existentes;
+[evidencia local](../../openspec/changes/sync-material-lessons-with-plan/reports/verification.md).
+
 Verificación local: `npm run test:coordinated-materials`,
 `npm run qa:material-lesson-retry`, `npm run db:migrations:check` y
 `npm run verify:pr`. El QA visual usa modal y hook reales con transporte sintético

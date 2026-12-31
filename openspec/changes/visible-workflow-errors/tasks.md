@@ -49,3 +49,10 @@ plan posterior ni autorización para continuar implementando.
 - [ ] Fase 4: completar las etapas del curso.
 - [ ] Fase 5: completar sesiones, importaciones, producción y herramientas auxiliares.
 - [ ] Fase 6: cerrar evidencias y comprobaciones de la entrega local.
+
+## Incidencia de Materiales revisada el 2026-12-31
+
+- [x] Registrar `ERR-MAT-08`: divergencia de lecciones frente al plan y causa
+  reemplazada por `GENERATION_FAILED`; separar evidencia de la hipótesis de política.
+- [x] Implementar sincronización y clasificación con conservación selectiva y pruebas;
+  ver [cambio funcional y verificación pendiente](../sync-material-lessons-with-plan/tasks.md).

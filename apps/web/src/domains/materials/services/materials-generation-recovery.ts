@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { generationFailureMessage, isGenerationStale } from "../../../lib/pipeline-generation-policy";
+import { materialGenerationError } from "../../../lib/material-generation-error";
 
 export async function markMaterialsGenerationFailed(
   database: SupabaseClient,
@@ -8,12 +9,15 @@ export async function markMaterialsGenerationFailed(
   failure: unknown,
 ) {
   const now = new Date().toISOString();
+  const diagnostic = materialGenerationError(failure, "PREPARATION");
+  const notes = ["MATERIAL_PLAN_CHANGED", "MATERIAL_PLAN_SYNC_SCHEMA"].includes(diagnostic.code)
+    ? diagnostic.message : generationFailureMessage(failure);
   const { error } = await database.from("materials").update({
     state: "PHASE3_NEEDS_FIX",
     updated_at: now,
     qa_decision: {
       decision: "REJECTED",
-      notes: generationFailureMessage(failure),
+      notes,
       reviewed_by: "system",
       reviewed_at: now,
     },
