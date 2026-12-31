@@ -1,6 +1,7 @@
 import { Handler } from "@netlify/functions";
 import { markMaterialsGenerationFailed } from "../../src/domains/materials/services/materials-generation-recovery";
-import { materialGenerationError } from "../../src/lib/material-generation-error";
+import { materialFailureLogDetail, materialGenerationError } from "../../src/lib/material-generation-error";
+import { createOperationalLogger } from "../../src/lib/server/operational-logger";
 import { signBackgroundPayload } from "../../src/lib/server/background-payload-signature";
 import {
   createServiceRoleClient,
@@ -391,7 +392,9 @@ async function processNextPendingLesson(params: {
   } catch (error) {
     const diagnostic = materialGenerationError(error, "GENERATION");
     const message = diagnostic.message;
-    console.error(`${logPrefix} Fallo de lección:`, diagnostic);
+    createOperationalLogger("materiales.generacion").error("leccion_fallida", materialFailureLogDetail(error), {
+      materialsId, artifactId, lessonId: lesson.id, iteration: nextIteration, diagnostic,
+    });
     const { error: saveError } = await supabase.rpc("commit_material_generation", {
       p_materials_id: materialsId, p_version: params.version, p_lesson_id: lesson.id,
       p_iteration: nextIteration, p_rows: [], p_success: false, p_error: message,
@@ -538,7 +541,9 @@ export const handler: Handler = async (event) => {
     throw new Error(`Unknown mode: ${mode}`);
   } catch (error) {
     const diagnostic = materialGenerationError(error, "GENERATION");
-    console.error(`${logPrefix} Fallo de generación:`, diagnostic);
+    createOperationalLogger("materiales.generacion").error("generacion_fallida", materialFailureLogDetail(error), {
+      materialsId: body.materialsId, artifactId: body.artifactId, lessonId: body.lessonId, mode: body.mode, diagnostic,
+    });
     if (body.materialsId && body.version !== undefined) {
       const supabase = createServiceRoleClient();
       if (body.lessonId) {

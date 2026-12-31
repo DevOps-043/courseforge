@@ -831,3 +831,16 @@ test("initial generation failures are persisted only for the owning running exec
   assert.match(update.validation_report!.results[0].message, /saldo/);
   assert.deepEqual(filters, [["id", "artifact-1"], ["state", "GENERATING"], ["generation_metadata->>run_id", "run-1"]]);
 });
+
+test("source refs given as source_ref resolve to the source id; ambiguous or foreign refs are rejected", () => {
+  const sources = [
+    { id: "doc-1", source_title: "Manual", source_ref: "document:doc-1", cobertura_completa: true },
+    { id: "web-1", source_title: "Guía A", source_ref: "https://example.test/guia", cobertura_completa: true },
+    { id: "web-2", source_title: "Guía B", source_ref: "https://example.test/guia", cobertura_completa: true },
+  ];
+  const sourcedInput = { ...dialogueInput, sources, requires_sources: true, required_source_count: 1 } as MaterialsGenerationInput;
+  const output = parseAndValidateMaterialsOutput(sourcedInput, { components: { DIALOGUE: dialogueFixture() }, source_refs_used: ["document:doc-1", "doc-1", " web-1 "] });
+  assert.deepEqual(output.source_refs_used, ["doc-1", "web-1"]);
+  assert.throws(() => parseAndValidateMaterialsOutput(sourcedInput, { components: { DIALOGUE: dialogueFixture() }, source_refs_used: ["https://example.test/guia"] }), /UNKNOWN_SOURCE_REFS: "https:\/\/example\.test\/guia".*campo "id"/);
+  assert.throws(() => parseAndValidateMaterialsOutput(sourcedInput, { components: { DIALOGUE: dialogueFixture() }, source_refs_used: ["fuente-inventada"] }), /UNKNOWN_SOURCE_REFS: "fuente-inventada"/);
+});

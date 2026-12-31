@@ -379,3 +379,26 @@ test("write preflight rejects invalid videos and writes only the successful sele
   invalid.content.components.VIDEO_DEMO.script.sections[0].narration_text = "Breve";
   assert.throws(() => buildMaterialComponentWrites(invalid), /VIDEO_VALIDATION_FAILED/);
 });
+
+test("a script citing source_ref values is accepted with canonical source IDs on the first attempt", async () => {
+  const result = await generateVideoInStages({
+    input, contract, componentType: "VIDEO_DEMO", prompts, models: ["primary", "fallback"],
+    request: async ({ prompt }) => ({ content: prompt.includes("ETAPA ACTUAL: GUION")
+      ? { ...scriptDraft(9_900), source_refs_used: ["https://example.test/docs", "source-1"] }
+      : storyboardDraft(takesFromPrompt(prompt)) }),
+  });
+  assert.ok(result.success, !result.success ? result.error : "");
+  assert.deepEqual(result.sourceRefs, ["source-1"]);
+  assert.deepEqual(result.attempts.map((attempt) => attempt.outcome), ["valid", "valid"]);
+});
+
+test("foreign source refs are named in the correction feedback but never in persisted attempt codes", async () => {
+  const prompts_: string[] = [];
+  const result = await generateVideoInStages({
+    input, contract, componentType: "VIDEO_DEMO", prompts, models: ["primary"],
+    request: async ({ prompt }) => { prompts_.push(prompt); return { content: { ...scriptDraft(9_900), source_refs_used: ["fuente-inventada"] } }; },
+  });
+  assert.equal(result.success, false);
+  assert.match(prompts_[1], /UNKNOWN_SOURCE_REFS: "fuente-inventada".*campo "id"/);
+  assert.ok(result.attempts.every((attempt) => attempt.issueCodes.join() === "UNKNOWN_SOURCE_REFS"));
+});

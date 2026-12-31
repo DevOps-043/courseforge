@@ -16,6 +16,7 @@ import {
 } from "./video-generation.contracts";
 import { buildStagedVideoPrompt } from "./video-generation.prompts";
 import { assembleStoryboard, buildStoryboardNarration } from "./video-storyboard-timeline";
+import { canonicalizeSourceRefs, unknownSourceRefsMessage } from "../lib/source-ref-canonicalization";
 
 interface ValidatedCandidate<T> {
   value: T;
@@ -56,7 +57,6 @@ export async function generateVideoInStages(params: {
   const wait = params.wait ?? ((milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds)));
   const attempts: VideoGenerationAttempt[] = [];
   const budget = buildVideoNarrationCharacterBudget(contract);
-  const allowedSources = new Set(input.sources.map((source) => source.id));
   const unavailableModels = new Set<string>();
   if (!models.length) return { success: false, error: "MODEL_SETTING_NOT_CONFIGURED: Materiales no tiene modelos configurados.", attempts };
 
@@ -131,10 +131,11 @@ export async function generateVideoInStages(params: {
   }
 
   const script = await runStage("script", (content) => {
-    const draft = videoScriptDraftSchema.parse(content);
-    if (draft.source_refs_used.some((ref) => !allowedSources.has(ref))) {
-      throw new Error("UNKNOWN_SOURCE_REFS: Usa únicamente los IDs de fuentes recibidos en DATOS DE ENTRADA.");
-    }
+    const parsed = videoScriptDraftSchema.parse(content);
+    const sourceRefs = canonicalizeSourceRefs(input.sources, parsed.source_refs_used);
+    if (sourceRefs.unknown.length) throw new Error(unknownSourceRefsMessage(sourceRefs.unknown));
+    // El borrador conserva los IDs canónicos: la revisión de narración reutiliza sus fuentes.
+    const draft = { ...parsed, source_refs_used: sourceRefs.refs };
     const video = normalizeScript(draft, contract);
     const validation = validateVideoDurationContent(video, contract, "script");
     // Verify that a valid script can be partitioned before accepting this stage.

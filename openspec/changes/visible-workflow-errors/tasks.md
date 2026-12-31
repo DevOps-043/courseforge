@@ -43,7 +43,9 @@ plan posterior ni autorización para continuar implementando.
 - [x] Fase 1: arquitectura y delta de especificación actualizados.
 - [x] Fase 1: cerrar revisión adversarial y verificación final con evidencia real;
   verify:pr termina con código 0 y el piloto de Fase 2 sigue pendiente.
-- [ ] Fase 2: integrar y aceptar el piloto de Creación/Base.
+- [x] Preparar [revisión previa de Fase 2](reports/phase-2-review.md), sin código:
+  mapear consumidores, efectos no confirmados y lectura inicial de diagnósticos.
+- [ ] Fase 2: resolver las decisiones de la revisión e integrar y aceptar el piloto de Creación/Base.
 - [ ] Registrar aceptación humana al cerrar Fase 2 antes de continuar con HeyGen/Publicación.
 - [ ] Fase 3: aceptar HeyGen, Publicación y guardado crítico en unidades separadas.
 - [ ] Fase 4: completar las etapas del curso.

@@ -3,6 +3,25 @@ import { groundingRejectionDiagnostic } from "./grounding-rejection-diagnostic";
 export type MaterialGenerationStage = "PREPARATION" | "GENERATION" | "VALIDATION" | "GROUNDING" | "PERSISTENCE" | "DISPATCH";
 const STAGES: Record<MaterialGenerationStage,string> = { PREPARATION: "Preparación", GENERATION: "Generación", VALIDATION: "Validación", GROUNDING: "Respaldo de fuentes", PERSISTENCE: "Guardado", DISPATCH: "Despacho" };
 
+/**
+ * Causa técnica para los logs del servidor, nunca para la UI ni la base de datos.
+ * El logger operacional redacta y recorta los textos; aquí solo se conservan los
+ * campos que serializar un Error descarta (code, status, details, hint).
+ */
+export function materialFailureLogDetail(error: unknown) {
+  if (!error || typeof error !== "object") return { name: "NonError", message: String(error) };
+  const detail = error as { name?: unknown; code?: unknown; status?: unknown; statusCode?: unknown; message?: unknown; details?: unknown; hint?: unknown };
+  const text = (value: unknown) => (typeof value === "string" || typeof value === "number" ? String(value) : undefined);
+  return {
+    name: text(detail.name) || "Error",
+    code: text(detail.code),
+    status: text(detail.status) || text(detail.statusCode),
+    message: text(detail.message),
+    details: text(detail.details),
+    hint: text(detail.hint),
+  };
+}
+
 /** Política común de recuperación. Nunca propagar mensajes arbitrarios del proveedor. */
 export function materialGenerationError(error: unknown, stage: MaterialGenerationStage) {
   const detail = error && typeof error === "object" ? error as { name?: string; status?: number; statusCode?: number; code?: string; message?: string; groundingReason?: string; verificationCode?: string } : {};

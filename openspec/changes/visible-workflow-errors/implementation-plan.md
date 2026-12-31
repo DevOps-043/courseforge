@@ -218,6 +218,11 @@ como evidencia histórica, junto al hallazgo preexistente de divergencia de tena
 
 ### Fase 2 — Piloto en Creación y Base
 
+La [revisión previa](reports/phase-2-review.md) contrasta el alcance con el código
+actual y deja pendientes la clasificación de retornos ambiguos y la ingestión
+explícita del diagnóstico inicial. La persona responsable pidió preparar esa
+revisión y reservar la implementación para la rama de errores.
+
 Integrar los casos de mayor impacto `ERR-CRE-*` y `ERR-BASE-*`, incluyendo errores
 devueltos en solicitudes y diagnósticos leídos de trabajos persistidos. Conservar
 los campos y la ayuda local. Verificar que una respuesta sin confirmar no induzca

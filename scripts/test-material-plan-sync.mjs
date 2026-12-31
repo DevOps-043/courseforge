@@ -8,6 +8,7 @@ import test from 'node:test';
 const candidates = ['.tmp/sql-verification/node_modules/@electric-sql/pglite/dist/index.js', 'apps/web/.tmp/syllabus-sql-runtime/node_modules/@electric-sql/pglite/dist/index.js'];
 const { PGlite } = await import(pathToFileURL(resolve(process.env.COURSE_DELIVERY_PGLITE_PATH || candidates.find(existsSync) || candidates[0])).href);
 const migration = await readFile('supabase/migrations/20261231120000_synchronize_material_lesson_plan.sql', 'utf8');
+const alignment = await readFile('supabase/migrations/20261231130000_align_material_lesson_plan_match.sql', 'utf8');
 const commitSql = (await readFile('supabase/migrations/20260915120000_pipeline_generation_commits.sql','utf8'))
   .match(/create or replace function public\.commit_material_generation\([\s\S]*?end \$\$;/)[0];
 const id = n => `10000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
@@ -26,6 +27,7 @@ async function fixture(t) {
     grant select,update,insert on all tables in schema public to service_role;`);
   await db.exec(commitSql);
   await db.exec(migration); await db.exec(migration);
+  await db.exec(alignment); await db.exec(alignment);
   await db.query('insert into artifacts values($1)',[id(1)]);
   await db.query(`insert into materials(id,artifact_id,state,qa_decision) values($1,$2,'PHASE3_GENERATING','{"decision":"APPROVED"}')`,[id(2),id(1)]);
   await db.query(`insert into instructional_plans values($1,'STEP_APPROVED',$2::jsonb)`,[id(1),JSON.stringify([plan])]);
@@ -136,4 +138,26 @@ test('la guarda documental de publicación excluye retirados y rechaza un compon
   await db.query('select assert_course_source_publication($1)',[id(1)]);
   await db.exec(`update material_components set assets=assets||'{"material_plan_requires_generation":true}' where type='READING'`);
   await assert.rejects(db.query('select assert_course_source_publication($1)',[id(1)]),/SOURCE_GENERATION_STALE/);
+});
+
+test('empareja la lección con el plan igual que findPlanDetails: ID normalizado y, sin ID, título',async t=>{
+  const {db,sync,setPlan}=await fixture(t);
+  const padded={...plan,lesson_id:' lesson-1 '}; await setPlan(padded);
+  assert.equal((await sync(padded)).rows[0].lesson.oa_text,plan.oa_text);
+  const untitled={...plan,lesson_id:null,lesson_title:'  LECCIÓN  ',oa_text:'Objetivo por título'};
+  await setPlan(untitled); await db.exec(`update material_lessons set lesson_title='Leccion'`);
+  const lesson=(await sync(untitled)).rows[0].lesson;
+  assert.equal(lesson.oa_text,'Objetivo por título'); assert.equal(lesson.lesson_id,'lesson-1-G1');
+});
+
+test('con varias coincidencias usa la primera del plan y no empareja otra lección',async t=>{
+  const {db,sync,setPlan}=await fixture(t);
+  const first={...plan,oa_text:'Primera coincidencia'}, second={...plan,oa_text:'Segunda coincidencia'};
+  await db.query('update instructional_plans set lesson_plans=$1::jsonb',[JSON.stringify([first,second])]);
+  await assert.rejects(sync(second),/MATERIAL_PLAN_CHANGED/);
+  assert.equal((await sync(first)).rows[0].lesson.oa_text,'Primera coincidencia');
+  const other={...plan,lesson_id:'lesson-2',lesson_title:'Lección'}; await setPlan(other);
+  await assert.rejects(sync(other),/MATERIAL_PLAN_CHANGED/);
+  const reference=(await db.query(`select material_lesson_reference('undefined-G3') as a, material_lesson_reference(' lesson-4-g12 ') as b`)).rows[0];
+  assert.equal(reference.a,null); assert.equal(reference.b,'lesson-4');
 });

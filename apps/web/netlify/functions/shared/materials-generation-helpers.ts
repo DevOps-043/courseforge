@@ -1,5 +1,6 @@
 import type OpenAI from "openai";
 import { synchronizeMaterialLesson } from "./materials-plan-sync";
+import { canonicalizeSourceRefs, unknownSourceRefsMessage } from "../../../src/domains/materials/lib/source-ref-canonicalization";
 import type { LessonPlanRecord, MaterialLessonRecord } from "./materials-plan-types";
 export type { LessonPlanRecord, MaterialLessonRecord } from "./materials-plan-types";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -421,10 +422,9 @@ export function parseAndValidateMaterialsOutput(
       || Object.keys(generated.components).some((type) => !requested.includes(type as ComponentType))) {
     throw new Error("MATERIALS_COMPONENT_MISMATCH: La respuesta debe incluir exactamente los componentes solicitados.");
   }
-  const sources = new Set(input.sources.map((source) => source.id));
-  if (generated.source_refs_used.some((ref) => !sources.has(ref))) {
-    throw new Error("UNKNOWN_SOURCE_REFS: La respuesta usa fuentes ajenas a la lección.");
-  }
+  const sourceRefs = canonicalizeSourceRefs(input.sources, generated.source_refs_used);
+  if (sourceRefs.unknown.length) throw new Error(unknownSourceRefsMessage(sourceRefs.unknown));
+  generated.source_refs_used = sourceRefs.refs;
   const distinctUsedSources = new Set(generated.source_refs_used);
   const requiredSourceCount = input.requires_sources
     ? Math.max(1, input.required_source_count || 0)

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { recoverExpiredMaterialLessons, MATERIAL_LESSON_EXPIRED_MESSAGE, markMaterialsGenerationFailed } from "../materials-generation-recovery";
+import { materialFailureLogDetail } from "../../../../lib/material-generation-error";
 
 const now = Date.parse("2026-09-15T22:00:00Z");
 const expired = { id: "lesson-1", state: "GENERATING", iteration_count: 4,
@@ -75,4 +76,12 @@ test("el fallo al inicializar conserva la causa curricular segura en el paquete"
     assert.match(notes, new RegExp(code));
     assert.doesNotMatch(notes, /texto privado|GENERATION_FAILED/);
   }
+});
+
+test("el detalle de log conserva code y status que la serialización de Error descarta", () => {
+  const failure = Object.assign(new Error("MATERIAL_PLAN_CHANGED"), { code: "MATERIAL_PLAN_CHANGED", status: 409 });
+  assert.deepEqual(materialFailureLogDetail(failure), { name: "Error", code: "MATERIAL_PLAN_CHANGED", status: "409", message: "MATERIAL_PLAN_CHANGED", details: undefined, hint: undefined });
+  assert.deepEqual(materialFailureLogDetail({ code: "P0001", message: "MATERIAL_PLAN_CHANGED", details: null, hint: "revisar" }),
+    { name: "Error", code: "P0001", status: undefined, message: "MATERIAL_PLAN_CHANGED", details: undefined, hint: "revisar" });
+  assert.deepEqual(materialFailureLogDetail("texto"), { name: "NonError", message: "texto" });
 });
